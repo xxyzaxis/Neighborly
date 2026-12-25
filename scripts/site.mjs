@@ -8,8 +8,8 @@ const Host = process.env.SITE_URL ?? "https://neighborly-app.pages.dev";
 const Out = path.resolve("dist/site");
 const Pages = ["/", "/how-it-works", "/for-organizations", "/for-business", "/pricing", "/faq", "/about", "/guidelines", "/privacy", "/terms", "/cookies"];
 const Words = {
-	en: { Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Works: "The free plan works now.", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
-	sk: { Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Works: "Bezplatný balík funguje už teraz.", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
+	en: { Notice: "Notice", Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Works: "The free plan works now.", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
+	sk: { Notice: "Oznámenie", Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Works: "Bezplatný balík funguje už teraz.", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
 };
 
 rmSync(Out, { recursive: true, force: true });
@@ -121,7 +121,8 @@ async function Render(Language) {
 			});
 			for (const Item of document.querySelectorAll("main div, main p")) if (Item.childElementCount === 0 && Item.textContent.endsWith(Words.Works)) Item.textContent = Item.textContent.slice(0, -Words.Works.length).trim();
 			Bar.append(Object.assign(document.createElement("span"), { innerHTML: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' }));
-			const Banner = document.createElement("p");
+			const Banner = document.createElement("aside");
+			Banner.setAttribute("aria-label", Words.Notice);
 			Banner.className = "site-banner";
 			Banner.textContent = Words.Banner;
 			document.querySelector("header").before(Banner);

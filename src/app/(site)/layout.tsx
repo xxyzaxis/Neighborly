@@ -26,7 +26,7 @@ export default async function SiteLayout(Props: { children: ReactNode }) {
 	return (
 		<div data-site className={`flex min-h-dvh flex-col ${Young.variable} ${YoungExtended.variable}`}>
 			<a href="#content" className="sr-only z-50 bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{T("Skip to content")}</a>
-			{Env.DEMO_MODE && <p className="site-banner" data-demo-banner>{T("Demo version. Do not enter real details, everything is erased from time to time.")}</p>}
+			{Env.DEMO_MODE && <aside aria-label={T("Notice")} className="site-banner" data-demo-banner>{T("Demo version. Do not enter real details, everything is erased from time to time.")}</aside>}
 			<SiteHeader IsSignedIn={Viewer !== null} />
 			<main id="content" tabIndex={-1} className="flex-1 outline-none">{Props.children}</main>
 			<footer className="site-foot">

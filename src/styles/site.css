@@ -474,3 +474,7 @@
 }
 html:has([data-site] [data-top-bar="tall"]) { scroll-padding-top: calc(4.75rem + env(safe-area-inset-top)); }
 [data-site] > main { overflow-x: clip; }
+@layer components {
+	@media (max-width: 1023px) { .site-house .site-steps { margin-right: -1.375rem; } }
+	@media (max-width: 22rem) { .site-goods .site-tag { left: 0.25rem; font-size: 0.875rem; padding-right: 0.5rem; } }
+}

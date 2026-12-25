@@ -934,4 +934,5 @@ export const Site: Record<string, string> = {
 	"The home page on a phone with an urgent notice at the top": "Domovská stránka v telefóne s naliehavým oznamom navrchu",
 	"Two neighbors answering a request for help": "Dvaja susedia odpovedajú na prosbu o pomoc",
 	"An event with the date, the place, and buttons to say if you are coming": "Podujatie s dátumom, miestom a tlačidlami, či prídete",
+	"Notice": "Oznámenie",
 };
