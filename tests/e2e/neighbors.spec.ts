@@ -124,14 +124,14 @@ test("a request for help ends with a public thank you", async ({ Town }) => {
 	const Home = await Town.Community("Dobrá", [[Asker, "owner"], [Helper, "member"]]);
 	await Open(Asker.Page, `/help/new?community=${Home.Id}`);
 	await Asker.Page.getByRole("radio", { name: /I need help/ }).click();
-	await Asker.Page.getByLabel("What do you need a hand with?").fill("Carrying a wardrobe upstairs");
+	await Asker.Page.getByLabel("What do you need help with?").fill("Carrying a wardrobe upstairs");
 	await Asker.Page.getByRole("radiogroup", { name: "What kind of help?" }).getByRole("radio").first().click();
 	await Asker.Page.getByRole("button", { name: "Ask neighbors" }).click();
 	await expect(Asker.Page.getByRole("heading", { name: "Carrying a wardrobe upstairs", level: 1 })).toBeVisible();
 	const Request = new URL(Asker.Page.url()).pathname;
 
 	await Open(Helper.Page, Request);
-	await Helper.Page.getByLabel("Can you lend a hand?").fill("I am free on Saturday.");
+	await Helper.Page.getByLabel("Can you help?").fill("I am free on Saturday.");
 	await Helper.Page.getByRole("button", { name: "I can help" }).click();
 	await expect(Helper.Page.getByText("Your answer")).toBeVisible();
 
