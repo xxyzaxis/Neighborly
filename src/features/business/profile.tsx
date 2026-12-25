@@ -44,7 +44,7 @@ export function BusinessProfileView(Props: ProfileProps) {
 		<article>
 			<VisitCounter BusinessId={Business.Id} />
 			{Viewer && <BackLink Href="/directory" Label={T("Directory")} />}
-			{Business.CoverId && <Picture MediaId={Business.CoverId} Alt="" IsEager Sizes="(max-width: 1120px) 100vw, 1056px" className="mb-5 aspect-[16/9] w-full rounded-lg bg-sunken object-cover sm:aspect-[3/1]" />}
+			{Business.CoverId && <Picture MediaId={Business.CoverId} Alt="" IsEager Width={1600} Sizes="(max-width: 700px) 80vw, (max-width: 1120px) 100vw, 1056px" className="mb-5 aspect-[16/9] w-full rounded-lg bg-sunken object-cover sm:aspect-[3/1]" />}
 			<header className="flex flex-wrap items-start gap-x-4 gap-y-4">
 				<BusinessImage MediaId={Business.LogoId} Category={Business.Category} Width={160} className="size-16 rounded-md sm:size-[72px]" />
 				<div className="min-w-0 flex-1 basis-56">

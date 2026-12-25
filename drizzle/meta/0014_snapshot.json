@@ -6374,6 +6374,22 @@
           "method": "btree",
           "with": {}
         },
+        "notifications_unread": {
+          "name": "notifications_unread",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"notifications\".\"read_at\" is null and \"notifications\".\"in_app\"",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "notifications_undelivered": {
           "name": "notifications_undelivered",
           "columns": [

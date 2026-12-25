@@ -47,7 +47,7 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 			</Wide>
 			<section aria-label={T("What the app looks like")} className="overflow-hidden border-y border-line bg-sunken">
 				<Wide className="relative pt-8 sm:pt-12">
-					<div className="overflow-hidden rounded-t-lg border border-b-0 border-line max-sm:hidden"><Shot Name="home" IsEager Alt={T("The home page of a neighborhood with announcements, posts, and upcoming events")} /></div>
+					<div className="overflow-hidden rounded-t-lg border border-b-0 border-line max-sm:hidden"><Shot Name="home" IsEager IsHiddenOnPhones Alt={T("The home page of a neighborhood with announcements, posts, and upcoming events")} /></div>
 					<div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-t-lg border border-b-0 border-line bg-canvas shadow-float sm:absolute sm:right-14 sm:bottom-0 sm:w-[23%] sm:max-w-none"><Shot Name="phone" IsEager Alt={T("The same neighborhood on a phone")} /></div>
 				</Wide>
 			</section>

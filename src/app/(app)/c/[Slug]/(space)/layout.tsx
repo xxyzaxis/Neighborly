@@ -55,7 +55,7 @@ export default async function CommunityLayout(Props: { params: Promise<{ Slug: s
 	const CanInvite = Card.Privacy !== "invite" || Member.Role !== "member";
 	return (
 		<div data-accent={Member.Accent}>
-			{Member.CoverId && <Picture MediaId={Member.CoverId} Alt="" IsEager Width={1600} Sizes="1080px" className="mb-5 h-32 w-full rounded-lg bg-sunken object-cover sm:h-48" />}
+			{Member.CoverId && <Picture MediaId={Member.CoverId} Alt="" IsEager Width={1600} Sizes="(max-width: 700px) 80vw, 1080px" className="mb-5 h-32 w-full rounded-lg bg-sunken object-cover sm:h-48" />}
 			<header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
 				{Member.LogoId ? <Avatar Name={Card.Name} Image={Member.LogoId} Size="lg" IsSquare /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><KindIcon Kind={Card.Kind} className="size-6" /></span>}
 				<div className="min-w-0 flex-1 basis-56">

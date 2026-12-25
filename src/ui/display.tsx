@@ -9,7 +9,7 @@ export function MediaUrl(Id: string, Width?: 160 | 480 | 960 | 1600) {
 }
 
 export function Picture(Props: { MediaId: string; Alt: string; Width?: 160 | 480 | 960 | 1600; Sizes?: string; className?: string; IsEager?: boolean }) {
-	return <img src={MediaUrl(Props.MediaId, Props.Width ?? 960)} srcSet={Props.Width && Props.Width <= 480 ? undefined : `${MediaUrl(Props.MediaId, 480)} 480w, ${MediaUrl(Props.MediaId, 960)} 960w, ${MediaUrl(Props.MediaId, 1600)} 1600w`} sizes={Props.Sizes ?? "(max-width: 700px) 100vw, 640px"} alt={Props.Alt} loading={Props.IsEager ? "eager" : "lazy"} decoding="async" className={Props.className} />;
+	return <img src={MediaUrl(Props.MediaId, Props.Width ?? 960)} srcSet={Props.Width && Props.Width <= 480 ? undefined : `${MediaUrl(Props.MediaId, 480)} 480w, ${MediaUrl(Props.MediaId, 960)} 960w${Props.Width === 1600 ? `, ${MediaUrl(Props.MediaId, 1600)} 1600w` : ""}`} sizes={Props.Sizes ?? "(max-width: 700px) 100vw, 640px"} alt={Props.Alt} loading={Props.IsEager ? "eager" : "lazy"} fetchPriority={Props.IsEager ? "high" : undefined} decoding="async" className={Props.className} />;
 }
 
 export function Avatar(Props: { Name: string; Image?: string | null; Size?: "xs" | "sm" | "md" | "lg" | "xl"; IsSquare?: boolean; className?: string }) {

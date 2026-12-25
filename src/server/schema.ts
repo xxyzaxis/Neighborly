@@ -820,6 +820,7 @@ export const Notifications = pgTable("notifications", {
 	CreatedAt: CreatedAt(),
 }, (Table) => [
 	index().on(Table.UserId, Table.CreatedAt),
+	index("notifications_unread").on(Table.UserId).where(sql`${Table.ReadAt} is null and ${Table.InApp}`),
 	index("notifications_undelivered").on(Table.CreatedAt).where(sql`${Table.DeliveredAt} is null`),
 ]);
 

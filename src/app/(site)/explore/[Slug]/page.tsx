@@ -31,7 +31,7 @@ export default async function PublicCommunityPage(Props: { params: Promise<{ Slu
 			<JsonLd Data={{ "@type": "Organization", name: Community.Name, description: Community.Description, url: `${Env.APP_URL}/explore/${Community.Slug}`, ...(Place ? { areaServed: Place } : {}) }} />
 			<Wide className="pt-8 pb-20">
 				<BackLink Href="/explore" Label={T("Explore communities")} />
-				{Community.CoverId && <Picture MediaId={Community.CoverId} Alt="" Width={1600} Sizes="1200px" IsEager className="mt-2 aspect-[5/1] min-h-36 w-full rounded-lg bg-sunken object-cover" />}
+				{Community.CoverId && <Picture MediaId={Community.CoverId} Alt="" Width={1600} Sizes="(max-width: 700px) 80vw, 1200px" IsEager className="mt-2 aspect-[5/1] min-h-36 w-full rounded-lg bg-sunken object-cover" />}
 				<div className="mt-6 grid gap-x-12 gap-y-10 lg:grid-cols-12">
 					<div className="lg:col-span-7">
 						<div className="flex items-start gap-4">

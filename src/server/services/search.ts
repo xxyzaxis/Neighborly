@@ -41,13 +41,13 @@ export function TopicsFor(Type: SearchType, Term: Term) {
 }
 
 const Sources: Record<SearchType, { Text: SQL; Title: SQL }> = {
-	posts: { Text: sql`fold(posts.title || ' ' || posts.body)`, Title: sql`posts.title` },
-	events: { Text: sql`fold(events.title || ' ' || events.description || ' ' || events.venue)`, Title: sql`events.title` },
-	listings: { Text: sql`fold(listings.title || ' ' || listings.description)`, Title: sql`listings.title` },
-	help: { Text: sql`fold(help_requests.title || ' ' || help_requests.description)`, Title: sql`help_requests.title` },
-	businesses: { Text: sql`fold(businesses.name || ' ' || businesses.description)`, Title: sql`businesses.name` },
-	communities: { Text: sql`fold(communities.name || ' ' || communities.description)`, Title: sql`communities.name` },
-	people: { Text: sql`fold("user".name)`, Title: sql`"user".name` },
+	posts: { Text: sql`posts.search_text`, Title: sql`posts.search_title` },
+	events: { Text: sql`events.search_text`, Title: sql`events.search_title` },
+	listings: { Text: sql`listings.search_text`, Title: sql`listings.search_title` },
+	help: { Text: sql`help_requests.search_text`, Title: sql`help_requests.search_title` },
+	businesses: { Text: sql`businesses.search_text`, Title: sql`businesses.search_title` },
+	communities: { Text: sql`communities.search_text`, Title: sql`communities.search_title` },
+	people: { Text: sql`fold("user".name)`, Title: sql`fold("user".name)` },
 };
 
 function Statement(Type: SearchType, Actor: Viewer, Query: Query, Match: SQL, IsNear: boolean, IsRecent = false) {
@@ -59,7 +59,7 @@ function Statement(Type: SearchType, Actor: Viewer, Query: Query, Match: SQL, Is
 		const Kinds = Query.Terms.length > 0 ? sql`` : Query.Intents.includes("lost") ? sql`and posts.category = 'lost_found'` : Query.Intents.includes("issue") ? sql`and posts.category = 'issue'` : Query.Intents.includes("recommend") ? sql`and posts.category = 'recommendation'` : sql``;
 		const Readable = sql`posts.removed_at is null and posts.deleted_at is null and posts.publish_at <= now() and posts.event_id is null and posts.listing_id is null and posts.help_request_id is null and ${ReachesEntrance(Actor.Id)} and (posts.is_official or ${NotBlocked(Actor.Id, sql`posts.author_id`)}) ${Kinds} ${Created(sql`posts.publish_at`)}`;
 		const Hits = IsRecent
-			? sql`select posts.id, posts.publish_at from unnest(${Scope}) as scope(id) cross join lateral (select * from posts where posts.community_id = scope.id and ${Readable} order by posts.publish_at desc nulls last limit 1500) as posts where ${Match}`
+			? sql`select posts.id, posts.publish_at from unnest(${Scope}) as scope(id) cross join lateral (select posts.id, posts.publish_at, posts.search_text, posts.search_title from posts where posts.community_id = scope.id and ${Readable} order by posts.publish_at desc nulls last limit 1500) as posts where ${Match}`
 			: sql`select posts.id, posts.publish_at from posts where posts.community_id = any(${Scope}) and ${Match} and ${Readable}`;
 		return sql`with hits as materialized (${Hits}), picked as (select id from hits order by publish_at desc limit ${Query.Limit})
 			select posts.id, posts.title, left(posts.body, 600) as body, communities.name as meta, posts.publish_at as at, null::timestamptz as ends_at, null::uuid as media_id, null as image, posts.category::text as category, '' as topic, null::int as price_cents, json_build_object('IssueId', posts.issue_id, 'LostItemId', posts.lost_item_id) as link, ${Near}
@@ -147,10 +147,27 @@ function SnippetOf(Body: string, Word: string | undefined) {
 	return `…${Flat.slice(Start, Start + 180).trimEnd()}${Flat.length > Start + 180 ? "…" : ""}`;
 }
 
+const Waiting: (() => void)[] = [];
+let Running = 0;
+
+async function InTurn<Result>(Work: () => Promise<Result>) {
+	if (Running >= 6) await new Promise<void>((Resolve) => Waiting.push(Resolve));
+	else Running++;
+	try {
+		return await Work();
+	} finally {
+		const Next = Waiting.shift();
+		if (Next) Next();
+		else Running--;
+	}
+}
+
+const HasShortStem = (Term: Term) => Term.Stems.some((Stem) => Stem.length < 3);
+
 async function FindRows(Connection: Transaction, Type: SearchType, Actor: Viewer, Query: Query) {
 	const Source = Sources[Type].Text;
 	const Read = async (Match: SQL, IsNear: boolean, IsRecent: boolean) => (await Connection.execute<Row>(Statement(Type, Actor, Query, Match, IsNear, IsRecent))).rows.map((Found) => ({ ...Found, at: Found.at ? new Date(Found.at) : null, ends_at: Found.ends_at ? new Date(Found.ends_at) : null }));
-	const Within = async (Milliseconds: number, Work: () => Promise<Awaited<ReturnType<typeof Read>>>, Otherwise: Awaited<ReturnType<typeof Read>>) => {
+	const Within = async (Milliseconds: number, Work: () => ReturnType<typeof Read>) => {
 		await Connection.execute(sql`savepoint attempt`);
 		try {
 			await Connection.execute(sql`select set_config('statement_timeout', ${String(Milliseconds)}, true)`);
@@ -158,20 +175,21 @@ async function FindRows(Connection: Transaction, Type: SearchType, Actor: Viewer
 		} catch (Caught) {
 			if (((Caught as { cause?: { code?: string } }).cause ?? {}).code !== "57014") throw Caught;
 			await Connection.execute(sql`rollback to savepoint attempt`);
-			return Otherwise;
+			return null;
 		} finally {
 			await Connection.execute(sql`select set_config('statement_timeout', '4000', true)`);
 		}
 	};
 	const Run = async (Match: SQL, IsNear = false) => {
 		if (Type !== "posts") return Read(Match, IsNear, false);
-		const Recent = await Read(Match, IsNear, true);
-		return Recent.length >= 40 ? Recent : Within(IsNear ? 600 : 1500, () => Read(Match, IsNear, false), Recent);
+		const All = await Within(500, () => Read(Match, IsNear, false));
+		return All ?? (await Within(1500, () => Read(Match, IsNear, true))) ?? [];
 	};
 	if (Query.Terms.length === 0) return Read(sql`true`, false, Type === "posts");
 	const Matches = PatternOf(Query.Terms).map((Pattern, Position) => {
 		const Names = TopicsFor(Type, Query.Terms[Position]!);
-		return Names.length === 0 ? sql`(${Source} ~ ${Pattern})` : sql`(${Source} ~ ${Pattern} or ${Topics[Type]!.Column} = any(${sql.param(Names)}::text[]))`;
+		const Text = HasShortStem(Query.Terms[Position]!) ? sql`(${Source} || '')` : Source;
+		return Names.length === 0 ? sql`(${Text} ~ ${Pattern})` : sql`(${Text} ~ ${Pattern} or ${Topics[Type]!.Column} = any(${sql.param(Names)}::text[]))`;
 	});
 	const Found = await Run(sql.join(Matches, sql` and `));
 	const Add = (More: typeof Found) => Found.push(...More.filter((Item) => !Found.some((Known) => Known.id === Item.id)));
@@ -181,7 +199,7 @@ async function FindRows(Connection: Transaction, Type: SearchType, Actor: Viewer
 	}
 	if (Found.length < 3) {
 		const Near = Query.Terms.flatMap((Term) => [
-			...(Term.Text.length >= 4 ? [sql`${Source} %> ${Term.Text}`] : []),
+			...(Term.Text.length >= 4 ? [sql`${Sources[Type].Title} %> ${Term.Text}`] : []),
 			...(Term.Guesses ? [sql`${Source} ~ ${PatternOf([{ Text: "", Stems: Term.Guesses }])[0]}`] : []),
 		]);
 		if (Near.length > 0) Add(await Run(sql`(${sql.join(Near, sql` or `)})`, true));
@@ -205,10 +223,10 @@ export async function SearchEverything(Actor: Viewer, Raw: SearchInput): Promise
 	const PerType = Input.Type ? 20 : 4;
 	const Query: Query = { Terms: Parsed.Terms, Intents: Parsed.Intents, Range: Moment ? RangeOf(Moment) : null, IsPast, CommunityIds: Input.CommunityId ? [Input.CommunityId] : Mine, IsScoped: Input.CommunityId !== null, Limit: Input.Type ? 200 : 40, MaxCents: Parsed.MaxCents };
 	const Groups = await Promise.all(Types.map(async (Type) => {
-		const Read = async (Wanted: Query) => (await Db.transaction(async (Connection) => {
+		const Read = async (Wanted: Query) => (await InTurn(() => Db.transaction(async (Connection) => {
 			await Connection.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true), set_config('statement_timeout', '4000', true)`);
 			return FindRows(Connection, Type, Actor, Wanted);
-		}, { accessMode: "read only" })).map((Found) => ToHit(Type, Found, Wanted));
+		}, { accessMode: "read only" }))).map((Found) => ToHit(Type, Found, Wanted));
 		const Hits = await Read(Query);
 		if (Type === "events" && Query.Range && !IsPast && !Hits.some((Hit) => !Hit.IsNear)) {
 			const Later = (await Read({ ...Query, Range: { From: Query.Range.Until, Until: new Date(Date.now() + 366 * 86_400_000) } })).filter((Hit) => !Hit.IsNear).slice(0, 3);
@@ -232,13 +250,13 @@ export async function FindSimilar(Actor: Viewer, Raw: { CommunityId: string; Kin
 	await RateLimit(`similar:${Actor.Id}`, 200, 3600);
 	const { Terms } = ParseQuery(Plain);
 	const Patterns = PatternOf(Terms);
-	const Shared = Patterns.length > 0 ? sql`(${sql.join(Patterns.map((Pattern) => sql`(fold(posts.title || ' ' || posts.body) ~ ${Pattern})::int`), sql` + `)})::float / ${Patterns.length}` : sql`0::float`;
+	const Shared = Patterns.length > 0 ? sql`(${sql.join(Patterns.map((Pattern) => sql`(posts.search_text ~ ${Pattern})::int`), sql` + `)})::float / ${Patterns.length}` : sql`0::float`;
 	const Rows = await Db.execute<{ id: string; title: string; comments: number; at: string; status: string | null; score: number; issue_id: string | null }>(sql`
 		select * from (
 			select posts.id, coalesce(nullif(posts.title, ''), left(posts.body, 120)) as title, (select count(*)::int from comments where comments.post_id = posts.id and comments.parent_id is null and comments.deleted_at is null and comments.removed_at is null and comments.author_id is distinct from posts.author_id) as comments, posts.publish_at as at, issues.status::text as status, posts.issue_id,
-				greatest(similarity(fold(posts.title), ${Plain}), 0.8 * word_similarity(fold(posts.title), ${Plain}), 0.75 * ${Shared}) as score
+				greatest(similarity(posts.search_title, ${Plain}), 0.8 * word_similarity(posts.search_title, ${Plain}), 0.75 * ${Shared}) as score
 			from (
-				select posts.* from posts
+				select posts.id, posts.title, posts.body, posts.author_id, posts.publish_at, posts.issue_id, posts.search_text, posts.search_title from posts
 				where posts.community_id = ${Input.CommunityId} and posts.category = ${Input.Kind} and posts.removed_at is null and posts.deleted_at is null and posts.publish_at <= now() and posts.publish_at > now() - interval '1 year' and ${NotBlocked(Actor.Id, sql`posts.author_id`)}
 				order by posts.publish_at desc nulls last limit 1000
 			) as posts left join issues on issues.id = posts.issue_id

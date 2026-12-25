@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import LocalFont from "next/font/local";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
 
@@ -11,6 +11,8 @@ import { GetViewer } from "@/server/session";
 import { ToastProvider } from "@/ui/toast";
 
 import "@/styles/app.css";
+
+const GeistMono = LocalFont({ src: "../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2", variable: "--font-geist-mono", weight: "100 900", adjustFontFallback: false, preload: false });
 
 export async function generateMetadata(): Promise<Metadata> {
 	const T = await GetT();

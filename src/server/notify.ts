@@ -38,6 +38,23 @@ export async function Notify(UserIds: string[], Notice: Notice, Connection: Exec
 	}
 }
 
+export async function NotifyEach(Items: { UserId: string; Params: Record<string, string>; Href: string; CommunityId: string }[], Notice: { Kind: NotificationKind; Template: string }, Connection: Executor = Db) {
+	for (let Start = 0; Start < Items.length; Start += 500) {
+		const Batch = Items.slice(Start, Start + 500);
+		const People = [...new Set(Batch.map((Item) => Item.UserId))];
+		const Stored = await Connection.select().from(Tables.NotificationPreferences).where(and(inArray(Tables.NotificationPreferences.UserId, People), eq(Tables.NotificationPreferences.Kind, Notice.Kind)));
+		const Quiet = await Connection.select({ UserId: Tables.Memberships.UserId, CommunityId: Tables.Memberships.CommunityId }).from(Tables.Memberships).where(and(inArray(Tables.Memberships.UserId, People), eq(Tables.Memberships.Muted, true)));
+		const Muted = new Set(Quiet.map((Row) => `${Row.UserId} ${Row.CommunityId}`));
+		const Choices = new Map(Stored.map((Row) => [Row.UserId, Row]));
+		const Rows = Batch.flatMap((Item) => {
+			const Choice = Choices.get(Item.UserId) ?? NotificationDefaults[Notice.Kind];
+			if (Muted.has(`${Item.UserId} ${Item.CommunityId}`) || (!Choice.InApp && !Choice.Push && !Choice.Email)) return [];
+			return [{ ...Item, ...Notice, WantsPush: Choice.Push, WantsEmail: Choice.Email, InApp: Choice.InApp }];
+		});
+		if (Rows.length > 0) await Connection.insert(Tables.Notifications).values(Rows);
+	}
+}
+
 export async function ListMemberIds(CommunityId: string, Minimum: "member" | "moderator" | "admin" = "member") {
 	const Roles = Minimum === "member" ? (["member", "moderator", "admin", "owner"] as const) : Minimum === "moderator" ? (["moderator", "admin", "owner"] as const) : (["admin", "owner"] as const);
 	const Rows = await Db.select({ Id: Tables.Memberships.UserId }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, [...Roles])));

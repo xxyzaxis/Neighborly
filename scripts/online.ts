@@ -16,6 +16,7 @@ const Indexes: Record<string, string> = {
 	communities_search_text: "communities using gin (search_text gin_trgm_ops)",
 	communities_search_title: "communities using gin (search_title gin_trgm_ops)",
 	email_waiting: "email_outbox (priority, created_at) where sent_at is null",
+	notifications_unread: "notifications (user_id) where read_at is null and in_app",
 	comments_parent: "comments (parent_id) where parent_id is not null",
 	posts_shared: "posts (shared_post_id) where shared_post_id is not null",
 	messages_sender: "messages (sender_id)",

@@ -10,7 +10,7 @@ import { Track } from "../audit";
 import { Db, Tables, type Transaction } from "../db";
 import { AppError } from "../errors";
 import { AttachMedia } from "../media";
-import { Notify } from "../notify";
+import { Notify, NotifyEach } from "../notify";
 import { NotBlocked, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
@@ -295,7 +295,7 @@ export async function ExpireListings() {
 			.for("update", { skipLocked: true });
 		if (Due.length === 0) return 0;
 		await Work.update(Listings).set({ Status: "expired", UpdatedAt: new Date() }).where(inArray(Listings.Id, Due.map((Row) => Row.Id)));
-		for (const Row of Due) await Notify([Row.SellerId], { Kind: "listing", Template: "Your listing {title} has ended. Renew it if it is still available.", Params: { title: Row.Title }, Href: `/market/${Row.Id}`, CommunityId: Row.CommunityId }, Work);
+		await NotifyEach(Due.map((Row) => ({ UserId: Row.SellerId, Params: { title: Row.Title }, Href: `/market/${Row.Id}`, CommunityId: Row.CommunityId })), { Kind: "listing", Template: "Your listing {title} has ended. Renew it if it is still available." }, Work);
 		return Due.length;
 	});
 }
