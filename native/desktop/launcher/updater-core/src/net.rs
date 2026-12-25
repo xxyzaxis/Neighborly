@@ -1,6 +1,6 @@
 use std::{
 	fs::{self, File, OpenOptions},
-	io::{Read, Write},
+	io::{Read, Seek, SeekFrom, Write},
 	path::Path,
 	sync::mpsc::{Receiver, RecvTimeoutError, sync_channel},
 	thread,
@@ -141,7 +141,7 @@ pub fn download(client: &Client, url: &Url, size: u64, path: &Path, progress: &m
 	if let Some(parent) = path.parent() {
 		fs::create_dir_all(parent)?;
 	}
-	let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+	let mut file = OpenOptions::new().create(true).truncate(false).write(true).open(path)?;
 	let mut best = file.metadata()?.len();
 	let mut failures = 0u32;
 	loop {
@@ -181,6 +181,7 @@ fn attempt(client: &Client, url: &Url, size: u64, file: &mut File, progress: &mu
 	if done == size {
 		return if progress(done) { Ok(()) } else { Err(Error::Canceled) };
 	}
+	file.seek(SeekFrom::Start(done))?;
 	let pieces = client.stream(url, done)?;
 	let mut heard = Instant::now();
 	loop {
@@ -197,6 +198,7 @@ fn attempt(client: &Client, url: &Url, size: u64, file: &mut File, progress: &mu
 			Piece::Head { status: 206, range } if is_expected_range(range.as_deref(), done, size) => {}
 			Piece::Head { status: 200, .. } => {
 				file.set_len(0)?;
+				file.seek(SeekFrom::Start(0))?;
 				done = 0;
 			}
 			Piece::Head { status: 206 | 416, .. } => {
