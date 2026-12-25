@@ -19,3 +19,4 @@ Severity: P0 critical, P1 high, P2 medium, P3 low. Status: open, fixed, verified
 | 13 | A form sent before the page finished loading reloaded and lost the text | all forms | P2 | fixed | Submissions wait until the form is ready |
 | 14 | Removing an event did not tell attendees; removed comments still counted | moderation | P1 | fixed | tests/community/removal.test.ts |
 | 15 | Worst searches take about 1.9 s at 100k posts | /search | P2 | open | |
+| 16 | Independent security test has not happened: the tester was stopped by the AI provider's safeguards | release gate 2 | P1 | open | Needs a human tester or an approved tool before launch. Permission tests per area do pass |

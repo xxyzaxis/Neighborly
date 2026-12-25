@@ -26,12 +26,14 @@
 		"icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
 		"linux": {
 			"deb": {
+				"depends": ["libnss3", "libgbm1", "libasound2t64 | libasound2", "libatk-bridge2.0-0t64 | libatk-bridge2.0-0"],
 				"desktopTemplate": "linux/neighborly.desktop",
 				"files": { "/etc/apparmor.d/neighborly": "linux/apparmor" },
 				"postInstallScript": "linux/after-install.sh",
 				"preRemoveScript": "linux/before-remove.sh"
 			},
 			"rpm": {
+				"depends": ["nss", "alsa-lib", "mesa-libgbm", "at-spi2-atk"],
 				"desktopTemplate": "linux/neighborly.desktop"
 			}
 		},

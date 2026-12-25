@@ -15,3 +15,4 @@
 | 11 | Polls labeled informal | Owners' votes have legal form requirements in Slovakia | Pretending to be a legal vote |
 | 12 | Property managers and the neighborhood layer are the focus of paid tools | Building-only notice apps in Slovakia are cheap; see docs/research/MARKET.md | Competing on noticeboards |
 | 13 | Desktop is a small signed launcher that downloads the app | Owner's requirement | Installers per platform |
+| 14 | Hosting on Cloudflare requested by the owner | `neighborly.pages.dev` is already registered; our server needs Node, PostgreSQL, and image storage, so it would run as a Cloudflare Container behind the address, with an outside PostgreSQL and R2. Waiting for account permissions and the owner's choice of name | Rewriting for the free Workers runtime: loses image processing (sharp) and needs a large port |
