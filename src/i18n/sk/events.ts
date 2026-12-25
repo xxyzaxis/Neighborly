@@ -330,4 +330,5 @@ export const Events: Record<string, string> = {
 	"This booking has already started or was cancelled.": "Rezervácia sa už začala alebo bola zrušená.",
 	"{title} can no longer be booked. Your booking was cancelled.": "Priestor {title} sa už nedá rezervovať. Vaša rezervácia bola zrušená.",
 	"An administrator cancelled your booking of {title}. Contact them if you have questions.": "Správca zrušil vašu rezerváciu priestoru {title}. Ak máte otázky, obráťte sa naňho.",
+	"{title} was taken down by the community team and is no longer planned here.": "Podujatie {title} odstránil tím komunity a už sa tu neplánuje.",
 };

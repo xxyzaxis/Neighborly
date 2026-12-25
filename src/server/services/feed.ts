@@ -129,7 +129,7 @@ async function ListForYou(Actor: Viewer, CommunityIds: string[], Base: SQL, At: 
 		CommunityTopic: Tables.Communities.Topic,
 		EventStartsAt: Events.StartsAt,
 		HelpStatus: HelpRequests.Status,
-		IsSettled: sql<boolean>`coalesce(${Listings.Status} in ('sold', 'given_away', 'expired') or ${Listings.ExpiresAt} < now(), false) or coalesce(${HelpRequests.Status} in ('completed', 'cancelled'), false) or ${Events.CancelledAt} is not null or ${Tables.LostItems.ResolvedAt} is not null`,
+		IsSettled: sql<boolean>`coalesce(${Listings.Status} in ('sold', 'given_away', 'expired') or ${Listings.ExpiresAt} < now(), false) or coalesce(${HelpRequests.Status} in ('completed', 'cancelled'), false) or ${Events.CancelledAt} is not null or ${Tables.LostItems.ResolvedAt} is not null or coalesce(${Tables.Issues.Status} in ('resolved', 'declined'), false)`,
 		FollowsAuthor: sql<boolean>`exists (select 1 from user_follows where follower_id = ${Actor.Id} and followed_id = ${Posts.AuthorId})`,
 		FollowsPost: sql<boolean>`exists (select 1 from post_follows where user_id = ${Actor.Id} and post_id = ${Posts.Id})`,
 	})
@@ -138,6 +138,7 @@ async function ListForYou(Actor: Viewer, CommunityIds: string[], Base: SQL, At: 
 		.leftJoin(Events, eq(Events.Id, Posts.EventId))
 		.leftJoin(HelpRequests, eq(HelpRequests.Id, Posts.HelpRequestId))
 		.leftJoin(Listings, eq(Listings.Id, Posts.ListingId))
+		.leftJoin(Tables.Issues, eq(Tables.Issues.Id, Posts.IssueId))
 		.leftJoin(Tables.LostItems, eq(Tables.LostItems.Id, Posts.LostItemId))
 		.where(inArray(Posts.Id, Pool));
 	const Ranked = RankPosts(Rows.map((Row) => ({ ...Row, IsOpenHelp: Row.HelpStatus === "open" || Row.HelpStatus === "responses" })), Actor, Now);

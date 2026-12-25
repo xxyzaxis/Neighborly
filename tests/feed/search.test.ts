@@ -46,6 +46,10 @@ describe("search", () => {
 		expect(Outcome.Groups.flatMap((Group) => Group.Hits.map((Hit) => Hit.Title))).toContain("Good plumber");
 		expect(Outcome.IsNear).toBe(true);
 	});
+	it("leaves out near spellings when something matches exactly", async () => {
+		await MakePost(Friend, Home.Id, { Title: "Grill party" });
+		expect(await Titles("drill")).not.toContain("Grill party");
+	});
 	it("answers questions with the right kind first", async () => {
 		const Groups = await Find("Who can lend me a drill?");
 		expect(Groups[0]!.Type).toBe("listings");

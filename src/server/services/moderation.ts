@@ -14,6 +14,8 @@ import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
+import { RecountComments } from "./comments";
+
 type Report = typeof Tables.Reports.$inferSelect;
 type Action = typeof Tables.ModerationActions.$inferSelect;
 type SanctionKind = "warn" | "restrict" | "ban" | "remove_member" | "suspend";
@@ -235,12 +237,23 @@ type Subject = Pick<Report, "PostId" | "CommentId" | "MessageId" | "ReviewId" | 
 async function SetRemoved(Connection: Transaction, Item: Partial<Subject>, RemovedAt: Date | null) {
 	if (Item.PostId) {
 		const [Post] = await Connection.update(Tables.Posts).set({ RemovedAt }).where(eq(Tables.Posts.Id, Item.PostId)).returning();
-		if (Post?.EventId) await Connection.update(Tables.Events).set({ RemovedAt }).where(eq(Tables.Events.Id, Post.EventId));
+		if (Post?.EventId) {
+			const [Event] = await Connection.select().from(Tables.Events).where(eq(Tables.Events.Id, Post.EventId));
+			const Affected = await Connection.update(Tables.Events).set({ RemovedAt }).where(Event?.SeriesId ? eq(Tables.Events.SeriesId, Event.SeriesId) : eq(Tables.Events.Id, Post.EventId)).returning({ Id: Tables.Events.Id, EndsAt: Tables.Events.EndsAt });
+			const Upcoming = Affected.filter((Item) => Item.EndsAt > new Date()).map((Item) => Item.Id);
+			if (RemovedAt && Event && !Event.CancelledAt && Upcoming.length > 0) {
+				const Guests = await Connection.select({ Id: Tables.EventAttendees.UserId }).from(Tables.EventAttendees).where(and(inArray(Tables.EventAttendees.EventId, Upcoming), inArray(Tables.EventAttendees.Status, ["going", "maybe", "waitlist"])));
+				await Notify(Guests.map((Guest) => Guest.Id).filter((Id) => Id !== Event.OrganizerId), { Kind: "event", Template: "{title} was taken down by the community team and is no longer planned here.", Params: { title: Event.Title }, Href: "/events", CommunityId: Event.CommunityId }, Connection);
+			}
+		}
 		if (Post?.ListingId) await Connection.update(Tables.Listings).set({ RemovedAt }).where(eq(Tables.Listings.Id, Post.ListingId));
 		if (Post?.HelpRequestId) await Connection.update(Tables.HelpRequests).set({ RemovedAt }).where(eq(Tables.HelpRequests.Id, Post.HelpRequestId));
 		if (Post?.IssueId) await Connection.update(Tables.Issues).set({ RemovedAt }).where(eq(Tables.Issues.Id, Post.IssueId));
 	}
-	if (Item.CommentId) await Connection.update(Tables.Comments).set({ RemovedAt }).where(eq(Tables.Comments.Id, Item.CommentId));
+	if (Item.CommentId) {
+		const [Comment] = await Connection.update(Tables.Comments).set({ RemovedAt }).where(eq(Tables.Comments.Id, Item.CommentId)).returning();
+		if (Comment) await RecountComments(Connection, Comment.PostId);
+	}
 	if (Item.MessageId) await Connection.update(Tables.Messages).set({ DeletedAt: RemovedAt }).where(eq(Tables.Messages.Id, Item.MessageId));
 	if (Item.BusinessId) await Connection.update(Tables.Businesses).set({ RemovedAt }).where(eq(Tables.Businesses.Id, Item.BusinessId));
 	if (Item.ReviewId) {

@@ -192,7 +192,8 @@ export async function SearchEverything(Actor: Viewer, Raw: SearchInput): Promise
 		return { Type, Hits: Hits.slice(From, From + PerType), HasMore: Hits.length > From + PerType, Best: Hits[0]?.Score ?? 0 };
 	}));
 	const Leading = new Set(TypesFor(Parsed).slice(0, Parsed.Intents.length > 0 || Parsed.When ? 1 : 0));
-	const Shown = Groups.filter((Group) => Group.Hits.length > 0 || Input.Type).sort((First, Second) => Number(Leading.has(Second.Type)) - Number(Leading.has(First.Type)) || Second.Best - First.Best);
+	const HasExact = Groups.some((Group) => Group.Hits.some((Hit) => !Hit.IsNear));
+	const Shown = Groups.map((Group) => (HasExact ? { ...Group, Hits: Group.Hits.filter((Hit) => !Hit.IsNear) } : Group)).filter((Group) => Group.Hits.length > 0 || Input.Type).sort((First, Second) => Number(Leading.has(Second.Type)) - Number(Leading.has(First.Type)) || Second.Best - First.Best);
 	return { Parsed, Groups: Shown.map(({ Best: _Unused, ...Group }) => Group), IsNear: Shown.length > 0 && Shown.every((Group) => Group.Hits.every((Hit) => Hit.IsNear)) };
 }
 
