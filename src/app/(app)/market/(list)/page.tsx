@@ -37,9 +37,9 @@ export default async function MarketPage(Props: { searchParams: Promise<Record<s
 				Description={T("Things that can stay in the neighborhood.")}
 				Actions={
 					<>
-						<LinkButton href="/market/loans" Kind="ghost" Icon={<Handshake />}>{T("Loans")}</LinkButton>
-						<LinkButton href="/market/mine" Kind="ghost">{T("My listings")}</LinkButton>
-						<LinkButton href="/market/new" Kind="primary" Icon={<Plus />}>{T("Add a listing")}</LinkButton>
+						<LinkButton href="/market/loans" Kind="ghost" Icon={<Handshake />} className="max-sm:px-2.5">{T("Loans")}</LinkButton>
+						<LinkButton href="/market/mine" Kind="ghost" className="max-sm:px-2.5">{T("My listings")}</LinkButton>
+						<LinkButton href="/market/new" Kind="primary" Icon={<Plus />} className="max-sm:order-first">{T("Add a listing")}</LinkButton>
 					</>
 				}
 			/>

@@ -39,7 +39,7 @@ export function ListingTile(Props: Look) {
 				<div className="min-w-0 flex-1">
 					<p className={Cx("font-semibold", Item.Type === "free" && "text-brand-ink", Item.Type === "wanted" && "text-clay")}>{PriceText(T, Item)}</p>
 					<h3 className="line-clamp-2 text-base font-normal tracking-normal text-pretty"><Link href={`/market/${Item.Id}`} className="after:absolute after:inset-0 after:rounded-lg group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
-					<p className="mt-0.5 truncate text-sm text-muted">{Props.ShowCommunity ? Item.CommunityName : Item.Area || Item.CommunityName} · <Ago Value={Item.CreatedAt} Language={T.Language} /></p>
+					<p className="mt-0.5 truncate text-sm text-muted"><Ago Value={Item.CreatedAt} Language={T.Language} /> · {Props.ShowCommunity ? Item.CommunityName : Item.Area || Item.CommunityName}</p>
 				</div>
 				<div className="relative z-10 -mr-1.5"><SaveButton Target={{ ListingId: Item.Id }} IsSaved={Item.IsSaved} IsIconOnly /></div>
 			</div>

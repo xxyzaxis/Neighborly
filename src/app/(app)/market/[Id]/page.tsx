@@ -31,6 +31,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 	const [{ Id }, Viewer, T] = await Promise.all([Props.params, RequirePageViewer(), GetT()]);
 	const Listing = await OrNotFound(GetListing(Viewer, Id));
 	const Loans = Listing.Type === "borrow" ? await ListListingLoans(Viewer, Id) : null;
+	const Taken = Loans?.Busy.filter((Range) => !Loans.Mine.some((Loan) => Loan.FromDate === Range.From && Loan.DueDate === Range.Due)) ?? [];
 	const Short = (Value: Date) => FormatDate(Value, T.Language, { day: "numeric", month: "short" });
 	const IsClosed = ["sold", "given_away", "expired"].includes(Listing.Status);
 	const Contact = { sale: T("Message the seller"), free: T("Ask for it"), wanted: T("I have one"), borrow: T("Message the owner"), service: T("Get in touch") }[Listing.Type];
@@ -71,10 +72,10 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 							</div>
 						)}
 						{Loans && !Listing.IsMine && Loans.Mine.map((Loan) => <div key={Loan.Id} className="border-y border-line"><LoanRow HideItem Loan={Loan} ViewerId={Viewer.Id} Today={LocalDay()} /></div>)}
-						{Loans && !Listing.IsMine && Loans.Busy.length > 0 && (
+						{Loans && !Listing.IsMine && Taken.length > 0 && (
 							<div className="text-sm">
 								<p className="font-medium">{T("Already taken")}</p>
-								<ul className="mt-1 text-muted">{Loans.Busy.map((Range) => <li key={Range.From}>{Short(DayToDate(Range.From))} – {Short(DayToDate(Range.Due))}</li>)}</ul>
+								<ul className="mt-1 text-muted">{Taken.map((Range) => <li key={Range.From}>{Short(DayToDate(Range.From))} – {Short(DayToDate(Range.Due))}</li>)}</ul>
 							</div>
 						)}
 						<dl className="space-y-2.5 text-sm">{Facts.map((Fact) => <div key={Fact.Label} className="flex gap-2.5"><dt className="flex w-32 shrink-0 items-start gap-2 text-muted"><Fact.Icon className="mt-0.5 size-4 shrink-0" aria-hidden />{Fact.Label}</dt><dd className="min-w-0 break-words">{Fact.Value}</dd></div>)}</dl>
