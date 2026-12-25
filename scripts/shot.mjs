@@ -1,11 +1,20 @@
 import { createRequire } from "node:module";
+
 const { chromium } = createRequire("/opt/")("playwright");
-const [,, who, base, ...paths] = process.argv;
-const b = await chromium.launch();
-for (const [n, vp, dark] of [["d",{width:1360,height:900}],["m",{width:390,height:844}],["dk",{width:1360,height:900},true]]) {
- const c = await b.newContext({ viewport: vp, colorScheme: dark?"dark":"light" }); const p = await c.newPage();
- p.on("console", m => m.type()==="error" && console.log(n, m.text().slice(0,300)));
- if (who!=="-") await c.request.post("http://localhost:3000/api/auth/sign-in/email",{data:{email:who+"@demo.neighborly.test",password:"neighborly-demo"},headers:{origin:"http://localhost:3000"}});
- for (const x of paths) { await p.goto("http://localhost:3000"+x,{waitUntil:"networkidle"}); await p.screenshot({path:`${base}-${x.replace(/\W+/g,"_")}-${n}.png`}); }
-}
-await b.close();
+const [, , Person, Prefix, ...Paths] = process.argv;
+const Base = process.env.BASE_URL ?? "http://localhost:3001";
+const Browser = await chromium.launch();
+
+await Promise.all([["desktop", { width: 1360, height: 900 }, "light"], ["mobile", { width: 390, height: 844 }, "light"], ["dark", { width: 1360, height: 900 }, "dark"]].map(async ([Name, viewport, colorScheme]) => {
+	const Session = await Browser.newContext({ viewport, colorScheme });
+	if (Person !== "-") await Session.request.post(`${Base}/api/auth/sign-in/email`, { data: { email: `${Person}@demo.neighborly.test`, password: "neighborly-demo" }, headers: { origin: Base } });
+	const Page = await Session.newPage();
+	Page.on("console", (Message) => Message.type() === "error" && console.log(Name, Message.text().slice(0, 300)));
+	for (const Path of Paths) {
+		await Page.goto(Base + Path, { waitUntil: "load", timeout: 45_000 });
+		await Page.waitForTimeout(1200);
+		await Page.screenshot({ path: `${Prefix}-${Path.replace(/\W+/g, "_")}-${Name}.png` });
+	}
+	await Session.close();
+}));
+await Browser.close();

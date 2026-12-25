@@ -28,11 +28,10 @@ function Build() {
 
 async function Harden({ buildPath: Folder, platform: Platform }: HookFunctionArgs) {
 	for (const Path of globSync("**/locales/*.pak", { cwd: Folder })) if (!/(en-US|sk)\.pak$/.test(Path)) rmSync(join(Folder, Path));
-	for (const Path of globSync("**/Electron Framework.framework/Versions/A/Resources/*.lproj", { cwd: Folder })) if (!/(en|sk)\.lproj$/.test(Path)) rmSync(join(Folder, Path), { recursive: true });
+	for (const Path of globSync(["Electron.app/Contents/Resources/*.lproj", "**/Electron Framework.framework/Versions/A/Resources/*.lproj"], { cwd: Folder })) if (!/(en|sk)\.lproj$/.test(Path)) rmSync(join(Folder, Path), { recursive: true });
 	const Program = Platform === "darwin" ? "Electron.app" : Platform === "win32" ? "electron.exe" : "electron";
 	await flipFuses(join(Folder, Program), {
 		version: FuseVersion.V1,
-		resetAdHocDarwinSignature: Platform === "darwin",
 		[FuseV1Options.RunAsNode]: false,
 		[FuseV1Options.EnableCookieEncryption]: true,
 		[FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
