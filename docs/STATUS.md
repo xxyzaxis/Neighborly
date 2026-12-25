@@ -36,3 +36,6 @@ F1-F12 (feed, posts, discover, events, marketplace, help, directory, messages, g
 | 4 Performance | Measured with 10,000 people and 100,000 posts; targets met in service calls after fixes, production pages re-measured with demo data only |
 | 5 Business | **Open.** Checkout never run against real Stripe; prices are hypotheses; no customer interviews |
 | 6 Operations | Backup and restore tried on a scratch database; hosting, monitoring, and contacts not set up |
+
+## Online
+The public website without accounts: https://neighborly-app.pages.dev, not indexed. The app itself is not hosted yet.
