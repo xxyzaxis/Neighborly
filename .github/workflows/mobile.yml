@@ -112,7 +112,7 @@ jobs:
           if-no-files-found: error
 
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     defaults:
       run:
@@ -149,7 +149,7 @@ jobs:
   ios-release:
     if: github.event_name != 'pull_request'
     needs: ios
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 45
     environment: mobile-release
     env:
