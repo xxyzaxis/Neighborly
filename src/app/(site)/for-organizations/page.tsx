@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 
 import { PageMeta } from "@/features/site/metadata";
-import { Ledger, Onward, PageIntro, Shot, Wide } from "@/features/site/parts";
+import { Onward, Press, Shot, Wide } from "@/features/site/parts";
 import { CommunityPlans } from "@/lib/plans";
 import { GetT } from "@/server/i18n";
-import { LinkButton } from "@/ui/button";
 import { FormatPrice } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -14,43 +13,58 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function OrganizationsPage() {
 	const T = await GetT();
-	return (
-		<>
-			<PageIntro Title={T("Say it once. See how many read it.")} Text={T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many read it.")}>
-				<LinkButton href="/organizations/new" Kind="primary" Size="lg">{T("Set up an organization")}</LinkButton>
-				<LinkButton href="/support?topic=organization" Size="lg">{T("Talk to us")}</LinkButton>
-			</PageIntro>
-			<section className="border-y border-line bg-sunken"><Wide className="pt-10"><div className="overflow-hidden rounded-t-lg border border-b-0 border-line"><Shot Name="manage" IsEager Alt={T("The overview page of a community administrator")} /></div></Wide></section>
-			<Wide className="py-16 sm:py-24">
-				<h2 className="mb-8 text-3xl tracking-[-0.025em]">{T("What you get")}</h2>
-				<Ledger Rows={[
+	const Specs = [
 					{ Term: T("Official announcements"), Text: T("Clearly marked, with a priority and an end date, and scheduled ahead on a paid plan. Urgent ones go right away to every phone that allows notifications. You see how many people read them and how many confirmed.") },
 					{ Term: T("Reports with a status"), Text: T("A resident reports a broken light. You review it, forward it, or close it, and everyone sees where it stands. The history stays.") },
 					{ Term: T("Verified residents"), Text: T("Put a code in each mailbox and decide whether it marks people as verified. The poster in the entrance can let people in or ask you first. Nobody has to send a document.") },
 					{ Term: T("Shared rooms and equipment"), Text: T("Bookings for the laundry, the workshop, or the hall. One slot, one name, no paper list.") },
 					{ Term: T("Several communities together"), Text: T("Post to all your buildings or districts at once. Each keeps its own members, rules, and privacy.") },
 					{ Term: T("Moderation on the record"), Text: T("Every removal has a reason, can be appealed, and is written to a log. That protects residents and you.") },
-				]} />
+	];
+	return (
+		<>
+			<section className="site-org-head" data-night>
+				<Wide className="site-page pb-0!">
+					<div className="site-page-row"><h1>{T("Say it once. See how many read it.")}</h1><div><p className="site-lead">{T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many read it.")}</p><div className="site-hero-act"><Press Href="/organizations/new" className="site-press-lamp">{T("Set up an organization")}</Press><Onward Href="/support?topic=organization">{T("Talk to us")}</Onward></div></div></div>
+				</Wide>
+				<Estate />
+			</section>
+			<Wide className="site-section">
+				<h2 className="mb-10">{T("What you get")}</h2>
+				<dl className="site-specs">{Specs.map((Row) => <div key={Row.Term}><dt>{Row.Term}</dt><dd>{Row.Text}</dd></div>)}</dl>
 			</Wide>
-			<section data-theme="dark" className="border-y border-line bg-canvas text-ink">
-				<Wide className="py-16 sm:py-20">
-					<h2 className="text-3xl tracking-[-0.025em]">{T("What it does not do")}</h2>
-					<ul className="mt-7 grid gap-x-12 gap-y-7 text-base sm:grid-cols-3">
-						{[
+			<Wide><div className="site-wall is-stone"><div className="site-window"><Shot Name="manage" Alt={T("The overview page of a community administrator")} /></div></div></Wide>
+			<Wide className="site-section grid gap-x-16 gap-y-8 lg:grid-cols-12">
+				<h2 className="lg:col-span-4">{T("What it does not do")}</h2>
+				<ul className="site-form lg:col-span-8">
+					{[
 							[T("It is not a legal vote"), T("Polls show what people think. They do not replace a vote of owners under the law on flats.")],
 							[T("It does not replace required notices"), T("Where the law asks for paper or another delivery method, you still need it.")],
 							[T("It does not hand you contacts"), T("You see names, roles, and the flat number if one is noted. Never emails or phone numbers.")],
-						].map(([Term, Text]) => <li key={Term}><h3 className="text-lg">{Term}</h3><p className="mt-1.5 text-muted">{Text}</p></li>)}
-					</ul>
-				</Wide>
-			</section>
-			<Wide className="grid items-baseline gap-x-12 gap-y-6 py-16 sm:py-24 lg:grid-cols-12">
-				<h2 className="text-3xl tracking-[-0.025em] lg:col-span-5">{T("What it costs")}</h2>
-				<div className="max-w-prose space-y-3 text-base text-muted lg:col-span-7">
+					].map(([Term, Text]) => <li key={Term} className="first:border-t-0 first:pt-0"><i aria-hidden /><div><h3 className="text-[1.375rem]!">{Term}</h3><p className="mt-1.5 text-muted">{Text}</p></div></li>)}
+				</ul>
+			</Wide>
+			<section className="site-versus site-section"><Wide className="grid items-end gap-x-16 gap-y-8 lg:grid-cols-12">
+				<div className="lg:col-span-7"><h2 className="sr-only">{T("What it costs")}</h2><p className="site-sum">{FormatPrice(CommunityPlans.organization.MonthCents!, T.Language)}</p></div>
+				<div className="max-w-prose space-y-3 lg:col-span-5">
 					<p>{T("One building can start free. The Organization plan for several communities is {price} a month. For towns we agree on the scope first and then on the price.", { price: FormatPrice(CommunityPlans.organization.MonthCents!, T.Language) })}</p>
 					<Onward Href="/pricing">{T("Compare plans")}</Onward>
 				</div>
-			</Wide>
+			</Wide></section>
 		</>
+	);
+}
+
+function Estate() {
+	const Houses = [[0, 190, 5, 7], [200, 120, 4, 4], [330, 230, 6, 8], [560, 150, 3, 5], [680, 205, 5, 7], [900, 120, 5, 4], [1070, 240, 4, 9], [1240, 160, 5, 5]] as const;
+	return (
+		<svg className="is-row" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden>
+			{Houses.map(([Left, Height, Columns, Rows], House) => (
+				<g key={Left} transform={`translate(${Left + 10} ${260 - Height})`}>
+					<rect width={Columns * 34 + 14} height={Height} fill={House % 2 ? "#1d463a" : "#245445"} />
+					{Array.from({ length: Columns * Rows }, (_Unused, Position) => <rect key={Position} x={12 + (Position % Columns) * 34} y={14 + Math.floor(Position / Columns) * 26} width="19" height="14" fill={Position === Columns ? "#f4bc52" : House % 2 ? "#2c5b4b" : "#346a58"} />)}
+				</g>
+			))}
+		</svg>
 	);
 }

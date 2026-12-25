@@ -4,7 +4,7 @@ import Link from "next/link";
 
 import { LangOf } from "@/features/feed/text";
 import { PageMeta } from "@/features/site/metadata";
-import { PageIntro, Wide } from "@/features/site/parts";
+import { Onward, Press, Wide } from "@/features/site/parts";
 import { PlaceSearch } from "@/features/site/place-search";
 import { CommunityKinds } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
@@ -27,9 +27,13 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 	const HrefWith = (Values: Record<string, string | undefined>) => `/explore?${new URLSearchParams(Object.entries({ place: Place?.Id, kind: Kind, ...Values }).filter((Entry): Entry is [string, string] => Boolean(Entry[1])))}`;
 	return (
 		<>
-			<PageIntro Title={Place ? T("Communities near {place}", { place: Place.Name }) : T("Find your neighborhood")} Text={T("Open communities anyone can join. Private ones are not listed here. After you sign in, you can find their name and ask to join, or use a code from the entrance.")} />
-			<Wide className="pb-20">
-				<div className="max-w-xl"><PlaceSearch Label={T("Your town or neighborhood")} IsLabelHidden Value={Place && { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: "" }} Kind={Kind} /></div>
+			<Wide className="pt-[clamp(1.25rem,3vw,2.5rem)]">
+				<div className="site-sign">
+					<h1 className="site-h1 max-w-[11em]">{Place ? T("Communities near {place}", { place: Place.Name }) : T("Find your neighborhood")}</h1>
+					<div className="site-sign-row"><p>{T("Open communities anyone can join. Private ones are not listed here. After you sign in, you can find their name and ask to join, or use a code from the entrance.")}</p><div className="site-sign-field" data-place-search><PlaceSearch Label={T("Your town or neighborhood")} IsLabelHidden Value={Place && { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: "" }} Kind={Kind} /></div></div>
+				</div>
+			</Wide>
+			<Wide className="pb-10">
 				<Tabs className="mt-8" Label={T("Kind of community")} Items={[{ Label: T("All kinds"), Href: HrefWith({ kind: undefined }), IsActive: !Kind }, ...Object.entries(CommunityKinds).map(([Value, Label]) => ({ Label: T(Label), Href: HrefWith({ kind: Value }), IsActive: Kind === Value }))]} />
 				{Rows.length > 0 ? (
 					<ul className="grid lg:grid-cols-2 lg:gap-x-12">
@@ -38,9 +42,9 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 							return (
 								<li key={Row.Id} className="border-b border-line">
 									<Link href={`/explore/${Row.Slug}`} className="group flex h-full gap-4 py-6">
-										{Row.LogoId ? <Avatar Name={Row.Name} Image={Row.LogoId} IsSquare Size="lg" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><Icon className="size-6" aria-hidden /></span>}
+										{Row.LogoId ? <Avatar Name={Row.Name} Image={Row.LogoId} IsSquare Size="lg" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-[3px] bg-brand text-on-brand"><Icon className="size-6" aria-hidden /></span>}
 										<span className="min-w-0">
-											<span className="flex items-center gap-1.5 text-lg font-semibold tracking-tight group-hover:underline group-hover:underline-offset-4"><span className="truncate">{Row.Name}</span>{Row.IsOfficial && <BadgeCheck className="size-[18px] shrink-0 text-brand" role="img" aria-label={T("Verified official")} />}</span>
+											<span className="flex items-center gap-1.5 site-serif text-[1.375rem] group-hover:underline group-hover:underline-offset-4"><span className="truncate">{Row.Name}</span>{Row.IsOfficial && <BadgeCheck className="size-[18px] shrink-0 text-brand" role="img" aria-label={T("Verified official")} />}</span>
 											<span lang={LangOf(Row.Description, T.Language)} className="mt-0.5 line-clamp-2 block text-base text-muted">{Row.Description}</span>
 											<span className="mt-1.5 block text-sm text-muted">{[T(CommunityKinds[Row.Kind]), Row.PlaceName?.replace(/ \d+$/, ""), Row.Members >= 5 && T.Count(Row.Members, "{n} member", "{n} members")].filter(Boolean).join(" · ")}</span>
 										</span>
@@ -50,9 +54,9 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 						})}
 					</ul>
 				) : (
-					<div className="grid gap-x-12 gap-y-4 border-b border-line py-12 lg:grid-cols-12">
-						<h2 className="text-2xl tracking-tight lg:col-span-5">{T("No open community here yet")}</h2>
-						<div className="max-w-prose text-base text-muted lg:col-span-7"><p>{T("Your building may still have a private one. Look for a poster in the entrance. If there is none, you can start the first.")}</p><div className="mt-5 flex flex-wrap gap-2"><LinkButton href="/communities/new" Kind="primary">{T("Start a community")}</LinkButton><LinkButton href="/how-it-works">{T("How it works")}</LinkButton></div></div>
+					<div className="grid gap-x-12 gap-y-5 py-16 lg:grid-cols-12">
+						<h2 className="lg:col-span-6">{T("No open community here yet")}</h2>
+						<div className="max-w-prose text-muted lg:col-span-6 lg:pt-2"><p>{T("Your building may still have a private one. Look for a poster in the entrance. If there is none, you can start the first.")}</p><div className="site-hero-act"><Press Href="/communities/new">{T("Start a community")}</Press><Onward Href="/how-it-works">{T("How it works")}</Onward></div></div>
 					</div>
 				)}
 				{(Page > 1 || HasMore) && <nav aria-label={T("Pages")} className="mt-6 flex gap-2">{Page > 1 && <LinkButton href={HrefWith({ page: String(Page - 1) })}>{T("Previous")}</LinkButton>}{HasMore && <LinkButton href={HrefWith({ page: String(Page + 1) })}>{T("Next")}</LinkButton>}</nav>}

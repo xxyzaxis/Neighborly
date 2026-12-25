@@ -19,15 +19,15 @@ export default async function SupportPage(Props: { searchParams: Promise<Record<
 	return (
 		<>
 			<PageIntro Title={T("Write to us")} Text={T("A person reads every message and replies by email.")} />
-			<Wide className="grid gap-x-12 gap-y-12 pb-20 lg:grid-cols-12">
-				<div className="lg:col-span-7"><SupportForm HasEmail={Viewer !== null} Topic={Topic} /></div>
+			<Wide className="grid gap-x-12 gap-y-12 pb-10 lg:grid-cols-12">
+				<div className="site-form lg:col-span-7"><SupportForm HasEmail={Viewer !== null} Topic={Topic} /></div>
 				<aside className="space-y-7 lg:col-span-5">
 					{[
 						[T("In danger?"), T("Call 112. We are not an emergency service and cannot send help."), null, null],
 						[T("Cannot sign in?"), T("Most often a new password solves it."), "/forgot", T("Reset your password")],
 						[T("Illegal content?"), T("Use Report next to the post. Without an account, describe it here, say where it is and why it is illegal, and choose the topic Safety or a report."), "/guidelines", T("Community guidelines")],
 						[T("A quick answer?"), T("Joining, privacy, money, and polls are covered."), "/faq", T("Questions and answers")],
-					].map(([Title, Text, Href, Label]) => <div key={Title} className="border-t border-line pt-4"><h2 className="text-lg">{Title}</h2><p className="mt-1 max-w-prose text-muted">{Text}</p>{Href && <Onward Href={Href}>{Label}</Onward>}</div>)}
+					].map(([Title, Text, Href, Label]) => <div key={Title} className="border-t-[3px] border-ink pt-4"><h2 className="text-[1.375rem]!">{Title}</h2><p className="mt-1 max-w-prose text-muted">{Text}</p>{Href && <Onward Href={Href}>{Label}</Onward>}</div>)}
 				</aside>
 			</Wide>
 		</>

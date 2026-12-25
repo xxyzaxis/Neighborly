@@ -8,8 +8,8 @@ const Host = process.env.SITE_URL ?? "https://neighborly-app.pages.dev";
 const Out = path.resolve("dist/site");
 const Pages = ["/", "/how-it-works", "/for-organizations", "/for-business", "/pricing", "/faq", "/about", "/guidelines", "/privacy", "/terms", "/cookies"];
 const Words = {
-	en: { Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Open: "Open menu", Close: "Close menu" },
-	sk: { Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
+	en: { Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
+	sk: { Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
 };
 
 rmSync(Out, { recursive: true, force: true });
@@ -60,7 +60,7 @@ async function Render(Language) {
 			document.documentElement.removeAttribute("data-theme");
 			if (Route === "/soon") {
 				document.title = `${Words.Title} | Neighborly`;
-				document.querySelector("main").innerHTML = `<div class="mx-auto max-w-[1200px] px-5 sm:px-8" style="padding-block:6rem"><h1 class="text-3xl"></h1><p class="mt-3 max-w-prose text-muted"></p><p class="mt-6"><a class="font-medium text-brand-ink underline underline-offset-2"></a></p></div>`;
+				document.querySelector("main").innerHTML = `<div class="site-wide site-page"><h1></h1><p class="site-lead mt-6"></p><div class="site-hero-act"><a class="site-press"></a></div></div>`;
 				document.querySelector("main h1").textContent = Words.Title;
 				document.querySelector("main p").textContent = Words.Text;
 				Object.assign(document.querySelector("main a"), { textContent: Words.Back, href: "/" });
@@ -70,17 +70,16 @@ async function Render(Language) {
 			Menu.id = "site-menu";
 			Menu.hidden = true;
 			Menu.setAttribute("aria-label", document.querySelector("header nav").getAttribute("aria-label"));
-			Menu.className = "absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-line bg-canvas px-5 pb-5 shadow-float sm:px-8 lg:hidden";
-			const Rows = document.createElement("div");
-			Rows.className = "divide-y divide-line";
+			Menu.className = "site-menu lg:hidden";
+			document.querySelectorAll("header nav a[href='/explore'], footer li:has(a[href='/explore'])").forEach((Item) => Item.remove());
 			const Faq = document.querySelector("footer a[href='/faq']");
 			for (const Link of [...document.querySelectorAll("header nav a"), Faq]) {
 				const Copy = document.createElement("a");
-				Object.assign(Copy, { textContent: Link.textContent, className: "flex min-h-13 items-center text-lg font-medium text-muted" });
+				Copy.textContent = Link.textContent;
 				Copy.setAttribute("href", Link.getAttribute("href"));
-				Rows.append(Copy);
+				if (Link.hasAttribute("aria-current")) Copy.setAttribute("aria-current", "page");
+				Menu.append(Copy);
 			}
-			Menu.append(Rows);
 			document.querySelector("header").append(Menu);
 			Bar.dataset.open = Words.Open;
 			Bar.dataset.close = Words.Close;
@@ -103,13 +102,23 @@ async function Render(Language) {
 					Menu.append(Copy);
 				}
 			});
+			document.querySelectorAll("[data-place-search]").forEach((Item) => {
+				const Sign = Item.closest(".site-sign");
+				Sign.querySelector("h2").textContent = Words.Look;
+				Sign.querySelector("p").textContent = Words.Until;
+				const Link = Object.assign(document.createElement("a"), { className: "site-press site-press-lamp", textContent: document.querySelector("header nav a[href='/how-it-works']").textContent });
+				Link.setAttribute("href", "/how-it-works");
+				Item.replaceWith(Link);
+				Link.style.justifySelf = "start";
+			});
+			document.querySelectorAll("main a[href='/explore']").forEach((Item) => Item.setAttribute("href", "/how-it-works"));
 			document.querySelectorAll("header a[href^='/register'], header a[href^='/login']").forEach((Item) => Item.remove());
 			document.querySelectorAll("a[href^='/']:not([data-fixed])").forEach((Link) => {
 				const [, Path, Rest] = /^([^?#]*)(.*)$/.exec(Link.getAttribute("href"));
 				Link.setAttribute("href", Pages.includes(Path) ? Local(Path) + (Rest.startsWith("#") ? Rest : "") : Local("/soon"));
 			});
 			const Banner = document.createElement("p");
-			Banner.className = "bg-amber-soft px-5 py-2.5 text-center text-sm";
+			Banner.className = "site-banner";
 			Banner.textContent = Words.Banner;
 			document.querySelector("header").before(Banner);
 			document.querySelectorAll("meta[property='og:url'], link[rel=canonical], link[rel=alternate], meta[name=robots]").forEach((Item) => Item.remove());
