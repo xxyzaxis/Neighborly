@@ -14,7 +14,7 @@ F1-F12 (feed, posts, discover, events, marketplace, help, directory, messages, g
 | Google and Apple sign-in | Their credentials; not offered inside the desktop and mobile apps yet |
 | I1, I3 translation, summaries, drafting | Anthropic API key; hidden without it |
 | Android app and launcher | A real phone; signing key |
-| iPhone and iPad app | First compile on a Mac; Apple Developer Program |
+| iPhone and iPad app | Compiles and passes its tests on simulated devices; needs a hosted site, a real device, and the Apple Developer Program |
 | Mac desktop app | First run on a Mac; signing |
 | Windows desktop app | All 12 update scenarios pass on Windows; signing certificate to avoid warnings |
 | Legal texts | Company details and a lawyer |
