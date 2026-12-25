@@ -6,6 +6,7 @@ import { cache } from "react";
 
 import { PersonPosts } from "@/features/account/person-posts";
 import { ProfileActions } from "@/features/account/profile-actions";
+import { LangOf } from "@/features/feed/text";
 import { PriceText } from "@/features/market/labels";
 import { Interests, Roles } from "@/lib/catalog";
 import { AppError } from "@/server/errors";
@@ -46,7 +47,7 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 				<div className="min-w-0 flex-1">
 					<h1 className="text-2xl wrap-anywhere">{Person.Name}</h1>
 					<p className="mt-0.5 text-sm text-muted">{T("On Neighborly since {date}", { date: FormatDate(Person.JoinedAt, T.Language, { month: "long", year: "numeric" }) })}</p>
-					{Person.Bio ? <p className="mt-3 max-w-prose whitespace-pre-line wrap-anywhere">{Person.Bio}</p> : Person.IsSelf && <p className="mt-3 text-muted">{T("Add a sentence about yourself so neighbors know who they are talking to.")}</p>}
+					{Person.Bio ? <p lang={LangOf(Person.Bio, T.Language)} className="mt-3 max-w-prose whitespace-pre-line wrap-anywhere">{Person.Bio}</p> : Person.IsSelf && <p className="mt-3 text-muted">{T("Add a sentence about yourself so neighbors know who they are talking to.")}</p>}
 					{Person.Interests.length > 0 && <ul aria-label={T("Interests")} className="mt-3 flex flex-wrap gap-1.5">{Person.Interests.map((Key) => <li key={Key}><Badge>{T(Interests[Key as keyof typeof Interests] ?? Key)}</Badge></li>)}</ul>}
 				</div>
 				{Person.IsSelf ? <LinkButton href="/settings/profile" Icon={<PenLine />} className="self-start">{T("Edit profile")}</LinkButton> : <ProfileActions PersonId={Person.Id} Name={Person.Name} IsNeighbor CanMessage={Person.CanMessage} ConversationId={Person.ConversationId} IsFollowing={Person.IsFollowing} IsMuted={Person.IsMuted} IsBlocked={false} CommunityId={Person.Shared[0]?.Id} />}
@@ -66,7 +67,7 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 										<Link href={`/market/${Item.Id}`} className="group block">
 											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-square w-full rounded-lg bg-sunken object-cover" /> : <span aria-hidden className="flex aspect-square w-full items-center justify-center rounded-lg bg-sunken text-muted"><Tag className="size-6" strokeWidth={1.5} /></span>}
 											<span className="mt-1.5 block font-semibold">{PriceText(T, Item)}</span>
-											<span className="line-clamp-2 text-sm group-hover:underline">{Item.Title}</span>
+											<span lang={LangOf(Item.Title, T.Language)} className="line-clamp-2 text-sm group-hover:underline">{Item.Title}</span>
 										</Link>
 									</li>
 								))}

@@ -93,3 +93,25 @@ describe("hours text", () => {
 		expect(FormatHours(Moment(["2027-01-04", "18:00"], ["2027-01-05", "17:00"]), "en")).toContain("Jan 5");
 	});
 });
+
+describe("when the organizer leaves", () => {
+	const Told = async (Person: Viewer) => (await Db.select().from(Tables.Notifications).where(and(eq(Tables.Notifications.UserId, Person.Id), eq(Tables.Notifications.Kind, "event")))).map((Row) => Row.Template);
+	it("tells administrators and attendees once per series, and lets staff take the event over", async () => {
+		const Admin = await MakeMember(CommunityId, "admin");
+		await Join(Organizer, (await MakeCommunity()).Id);
+		const { Id } = await Service.CreateEvent(Organizer, Fields(CommunityId, { Recurrence: "weekly" }));
+		const { Dates } = await Service.GetEvent(Member, Id);
+		for (const EventId of [Id, Dates[0]!.Id]) await Service.RespondToEvent(Member, EventId, "going");
+		expect((await Service.GetEvent(Member, Id)).IsOrganizerGone).toBe(false);
+		await expect(Service.TakeOverEvent(Admin, Id)).rejects.toMatchObject({ Code: "conflict" });
+		await LeaveCommunity(Organizer, CommunityId);
+		expect(await Told(Admin)).toEqual(["The organizer of {title} is no longer in the community. Open the event to take it over or cancel it."]);
+		expect(await Told(Member)).toEqual(["The organizer of {title} is no longer in the community. The event stays planned, and an administrator can take it over."]);
+		expect((await Service.GetEvent(Member, Id)).IsOrganizerGone).toBe(true);
+		await expect(Service.TakeOverEvent(Member, Id)).rejects.toMatchObject({ Code: "forbidden" });
+		expect(await Service.TakeOverEvent(Admin, Id)).toEqual({ Total: 3 });
+		expect(await Service.GetEvent(Member, Dates[1]!.Id)).toMatchObject({ IsOrganizerGone: false, Organizer: { Id: Admin.Id }, MyStatus: null });
+		expect((await Service.GetEvent(Member, Id)).MyStatus).toBe("going");
+		expect(await Told(Member)).toContain("{name} is now the organizer of {title}. Your answer stays.");
+	});
+});

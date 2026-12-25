@@ -106,8 +106,8 @@ export function MarketToolbar(Props: { Total: number; HasOthers: boolean }) {
 	const IsList = Current.get("view") === "list";
 	const Chosen = Active(Current);
 	return (
-		<div className="flex items-center gap-2 py-2 sm:py-3">
-			<p role="status" className={Cx("min-w-0 flex-1 truncate text-sm text-muted transition-opacity", IsPending && "opacity-50")}>{T.Count(Props.Total, "{n} listing", "{n} listings")}</p>
+		<div className="flex flex-wrap items-center gap-2 py-2 sm:py-3">
+			<p role="status" className={Cx("min-w-0 flex-1 whitespace-nowrap text-sm text-muted transition-opacity max-[379px]:basis-full", IsPending && "opacity-50")}>{T.Count(Props.Total, "{n} listing", "{n} listings")}</p>
 			<Button Size="sm" Icon={<SlidersHorizontal />} className="lg:hidden" onClick={() => SetIsOpen(true)}>{Chosen.length > 0 ? T("Filters ({n})", { n: Chosen.length }) : T("Filters")}</Button>
 			<Select aria-label={T("Sort by")} value={Current.get("sort") ?? ""} onChange={(Event) => Change({ sort: Event.target.value || null })} className="w-36 text-sm [&_select]:h-8 pointer-coarse:[&_select]:h-11">
 				<option value="">{T("Newest")}</option>

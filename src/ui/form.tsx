@@ -69,21 +69,22 @@ export function Checkbox({ Label, className, ...Rest }: { Label: ReactNode } & C
 	);
 }
 
+export function MoveRadio(Event: KeyboardEvent<HTMLElement>) {
+	const Step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[Event.key];
+	if (!Step && Event.key !== "Home" && Event.key !== "End") return;
+	Event.preventDefault();
+	const All = [...Event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
+	const From = All.indexOf(document.activeElement as HTMLElement);
+	const Next = All[Event.key === "Home" ? 0 : Event.key === "End" ? All.length - 1 : (From + Step! + All.length) % All.length];
+	Next?.focus();
+	Next?.click();
+}
+
 export function Choices<Value extends string>(Props: { Label: string; Options: { Value: Value; Label: string; Icon?: ReactNode }[]; Selected: Value[]; OnChange: (Next: Value[]) => void; IsMultiple?: boolean }) {
 	const Found = useContext(FieldContext);
 	const Current = Math.max(0, Props.Options.findIndex((Option) => Props.Selected.includes(Option.Value)));
-	const OnKeyDown = (Event: KeyboardEvent<HTMLDivElement>) => {
-		const Step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[Event.key];
-		if (Props.IsMultiple || (!Step && Event.key !== "Home" && Event.key !== "End")) return;
-		Event.preventDefault();
-		const All = [...Event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
-		const From = All.indexOf(document.activeElement as HTMLElement);
-		const Next = Event.key === "Home" ? 0 : Event.key === "End" ? All.length - 1 : (From + Step! + All.length) % All.length;
-		All[Next]?.focus();
-		Props.OnChange([Props.Options[Next]!.Value]);
-	};
 	return (
-		<div role={Props.IsMultiple ? "group" : "radiogroup"} aria-label={Props.Label} aria-describedby={Found?.DescribedBy} data-problem={Found?.IsInvalid || undefined} onKeyDown={OnKeyDown} className="flex flex-wrap gap-2">
+		<div role={Props.IsMultiple ? "group" : "radiogroup"} aria-label={Props.Label} aria-describedby={Found?.DescribedBy} data-problem={Found?.IsInvalid || undefined} onKeyDown={Props.IsMultiple ? undefined : MoveRadio} className="flex flex-wrap gap-2">
 			{Props.Options.map((Option, Position) => {
 				const IsOn = Props.Selected.includes(Option.Value);
 				return (

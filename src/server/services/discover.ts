@@ -53,7 +53,7 @@ export async function GetDiscover(Actor: Viewer, Scope: Scope) {
 			.from(Events).innerJoin(Communities, eq(Communities.Id, Events.CommunityId))
 			.where(and(VisibleEvents(Actor, Scope), sql`(${Events.SeriesId} is null or ${Events.StartsAt} = (select min(s.starts_at) from events s where s.series_id = ${Events.SeriesId} and s.ends_at > now() and s.cancelled_at is null and s.removed_at is null))`))
 			.orderBy(asc(Events.StartsAt)).limit(5),
-		HasAny ? Db.select({ Id: Listings.Id, Title: Listings.Title, Type: Listings.Type, PriceNote: Listings.PriceNote, PriceCents: Listings.PriceCents, Currency: Listings.Currency, MediaId: CoverOf("listing", Listings.Id) })
+		HasAny ? Db.select({ Id: Listings.Id, Title: Listings.Title, Category: Listings.Category, Type: Listings.Type, PriceNote: Listings.PriceNote, PriceCents: Listings.PriceCents, Currency: Listings.Currency, MediaId: CoverOf("listing", Listings.Id) })
 			.from(Listings).where(OpenListings(Actor, Ids)).orderBy(desc(Listings.CreatedAt)).limit(6) : [],
 		HasAny ? Db.select({ Id: HelpRequests.Id, Title: HelpRequests.Title, Direction: HelpRequests.Direction, Timing: HelpRequests.Timing, CommunityName: Communities.Name })
 			.from(HelpRequests).innerJoin(Communities, eq(Communities.Id, HelpRequests.CommunityId))

@@ -11,9 +11,9 @@ import { Choices, Field, Input, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
-import { CommunityField } from "./community-field";
+import { CommunityField, HasLimit, type WriterCommunity } from "./community-field";
 
-export function LostForm(Props: { Communities: { Id: string; Name: string }[]; CommunityId: string; Kind: "lost" | "found"; Subject: "pet" | "item"; Start?: { Id: string; Title: string; Description: string; Area: string; SeenAt: string | null; MediaIds: string[] } }) {
+export function LostForm(Props: { Communities: WriterCommunity[]; CommunityId: string; Kind: "lost" | "found"; Subject: "pet" | "item"; Start?: { Id: string; Title: string; Description: string; Area: string; SeenAt: string | null; MediaIds: string[] } }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
@@ -58,7 +58,7 @@ export function LostForm(Props: { Communities: { Id: string; Name: string }[]; C
 			{!Start && <CommunityField Communities={Props.Communities} Value={CommunityId} OnChange={SetCommunityId} />}
 			{Failure && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<div className="flex gap-2">
-				<Button type="submit" Kind="primary" Size="lg" IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : T("Post it")}</Button>
+				<Button type="submit" Kind="primary" Size="lg" disabled={!Start && HasLimit(Props.Communities, CommunityId)} IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : T("Post it")}</Button>
 				{Start && <Button Size="lg" Kind="ghost" onClick={() => Router.back()}>{T("Cancel")}</Button>}
 			</div>
 		</form>

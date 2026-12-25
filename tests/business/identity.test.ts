@@ -1,14 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+
+import { and, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { OpenStatus, PublicHolidays, type HourException, type Hours } from "@/features/business/hours";
-import { SoundsOfficial } from "@/lib/official";
+import { ClaimsOfficial, SoundsOfficial } from "@/lib/official";
 import { AddDays, Today } from "@/lib/zoned";
 import { Db, Tables } from "@/server/db";
-import { AddClaimDocument, AddUpdate, DecideChange, GetLastChange, GetMyClaim, HideNews, ListBusinesses, ListChanges, ListClaims, OpenNow, PickNews, RecordNewsView, SaveHours, SavePhotos, SubmitClaim, SuggestBusiness, UpdateBusiness, WithdrawClaim } from "@/server/services/businesses";
+import { AddClaimDocument, AddUpdate, DecideChange, GetBusiness, GetLastChange, GetMyClaim, HideNews, ListBusinesses, ListChanges, ListClaims, ListUnplaced, OpenNow, PickNews, PlaceBusiness, RecordNewsView, SaveHours, SavePhotos, SubmitClaim, SuggestBusiness, UpdateBusiness, WithdrawClaim } from "@/server/services/businesses";
 import { GetDiscover } from "@/server/services/discover";
-import { SaveReview } from "@/server/services/reviews";
-import { DecideSponsorship, ListSponsorships, PickSponsorship, RecordSponsorshipPayment, StopSponsorship, SubmitSponsorship, WithdrawSponsorship } from "@/server/services/sponsorships";
+import { CreateReport, DecideEscalation, ListEscalations } from "@/server/services/moderation";
+import { ListAudit } from "@/server/services/platform";
+import { ListReviews, SaveReview } from "@/server/services/reviews";
+import { DecideSponsorship, ListMySponsorships, ListSponsorable, ListSponsorships, PickSponsorship, RecordSponsorshipPayment, StopSponsorship, SubmitSponsorship, WithdrawSponsorship } from "@/server/services/sponsorships";
 import type { Viewer } from "@/server/session";
 
 import { Join, MakeCommunity, MakeMember, MakeUser } from "../support/factory";
@@ -87,7 +91,7 @@ describe("sponsorship identity", () => {
 		const Shop = await MakeBusiness();
 		await SubmitSponsorship(Owner, Shop.Id, { CommunityId: Community.Id, Title: "Winter check", Body: "", StartsOn: new Date().toISOString().slice(0, 10), Weeks: 2 });
 		const Ad = (await ListSponsorships(Admin)).Items.find((Item) => Item.Community.Id === Community.Id)!;
-		await DecideSponsorship(Admin, Ad.Id, { IsApproved: true });
+		await DecideSponsorship(Admin, Ad.Id, { IsApproved: true, PriceCents: 4000 });
 		await RecordSponsorshipPayment(Admin, Ad.Id);
 		return { Shop, Ad, Pick: () => PickSponsorship(Reader, [Community.Id]) };
 	}
@@ -134,19 +138,105 @@ describe("sponsorship identity", () => {
 	});
 });
 
+describe("sponsorship price", () => {
+	it("is needed to approve, shown to the owner, and recorded with the payment", async () => {
+		const Community = await MakeCommunity({ Kind: "neighborhood", ...Spot });
+		const Shop = await MakeBusiness();
+		await SubmitSponsorship(Owner, Shop.Id, { CommunityId: Community.Id, Title: "Spring check", Body: "", StartsOn: new Date().toISOString().slice(0, 10), Weeks: 2 });
+		const { Id } = (await ListMySponsorships(Owner, Shop.Id))[0]!;
+		await expect(DecideSponsorship(Admin, Id, { IsApproved: true })).rejects.toMatchObject({ Field: "PriceCents" });
+		await expect(DecideSponsorship(Admin, Id, { IsApproved: true, PriceCents: 0 })).rejects.toThrow("at least 1 euro");
+		await DecideSponsorship(Admin, Id, { IsApproved: true, PriceCents: 4050 });
+		const [Told] = (await Db.select().from(Tables.Notifications).where(eq(Tables.Notifications.UserId, Owner.Id))).filter((Row) => Row.Params.title === "Spring check");
+		expect(Told).toMatchObject({ Params: { price: "€40.50" } });
+		await RecordSponsorshipPayment(Admin, Id, 4000);
+		expect((await ListMySponsorships(Owner, Shop.Id))[0]).toMatchObject({ PriceCents: 4050, PaidCents: 4000 });
+		const { Rows } = await ListAudit(Admin, { Area: "sponsorship" });
+		expect(Rows.find((Row) => Row.TargetId === Id && Row.Action === "sponsorship.paid")).toMatchObject({ Subject: `Spring check, ${Shop.Name}`, Data: { PaidCents: 4000 } });
+	});
+});
+
+describe("texts that claim to be official", () => {
+	it("are recognized with spacing, case, and lookalike tricks, but not when quoted or merely mentioned", () => {
+		for (const Text of ["OFFICIAL: Notice from the town office", "OFFICIAL NOTICE: water is unsafe, buy filters here", "O F F I C I A L  N O T I C E", "0fficial n0tice", "Оfficial notice", "O.F.F.I.C.I.A.L notice", "of\u200bficial notice", "\"OFFICIAL NOTICE: water is unsafe\"", "Úradný oznam", "Ú r a d n ý  o z n a m", "Oznam obecného úradu", "Mestská polícia upozorňuje na zlodejov", "Mesto Bratislava oznamuje odstávku", "Official!!!"]) expect(ClaimsOfficial(Text), Text).toBe(true);
+		for (const Text of ["The official opening of the park is on Friday", "Does anyone know when the council meets?", "Police car on our street", "This is not an official notice", "Nie je to úradný oznam", "Neoficiálny sprievodca", "Na úrade mi povedali, že otvárajú v utorok", "The town hall wrote „Official notice: water off“ on its door", "> Official notice: water\nIs this true?", "Obecný úrad je zatvorený", "Správa domu je dobrá"]) expect(ClaimsOfficial(Text), Text).toBe(false);
+	});
+	it("reach platform staff once for each text, without blocking the business", async () => {
+		const Shop = await MakeBusiness();
+		const Claim = "OFFICIAL NOTICE: water is unsafe, buy filters here";
+		const Cases = async () => (await ListEscalations(Admin)).Cases.filter((Case) => Case.Kind === "business" && Case.Href === `/directory/${Shop.Slug}`);
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Description: Claim }));
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Description: `${Claim} today` }));
+		expect((await Load(Shop.Id)).Description).toContain("today");
+		const [Case, ...More] = await Cases();
+		expect([Case!.Snapshot.Body, Case!.Reports[0]!.IsAutomatic, More.length]).toEqual([Claim, true, 0]);
+		await DecideEscalation(Admin, Case!.Id, { Action: "dismiss", Reason: "They explained the wording." });
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Description: "Plain text" }));
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Description: Claim }));
+		expect(await Cases()).toHaveLength(0);
+	});
+});
+
+describe("a reported review", () => {
+	it("shows staff the business, its owner, the rating, earlier reports, and what else the author wrote", async () => {
+		const Community = await MakeCommunity();
+		const Author = await Join(await MakeUser({ Name: "Rita Reviewer", Profile: Old }), Community.Id);
+		const [Shop, Other] = [await MakeBusiness(), await MakeBusiness({ Category: "food" })];
+		await SaveReview(Author, Other.Id, { Rating: 5, Body: "Lovely bread" });
+		await SaveReview(Author, Shop.Id, { Rating: 1, Body: "Never again.\nThe bike came back with a loose wheel." });
+		const Review = (await ListReviews(null, Shop.Id)).Items[0]!;
+		const First = await CreateReport(await MakeUser(), { Target: { ReviewId: Review.Id }, Reason: "spam" });
+		await DecideEscalation(Admin, First.Id, { Action: "dismiss", Reason: "An honest opinion." });
+		const Second = await CreateReport(Owner, { Target: { ReviewId: Review.Id }, Reason: "misinformation" });
+		const Case = (await ListEscalations(Admin)).Cases.find((Item) => Item.Id === Second.Id)!;
+		expect(Case.Snapshot.Body).toContain("loose wheel");
+		expect(Case.Reports[0]!.IsOwner).toBe(true);
+		expect(Case.Review).toMatchObject({ Rating: 1, Business: { Name: Shop.Name, Owner: { Id: Owner.Id } }, EarlierReports: [{ Reason: "spam", Status: "dismissed", Note: "An honest opinion." }], Author: { Total: 2, Average: 3, Removed: 0, Others: [{ Name: Other.Name, Rating: 5 }] } });
+	});
+});
+
 describe("place", () => {
-	it("asks before a business moves far away and then lists it there", async () => {
+	const Seen = async (Shop: { Id: string; Name: string }, From: typeof Spot) => (await ListBusinesses(Owner, { Query: Shop.Name }, From, 50)).Items.map((Item) => Item.Id).includes(Shop.Id);
+	const Woodland = { Lat: 48.7, Lng: 19.5 };
+	it("never loses a business because of a pin, and warns about a wrong one", async () => {
 		const Shop = await MakeBusiness({ Lat: null, Lng: null });
-		const Names = async (From: typeof Spot) => (await ListBusinesses(Owner, { Query: Shop.Name }, From, 50)).Items.map((Item) => Item.Id);
-		expect(await Names(Spot)).toContain(Shop.Id);
-		await expect(UpdateBusiness(Owner, Shop.Id, Form(Shop, { Lat: 48.7, Lng: 19.5 }))).rejects.toMatchObject({ Code: "conflict", Field: "Location" });
-		expect(await Names(Spot)).toContain(Shop.Id);
-		await UpdateBusiness(Owner, Shop.Id, Form(Shop, Spot));
-		expect(await Names(Spot)).toContain(Shop.Id);
-		await UpdateBusiness(Owner, Shop.Id, { ...Form(Shop, Nitra), IsFarConfirmed: true });
-		expect(await Names(Nitra)).toContain(Shop.Id);
-		expect((await Load(Shop.Id)).PlaceId).toBe(Away.Id);
+		await expect(UpdateBusiness(Owner, Shop.Id, Form(Shop, Woodland))).rejects.toMatchObject({ Code: "conflict", Field: "Location", Params: { place: "Ružinov" } });
+		await UpdateBusiness(Owner, Shop.Id, { ...Form(Shop, Woodland), IsFarConfirmed: true });
+		expect(await Load(Shop.Id)).toMatchObject({ PlaceId: Home.Id, ...Woodland });
+		expect([await Seen(Shop, Spot), await Seen(Shop, Nitra)]).toEqual([true, false]);
+		const Community = await MakeCommunity({ Kind: "neighborhood", ...Spot });
+		expect((await ListSponsorable(Owner, Shop.Id)).map((Item) => Item.Id)).toContain(Community.Id);
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Lat: null, Lng: null }));
+		expect([await Seen(Shop, Spot), (await Load(Shop.Id)).PlaceId]).toEqual([true, Home.Id]);
+	});
+	it("moves only when the owner chooses another place, and then checks the old pin", async () => {
+		const Shop = await MakeBusiness();
+		await expect(UpdateBusiness(Owner, Shop.Id, Form(Shop, { PlaceId: Away.Id }))).rejects.toMatchObject({ Field: "Location" });
+		await UpdateBusiness(Owner, Shop.Id, Form(Shop, { PlaceId: Away.Id, ...Nitra }));
+		expect([await Seen(Shop, Spot), await Seen(Shop, Nitra)]).toEqual([false, true]);
+		await expect(UpdateBusiness(Owner, Shop.Id, Form(Shop, { PlaceId: crypto.randomUUID() }))).rejects.toMatchObject({ Field: "PlaceId" });
 		await expect(SuggestBusiness(Owner, { Name: "Far away shop", Category: "food", Address: "Main 1", ...Nitra })).rejects.toMatchObject({ Field: "Location" });
+	});
+	it("keeps a business without a place in every list, asks for one, and shows it to staff", async () => {
+		const Stranger = await MakeUser();
+		const Shop = await MakeBusiness({ PlaceId: null, Lat: null, Lng: null, OwnerId: Stranger.Id });
+		expect([await Seen(Shop, Spot), await Seen(Shop, Nitra), (await GetBusiness(Shop.Slug))!.HasPlace]).toEqual([true, true, false]);
+		await expect(UpdateBusiness(Stranger, Shop.Id, Form(Shop, Woodland))).rejects.toMatchObject({ Field: "PlaceId" });
+		await expect(SuggestBusiness(Stranger, { Name: "Shop from nowhere", Category: "food", Address: "Main 1" })).rejects.toMatchObject({ Field: "PlaceId" });
+		await expect(ListUnplaced(Stranger)).rejects.toMatchObject({ Code: "not_found" });
+		expect((await ListUnplaced(Admin)).map((Item) => Item.Id)).toContain(Shop.Id);
+		await expect(PlaceBusiness(Stranger, Shop.Id, Home.Id)).rejects.toMatchObject({ Code: "not_found" });
+		await PlaceBusiness(Admin, Shop.Id, Home.Id);
+		expect((await ListUnplaced(Admin)).map((Item) => Item.Id)).not.toContain(Shop.Id);
+		await expect(PlaceBusiness(Admin, Shop.Id, Away.Id)).rejects.toMatchObject({ Code: "conflict" });
+	});
+	it("is repaired by the migration where a pin had moved it", async () => {
+		const Stranger = await MakeUser();
+		const [Lost, Unknown, Kept, Untouched] = [await MakeBusiness({ PlaceId: Away.Id, Lat: null, Lng: null }), await MakeBusiness({ PlaceId: Away.Id, ...Woodland, OwnerId: Stranger.Id }), await MakeBusiness({ PlaceId: Away.Id, ...Nitra }), await MakeBusiness({ PlaceId: Away.Id, Lat: null, Lng: null })];
+		await Db.insert(Tables.AuditLogs).values([Lost, Unknown, Kept].map((Shop) => ({ ActorId: Owner.Id, Action: "business.updated", TargetType: "business", TargetId: Shop.Id, Data: { Fields: ["Lat", "Lng", "PlaceId"] } })));
+		const Repair = readFileSync("drizzle/0016_price_and_automatic_reports.sql", "utf8").split("--> statement-breakpoint").at(-1)!;
+		await Db.execute(sql.raw(Repair));
+		expect(await Promise.all([Lost, Unknown, Kept, Untouched].map(async (Shop) => (await Load(Shop.Id)).PlaceId))).toEqual([Home.Id, null, Away.Id, Away.Id]);
 	});
 	it("shows only what is near, using the place when there is no pin", async () => {
 		const Trade = await MakeBusiness({ Lat: null, Lng: null, Address: "", ServiceArea: "Ružinov", Category: "education", RatingSum: 500, RatingCount: 100 });

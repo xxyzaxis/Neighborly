@@ -4,18 +4,20 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
 import { ReadDocument, ReadMedia, StoreDocument, StoreImage } from "@/server/media";
-import { ListAnnouncements, ListNotices, PublishToMany } from "@/server/services/communities";
+import { ListAnnouncements, ListDocuments, ListNotices, PublishToMany } from "@/server/services/communities";
 import { BuildDigest } from "@/server/services/digest";
 import { GetDiscover } from "@/server/services/discover";
 import { GetCalendar } from "@/server/services/events";
-import { ListFeed, ListHighlights } from "@/server/services/feed";
+import { DismissNotice, ListFeed, ListHighlights } from "@/server/services/feed";
 import { CreateReport, DecideReport } from "@/server/services/moderation";
-import { CountAnnouncementReads, CountRecipients, CreatePost, DeletePost, EditPost, GetPost, ListRevisions, MarkAnnouncement, RemindReaders, SharePost } from "@/server/services/posts";
+import { ListNotifications } from "@/server/services/notifications";
+import { CountAnnouncementReads, CountRecipients, CountWithoutEntrance, CreatePost, DeletePost, EditPost, GetPost, ListRevisions, MarkAnnouncement, RemindReaders, RestorePost, SharePost } from "@/server/services/posts";
 import { UpdateProfile } from "@/server/services/profiles";
 import { SearchEverything } from "@/server/services/search";
 import type { Viewer } from "@/server/session";
+import { CountUnread } from "@/server/shell";
 
-import { MakeCommunity, MakeMember, MakeUser } from "../support/factory";
+import { Join, MakeCommunity, MakeMember, MakeUser } from "../support/factory";
 
 let Id: string;
 let Staff: Viewer;
@@ -75,6 +77,59 @@ describe("reading", () => {
 	});
 });
 
+describe("confirming", () => {
+	it("reminds people who read an important notice without confirming, and never asks the author", async () => {
+		const Post = await Announce({ Priority: "important" });
+		for (const Person of [InA, InB]) await MarkAnnouncement(Person, Post.Id, false);
+		await MarkAnnouncement(InA, Post.Id, true);
+		expect(await CountAnnouncementReads(Staff, Post.Id)).toMatchObject({ Read: 2, Acknowledged: 1, CanRemind: true });
+		expect(await RemindReaders(Staff, Post.Id)).toEqual({ Total: 1 });
+		expect(await Notices(InB.Id)).toContain("Please confirm that you read this, {community}: {title}");
+		expect((await ListHighlights(Staff)).find((Item) => Item.Id === Post.Id)).toMatchObject({ IsAcknowledged: true });
+		await DismissNotice(Staff, Post.Id, true);
+		expect((await ListHighlights(Staff, null, true)).map((Item) => Item.Id)).not.toContain(Post.Id);
+	});
+
+	it("takes the notification away with a deleted notice and brings it back with the undo", async () => {
+		const Post = await Announce();
+		const Listed = async () => (await ListNotifications(InA)).Items.filter((Item) => Item.Href === `/p/${Post.Id}`).length;
+		expect([await Listed(), (await CountUnread(InA.Id)).Notifications]).toEqual([1, 1]);
+		await DeletePost(Staff, Post.Id);
+		expect([await Listed(), (await CountUnread(InA.Id)).Notifications]).toEqual([0, 0]);
+		await RestorePost(Staff, Post.Id);
+		expect(await Listed()).toBe(1);
+	});
+});
+
+describe("a notice to several buildings", () => {
+	it("carries files that every building can open and nobody else", async () => {
+		const Second = (await MakeCommunity({ Privacy: "private" })).Id;
+		await Join(Staff, Second, "admin");
+		const There = await MakeMember(Second);
+		for (const CommunityId of [Id, Second]) await Db.insert(Tables.Subscriptions).values({ CommunityId, Plan: "organization", Status: "active", CurrentPeriodEnd: new Date(Date.now() + 1e9) });
+		const Photo = await StoreImage(Staff, new File([new Uint8Array(await sharp({ create: { width: 30, height: 30, channels: 3, background: "#888" } }).png().toBuffer())], "photo.png"));
+		const Statement = await StoreDocument(Staff, Pdf("Statement.pdf"));
+		const Foreign = await StoreImage(InA, new File([new Uint8Array(await sharp({ create: { width: 30, height: 30, channels: 3, background: "#888" } }).png().toBuffer())], "other.png"));
+		const Input = { CommunityIds: [Id, Second], Title: "Yearly statement", Body: "See the file." };
+		await expect(PublishToMany(Staff, { ...Input, MediaIds: [Foreign.Id] })).rejects.toThrow("no longer available");
+		await PublishToMany(Staff, { ...Input, MediaIds: [Photo.Id], DocumentIds: [Statement.Id] });
+		for (const [Person, Place] of [[InA, Id], [There, Second]] as const) {
+			const [Post] = (await ListFeed(Person, { Mode: "announcements" })).Items;
+			expect(Post).toMatchObject({ Title: "Yearly statement", Media: [{ Id: Photo.Id }], Documents: [{ Id: Statement.Id }] });
+			expect(await ReadMedia(Photo.Id, Person, 160)).not.toBeNull();
+			expect(await ReadDocument(Statement.Id, Person)).not.toBeNull();
+			expect((await ListDocuments(Person, Place)).Rows).toMatchObject([{ Id: Statement.Id }]);
+		}
+		const Outsider = await MakeUser();
+		expect([await ReadMedia(Photo.Id, Outsider, 160), await ReadDocument(Statement.Id, Outsider)]).toEqual([null, null]);
+		await expect(ListDocuments(InA, Second)).rejects.toMatchObject({ Code: "forbidden" });
+		const [There1] = (await ListFeed(There, { Mode: "announcements" })).Items;
+		await DeletePost(Staff, There1!.Id);
+		expect([await ReadMedia(Photo.Id, There, 160), await ReadDocument(Statement.Id, There)]).toEqual([null, null]);
+		expect(await ReadMedia(Photo.Id, InA, 160)).not.toBeNull();
+	});
+});
+
 describe("one entrance", () => {
 	it("is kept from everyone else in every list, search, summary, and notification", async () => {
 		await expect(Announce({ Entrance: "Z" })).rejects.toMatchObject({ Field: "Entrance" });
@@ -100,6 +155,21 @@ describe("one entrance", () => {
 		await expect(CreateReport(InB, { Target: { PostId: Post.Id }, Reason: "spam" })).rejects.toMatchObject({ Code: "not_found" });
 		await expect(SharePost(Staff, Post.Id, { CommunityId: (await MakeCommunity()).Id, Note: "" })).rejects.toMatchObject({ Code: "forbidden" });
 		await expect(EditPost(Staff, Post.Id, { Title: "Radiator bleeding", Body: "x", Entrance: "B" })).rejects.toMatchObject({ Field: "Entrance" });
+	});
+
+	it("can be corrected after publishing, and moves to the right people", async () => {
+		const Nowhere = await MakeMember(Id);
+		const Post = await Announce({ Title: "Water off", Entrance: "A", Priority: "important" });
+		await MarkAnnouncement(InA, Post.Id, true);
+		expect(await CountWithoutEntrance(Staff, Id)).toBe(1);
+		await expect(CountWithoutEntrance(InA, Id)).rejects.toMatchObject({ Code: "forbidden" });
+		await EditPost(Staff, Post.Id, { Title: "Water off", Body: "Entrance B, not A.", Entrance: "B", Priority: "important", Change: "important" });
+		expect(await Notices(InB.Id)).toHaveLength(1);
+		expect(await Notices(InA.Id)).toHaveLength(0);
+		expect(await Notices(Nowhere.Id)).toHaveLength(0);
+		await expect(GetPost(InA, Post.Id)).rejects.toMatchObject({ Code: "not_found" });
+		expect((await GetPost(InB, Post.Id)).View.Entrance).toBe("B");
+		expect(await CountAnnouncementReads(Staff, Post.Id)).toMatchObject({ Members: 1, Read: 0 });
 	});
 });
 
@@ -148,11 +218,12 @@ describe("pictures", () => {
 		await expect(StoreImage(InA, new File([new Uint8Array(Huge)], "huge.png"))).rejects.toMatchObject({ Params: { n: 64 } });
 	});
 
-	it("show profile photos only to people who are signed in", async () => {
+	it("show profile photos only to people who share a community", async () => {
 		const Photo = await StoreImage(InA, await Picture());
 		await UpdateProfile(InA, { PhotoId: Photo.Id });
 		expect(await ReadMedia(Photo.Id, null, 160)).toBeNull();
-		expect((await ReadMedia(Photo.Id, await MakeUser(), 160))!.Item.Scope).toBe("community");
+		expect(await ReadMedia(Photo.Id, await MakeUser(), 160)).toBeNull();
+		expect((await ReadMedia(Photo.Id, InB, 160))!.Item.Scope).toBe("community");
 	});
 
 	it("open reported photos to platform staff only while the case is theirs", async () => {

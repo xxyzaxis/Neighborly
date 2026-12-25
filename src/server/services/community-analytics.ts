@@ -114,7 +114,7 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 		Active: { Now: Trend.active, Change: Trend.active - Trend.active_before },
 		Posts: { Now: Trend.posts, Change: Trend.posts - Trend.posts_before },
 		Events: { Upcoming: Row.upcoming, Next: Row.next_id ? { Id: Row.next_id, Title: Row.next_title!, StartsAt: new Date(Row.next_at!) } : null },
-		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, Issues: Row.issues },
+		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, HasOtherAdmins: Appeals.HasOthers, Issues: Row.issues },
 		Requests,
 		Checklist: IsAdmin ? [...Checklist] : [],
 		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Weekly: Trend.weekly, Questions: Trend.questions, Answered: Trend.answered, AnnouncementReach: Trend.reach, Announcements: Trend.reached, LivelyWeeks: Trend.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,

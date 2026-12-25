@@ -2,6 +2,7 @@ import { BadgeCheck, Building2, Landmark, Trees, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { PageMeta } from "@/features/site/metadata";
 import { PageIntro, Wide } from "@/features/site/parts";
 import { PlaceSearch } from "@/features/site/place-search";
@@ -40,7 +41,7 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 										{Row.LogoId ? <Avatar Name={Row.Name} Image={Row.LogoId} IsSquare Size="lg" /> : <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><Icon className="size-6" aria-hidden /></span>}
 										<span className="min-w-0">
 											<span className="flex items-center gap-1.5 text-lg font-semibold tracking-tight group-hover:underline group-hover:underline-offset-4"><span className="truncate">{Row.Name}</span>{Row.IsOfficial && <BadgeCheck className="size-[18px] shrink-0 text-brand" role="img" aria-label={T("Verified official")} />}</span>
-											<span className="mt-0.5 line-clamp-2 block text-base text-muted">{Row.Description}</span>
+											<span lang={LangOf(Row.Description, T.Language)} className="mt-0.5 line-clamp-2 block text-base text-muted">{Row.Description}</span>
 											<span className="mt-1.5 block text-sm text-muted">{[T(CommunityKinds[Row.Kind]), Row.PlaceName?.replace(/ \d+$/, ""), Row.Members >= 5 && T.Count(Row.Members, "{n} member", "{n} members")].filter(Boolean).join(" · ")}</span>
 										</span>
 									</Link>

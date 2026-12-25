@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { HomeLabel, PrivacyLabel } from "@/features/community/labels";
 import { LoadCommunity } from "@/features/community/load";
+import { LangOf } from "@/features/feed/text";
 import { Interests, Roles } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { ListCommunityMembers } from "@/server/services/members";
@@ -29,7 +30,7 @@ export default async function AboutPage(Props: PageProps) {
 					{Rules.length > 0 ? <ol className="mt-2 divide-y divide-line border-y border-line">{Rules.map((Line, Position) => <li key={Position} className="flex gap-4 py-3"><span className="w-5 shrink-0 text-right text-muted tabular-nums">{Position + 1}</span><span className="max-w-prose wrap-anywhere">{Line}</span></li>)}</ol> : <p className="mt-1 text-muted">{T("This community has no written rules yet. Common courtesy applies.")}</p>}
 					<p className="mt-3 text-sm text-muted">{T("If something breaks the rules, use Report on the post or profile. The person does not find out who sent it.")}</p>
 				</section>
-				{Card.Description && <section><h2 className="text-lg">{T("About")}</h2><p className="mt-2 max-w-prose whitespace-pre-line">{Card.Description}</p></section>}
+				{Card.Description && <section><h2 className="text-lg">{T("About")}</h2><p lang={LangOf(Card.Description, T.Language)} className="mt-2 max-w-prose whitespace-pre-line">{Card.Description}</p></section>}
 			</div>
 			<aside className="space-y-7 lg:border-l lg:border-line lg:pl-7">
 				<section>

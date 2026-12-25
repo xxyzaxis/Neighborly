@@ -12,7 +12,7 @@ import { Button, IconButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { ConfirmDialog, Dialog } from "@/ui/dialog";
 import { Avatar } from "@/ui/display";
-import { Field, Input, Select, Switch, Textarea } from "@/ui/form";
+import { Field, Input, MoveRadio, Select, Switch, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
@@ -74,9 +74,9 @@ export function CommunitySettings(Props: { Settings: Settings }) {
 			</Section>
 			{Start.HasBranding && (
 				<Section Id="look" Title={T("Look and shortcuts")} Save={{ CommunityId: Start.Id, Values: Look, IsDirty: IsDirty(Look, { Accent: Start.Accent, CoverId: Start.CoverId, Shortcuts: Start.Shortcuts }) }}>
-					<div role="radiogroup" aria-label={T("Accent color")}>
+					<div role="radiogroup" onKeyDown={MoveRadio} aria-label={T("Accent color")}>
 						<p className="mb-1.5 text-sm font-medium">{T("Accent color")}</p>
-						<div className="flex flex-wrap gap-2">{Accents.map((Item) => <button key={Item.Key} type="button" role="radio" aria-checked={Look.Accent === Item.Key} data-accent={Item.Key} onClick={() => SetLook({ ...Look, Accent: Item.Key as "green" })} className={Cx("inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11", Look.Accent === Item.Key ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-hover")}><span className="size-4 rounded-full bg-brand" aria-hidden />{Item.Label}</button>)}</div>
+						<div className="flex flex-wrap gap-2">{Accents.map((Item) => <button key={Item.Key} type="button" role="radio" tabIndex={Look.Accent === Item.Key ? 0 : -1} aria-checked={Look.Accent === Item.Key} data-accent={Item.Key} onClick={() => SetLook({ ...Look, Accent: Item.Key as "green" })} className={Cx("inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11", Look.Accent === Item.Key ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-hover")}><span className="size-4 rounded-full bg-brand" aria-hidden />{Item.Label}</button>)}</div>
 					</div>
 					<ImagePicker Label={T("Cover photo")} Hint={T("A wide photo works best.")} Limit={1} Value={Look.CoverId ? [Look.CoverId] : []} OnChange={(Next) => SetLook({ ...Look, CoverId: Next[0] ?? null })} />
 					<fieldset>

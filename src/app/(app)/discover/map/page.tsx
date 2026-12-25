@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CategoryLabel } from "@/features/business/parts";
 import { KindIcon } from "@/features/discover/kinds";
 import { MapView, type MapPoint } from "@/features/discover/map-view";
+import { LangOf } from "@/features/feed/text";
 import { CommunityKinds, IssueCategories, IssueStatuses } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
@@ -64,7 +65,7 @@ export default async function MapPage(Props: { searchParams: Promise<{ show?: st
 				<Empty Icon={<MapPinOff />} Title={T("Nothing to show here")} Text={T("Events and issues appear when someone adds a place to them.")} Action={<LinkButton href="/discover/map?view=list">{T("Show everything")}</LinkButton>} />
 			) : (
 				<ul className="divide-y divide-line border-t border-line">
-					{Points.map((Point) => <li key={Point.Id}><Link href={Point.Href} className="group flex items-center gap-3 py-3"><KindIcon Kind={Point.Kind} /><span className="min-w-0"><span className="block truncate font-medium group-hover:underline group-hover:underline-offset-2">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle}</span></span></Link></li>)}
+					{Points.map((Point) => <li key={Point.Id}><Link href={Point.Href} className="group flex items-center gap-3 py-3"><KindIcon Kind={Point.Kind} /><span className="min-w-0"><span lang={LangOf(Point.Title, T.Language)} className="block truncate font-medium group-hover:underline group-hover:underline-offset-2">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle}</span></span></Link></li>)}
 				</ul>
 			))}
 			<p className="mt-2 text-sm text-muted" aria-live="polite">{!IsList && Points.length === 0 ? T("Nothing to show here yet.") : T("Homes are never shown. Community areas and marketplace areas are approximate.")}</p>

@@ -175,7 +175,7 @@ async function NotifyAttendees(Connection: Transaction, Actor: Viewer, Events: P
 		.orderBy(asc(Tables.Events.StartsAt));
 	const FirstEvent = new Map<string, string>();
 	for (const Row of Rows) if (!FirstEvent.has(Row.UserId)) FirstEvent.set(Row.UserId, Row.EventId);
-	for (const Event of Events) await Notify([...FirstEvent].filter(([, EventId]) => EventId === Event.Id).map(([UserId]) => UserId), { Kind: "event", Template: Notice.Template, Params: { title: Notice.Title }, Href: `/events/${Event.Id}`, ActorId: Actor.Id, CommunityId: Notice.CommunityId, Priority: "important" }, Connection);
+	for (const Event of Events) await Notify([...FirstEvent].filter(([, EventId]) => EventId === Event.Id).map(([UserId]) => UserId), { Kind: "event", Template: Notice.Template, Params: { title: Notice.Title, name: Actor.Name }, Href: `/events/${Event.Id}`, ActorId: Actor.Id, CommunityId: Notice.CommunityId, Priority: "important" }, Connection);
 }
 
 export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, Scope: EventScope = "one") {
@@ -234,6 +234,23 @@ export async function CancelEvent(Actor: Viewer, Id: string, Scope: EventScope =
 		await RollSeriesPosts(Connection);
 		if (Event.OrganizerId !== Actor.Id) await Audit(Actor.Id, "event.cancel", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Occurrences: Cancelled.length } }, Connection);
 		return { Cancelled: Cancelled.length };
+	});
+}
+
+const IsOrganizerGone = sql<boolean>`(events.organizer_id is null or not exists (select 1 from memberships m where m.community_id = events.community_id and m.user_id = events.organizer_id and m.status = 'active'))`;
+
+export async function TakeOverEvent(Actor: Viewer, Id: string) {
+	const { Event, IsStaff } = await LoadManaged(Actor, Id);
+	if (!IsStaff) throw new AppError("Only the people who run the community can take over an event.", "forbidden");
+	await RequireWriter(Actor, Event.CommunityId, "moderator");
+	return Db.transaction(async (Connection) => {
+		const Same = Event.OrganizerId ? eq(Tables.Events.OrganizerId, Event.OrganizerId) : isNull(Tables.Events.OrganizerId);
+		const Taken = await Connection.update(Tables.Events).set({ OrganizerId: Actor.Id, UpdatedAt: new Date() }).where(and(Event.SeriesId ? eq(Tables.Events.SeriesId, Event.SeriesId) : eq(Tables.Events.Id, Event.Id), Same, IsOrganizerGone, isNull(Tables.Events.CancelledAt), gt(Tables.Events.EndsAt, new Date()))).returning({ Id: Tables.Events.Id, StartsAt: Tables.Events.StartsAt });
+		if (Taken.length === 0) throw new AppError("This event already has an organizer, or it is over.", "conflict");
+		Taken.sort((First, Second) => First.StartsAt.getTime() - Second.StartsAt.getTime());
+		await NotifyAttendees(Connection, Actor, Taken, { Template: "{name} is now the organizer of {title}. Your answer stays.", Title: Event.Title, CommunityId: Event.CommunityId });
+		await Audit(Actor.Id, "event.taken_over", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Title: Event.Title, Occurrences: Taken.length } }, Connection);
+		return { Total: Taken.length };
 	});
 }
 
@@ -384,7 +401,8 @@ async function CountAnswers(EventId: string, Reader?: Viewer) {
 export async function GetEvent(Actor: Viewer, Id: string) {
 	const { Event, Community, IsMember, IsStaff, CanManage, CanCancel } = await LoadEvent(Actor, Id);
 	const CanSeeNames = IsMember && (Event.ShowAttendees || CanManage);
-	const [Counts, Real, [Mine], [Organizer], [SavedRow], [Post], People, Dates] = await Promise.all([
+	const [[Gone], Counts, Real, [Mine], [Organizer], [SavedRow], [Post], People, Dates] = await Promise.all([
+		Db.select({ Is: IsOrganizerGone }).from(Tables.Events).where(eq(Tables.Events.Id, Id)),
 		CountAnswers(Id, Actor),
 		CountAnswers(Id),
 		Db.select({ Status: Tables.EventAttendees.Status, CheckedInAt: Tables.EventAttendees.CheckedInAt, Position: sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Id} and a.status = 'waitlist' and a.created_at <= ${Tables.EventAttendees}.created_at)` }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, Id), eq(Tables.EventAttendees.UserId, Actor.Id))),
@@ -395,7 +413,7 @@ export async function GetEvent(Actor: Viewer, Id: string) {
 		Event.SeriesId ? Db.select({ Id: Tables.Events.Id, StartsAt: Tables.Events.StartsAt, TimeZone: Tables.Events.TimeZone }).from(Tables.Events).where(and(eq(Tables.Events.SeriesId, Event.SeriesId), isNull(Tables.Events.CancelledAt), isNull(Tables.Events.RemovedAt), gt(Tables.Events.EndsAt, new Date()), sql`${Tables.Events.Id} <> ${Id}`)).orderBy(asc(Tables.Events.StartsAt)).limit(6) : [],
 	]);
 	const { OrganizerId: _Organizer, RemovedAt: _Removed, CreatedAt: _Created, ...Visible } = Event;
-	return { ...Visible, IsPromoted: Boolean(Event.PromotedUntil && Event.PromotedUntil > new Date()), Community, Organizer: Organizer ?? null, Counts, MyStatus: Mine?.Status ?? null, MyPosition: Mine?.Status === "waitlist" ? Mine.Position : null, IsSaved: Boolean(SavedRow), PostId: IsMember ? (Post?.Id ?? null) : null, Left: Event.Capacity === null ? null : Math.max(0, Event.Capacity - Real.Going), IsMember, CanCancel, People, CanSeeNames, Dates, IsStaff, CanManage };
+	return { ...Visible, IsPromoted: Boolean(Event.PromotedUntil && Event.PromotedUntil > new Date()), Community, Organizer: Organizer ?? null, IsOrganizerGone: Gone!.Is, Counts, MyStatus: Mine?.Status ?? null, MyPosition: Mine?.Status === "waitlist" ? Mine.Position : null, IsSaved: Boolean(SavedRow), PostId: IsMember ? (Post?.Id ?? null) : null, Left: Event.Capacity === null ? null : Math.max(0, Event.Capacity - Real.Going), IsMember, CanCancel, People, CanSeeNames, Dates, IsStaff, CanManage };
 }
 
 export type EventDetail = Awaited<ReturnType<typeof GetEvent>>;

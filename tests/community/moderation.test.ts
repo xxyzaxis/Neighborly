@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
 import { RequireWriter } from "@/server/permissions";
-import { CreateAppeal, DecideAppeal, ListAppeals, ListMyDecisions } from "@/server/services/appeals";
+import { CountAppeals, CreateAppeal, DecideAppeal, ListAppeals, ListMyDecisions } from "@/server/services/appeals";
 import { JoinCommunity, LeaveCommunity } from "@/server/services/communities";
 import { CreateReport, DecideEscalation, DecideReport, DismissReports, LiftSanction, ListEscalations, ListMyReports, ListReports, ModerateContent, SanctionMember } from "@/server/services/moderation";
 import type { Viewer } from "@/server/session";
@@ -253,7 +253,8 @@ describe("who may decide an appeal", () => {
 			await DecideAppeal(Staff, Id, { Outcome: "overturned", Decision: Reason });
 		}
 		expect((await ListAppeals(Second, { CommunityId: Small.Id, Filter: "decided" })).Appeals[0]).toMatchObject({ IsOwnReport: true });
-		expect((await Notices(Lead.Id)).map((Row) => Row.Template).join()).toContain("Appoint a second administrator");
+		expect((await Notices(Lead.Id)).map((Row) => Row.Template).join()).toContain("every administrator there made the decision or reported it");
+		expect((await CountAppeals(Lead, Small.Id)).HasOthers).toBe(true);
 	});
 
 	it("explains who reads a reason", async () => {

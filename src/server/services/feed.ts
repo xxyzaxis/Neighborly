@@ -73,7 +73,9 @@ async function PickIds(CommunityIds: string[], Condition: SQL, Column: "publish_
 export async function ListHighlights(Actor: Viewer, CommunityId: string | null = null, IsHome = false) {
 	const IsConfirmed = sql`exists (select 1 from announcement_reads where announcement_reads.post_id = ${Posts.Id} and announcement_reads.user_id = ${Actor.Id} and announcement_reads.acknowledged_at is not null)`;
 	const IsDismissed = sql`exists (select 1 from dismissed_notices where dismissed_notices.post_id = ${Posts.Id} and dismissed_notices.user_id = ${Actor.Id})`;
-	const IsWaiting = sql`(${Posts.Priority} <> 'normal' and not ${IsConfirmed})`;
+	const IsOwn = sql`(${Posts.AuthorId} is not distinct from ${Actor.Id})`;
+	const IsWaiting = sql`(${Posts.Priority} <> 'normal' and not ${IsConfirmed} and not ${IsOwn})`;
+	const IsOwnFresh = sql`(${Posts.Priority} <> 'normal' and ${IsOwn} and not ${IsDismissed})`;
 	const IsAhead = sql`coalesce(${Posts.AboutOn} >= (now() at time zone 'Europe/Bratislava')::date, ${Posts.ExpiresAt} is not null)`;
 	const IsOver = sql`coalesce(${Posts.AboutOn} < (now() at time zone 'Europe/Bratislava')::date, false)`;
 	const Ids = await ScopeOf(Actor, CommunityId);
@@ -86,7 +88,7 @@ export async function ListHighlights(Actor: Viewer, CommunityId: string | null =
 			Relevant(Actor.Id),
 			NotExpired,
 			or(
-				sql`(${IsWaiting} and not ${IsOver} and (${IsAhead} or ${Posts.PublishAt} > now() - interval '14 days'))`,
+				sql`((${IsWaiting} or ${IsOwnFresh}) and not ${IsOver} and (${IsAhead} or ${Posts.PublishAt} > now() - interval '14 days'))`,
 				IsHome
 					? sql`(not ${IsDismissed} and ((${Posts.Priority} <> 'normal' and ${IsAhead}) or ${Posts.PinnedAt} > now() - interval '14 days'))`
 					: sql`${Posts.PinnedAt} is not null`,
@@ -106,7 +108,7 @@ export async function DismissNotice(Actor: Viewer, PostId: string, IsOn: boolean
 		return;
 	}
 	const [Read] = await Db.select({ At: Tables.AnnouncementReads.AcknowledgedAt }).from(Tables.AnnouncementReads).where(and(eq(Tables.AnnouncementReads.PostId, Post.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id)));
-	if (Post.Priority !== "normal" && !Read?.At) throw new AppError("Confirm that you have read this notice first.", "conflict");
+	if (Post.Priority !== "normal" && Post.AuthorId !== Actor.Id && !Read?.At) throw new AppError("Confirm that you have read this notice first.", "conflict");
 	await Db.insert(DismissedNotices).values({ PostId: Post.Id, UserId: Actor.Id }).onConflictDoNothing();
 }
 

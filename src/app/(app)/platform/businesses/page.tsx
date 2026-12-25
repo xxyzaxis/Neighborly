@@ -1,11 +1,11 @@
 import { FileText } from "lucide-react";
 import Link from "next/link";
 
-import { ChangeButtons, ClaimButtons } from "@/features/platform/forms";
+import { ChangeButtons, ClaimButtons, PlaceBusinessForm } from "@/features/platform/forms";
 import { OpenPlatform, type Search } from "@/features/platform/guard";
 import { Nothing, Pager } from "@/features/platform/parts";
 import { BusinessCategories } from "@/lib/catalog";
-import { ListChanges, ListClaims } from "@/server/services/businesses";
+import { ListChanges, ListClaims, ListUnplaced } from "@/server/services/businesses";
 import { Badge, PageHeader, Tabs } from "@/ui/display";
 import { FormatDate } from "@/ui/time";
 
@@ -13,7 +13,7 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 	const { Viewer, T } = await OpenPlatform("moderator");
 	const Search = await Props.searchParams;
 	const Status = Search.show === "approved" || Search.show === "rejected" ? Search.show : "pending";
-	const [{ Items, HasMore }, Changes] = await Promise.all([ListClaims(Viewer, { Status, Page: Number(Search.page) || 1 }), Status === "pending" ? ListChanges(Viewer) : []]);
+	const [{ Items, HasMore }, Changes, Unplaced] = await Promise.all([ListClaims(Viewer, { Status, Page: Number(Search.page) || 1 }), Status === "pending" ? ListChanges(Viewer) : [], Status === "pending" ? ListUnplaced(Viewer) : []]);
 	const Kind = (Key: string) => T(BusinessCategories[Key as keyof typeof BusinessCategories] ?? "Other services");
 	const Views = [{ Key: "pending", Label: T("Waiting") }, { Key: "approved", Label: T("Approved") }, { Key: "rejected", Label: T("Declined") }];
 	return (
@@ -38,7 +38,21 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 					</ul>
 				</section>
 			)}
-			{Changes.length > 0 && <h2 className="border-b border-line pb-2 text-lg">{T("Requests to manage a business")}</h2>}
+			{Unplaced.length > 0 && (
+				<section className="mt-6 mb-8">
+					<h2 className="border-b border-line pb-2 text-lg">{T("Businesses without a place")}</h2>
+					<p className="mt-2 text-sm text-muted">{T("They stay in the directory, at the end of every list. The owner is asked for the town or neighborhood. If nobody manages the page, set it here.")}</p>
+					<ul className="divide-y divide-line">
+						{Unplaced.map((Item) => (
+							<li key={Item.Id} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
+								<div className="min-w-0"><h3 className="font-semibold"><Link href={`/directory/${Item.Slug}`} className="hover:underline">{Item.Name}</Link></h3><p className="text-sm text-muted">{[Item.Address, Item.ServiceArea, Item.Owner ? Item.Owner.Name : T("Nobody manages it")].filter(Boolean).join(" · ")}</p></div>
+								<PlaceBusinessForm BusinessId={Item.Id} Name={Item.Name} />
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+			{Changes.length + Unplaced.length > 0 && <h2 className="border-b border-line pb-2 text-lg">{T("Requests to manage a business")}</h2>}
 			{Items.length === 0 ? <Nothing>{Status === "pending" ? T("No requests are waiting.") : T("Nothing here yet.")}</Nothing> : (
 				<ul className="divide-y divide-line">
 					{Items.map((Item) => (

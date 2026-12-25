@@ -19,7 +19,7 @@ export default async function NotificationsPage(Props: { searchParams: Promise<{
 	const Found = await ListNotifications(Actor, Filter);
 	const Filters: [NotificationFilter, string][] = [["all", T("All")], ["unread", T("Unread")], ["announcements", T("Announcements")], ["discussions", T("Discussions")], ["events", T("Events")], ["exchange", T("Market and help")], ["account", T("Membership")]];
 	return (
-		<div className="mx-auto max-w-2xl">
+		<div className="max-w-2xl">
 			<PageHeader className="mb-2" Title={T("Notifications")} Actions={<LinkButton Kind="ghost" Size="sm" Icon={<Settings2 />} href="/settings/notifications">{T("Settings")}</LinkButton>} />
 			<Tabs Label={T("Filter")} Items={Filters.map(([Value, Label]) => ({ Label, Href: Value === "all" ? "/notifications" : `/notifications?filter=${Value}`, IsActive: Value === Filter }))} />
 			{Filter === "all" && (

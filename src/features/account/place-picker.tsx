@@ -16,7 +16,7 @@ export function DescribePlace(Place: PlaceOption) {
 	return [Place.PostalCode, Place.Region && Place.Region !== Place.Name ? Place.Region : ""].filter(Boolean).join(", ");
 }
 
-export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceOption | null; OnChange: (Place: PlaceOption | null) => void; CanLocate?: boolean; HasAutoFocus?: boolean; IsLabelHidden?: boolean; Size?: "md" | "lg" }) {
+export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceOption | null; OnChange: (Place: PlaceOption | null) => void; CanLocate?: boolean; HasAutoFocus?: boolean; IsLabelHidden?: boolean; Error?: string | null; Size?: "md" | "lg" }) {
 	const T = useT();
 	const Id = useId();
 	const { Run, IsWorking } = useAction();
@@ -68,6 +68,18 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 		else SetIsLeft(true);
 	};
 	const OnKeyDown = (Event: KeyboardEvent) => {
+		if (!IsOpen && Options && !Props.Value && Event.key === "ArrowDown") {
+			Event.preventDefault();
+			SetIsOpen(true);
+			return;
+		}
+		if (IsOpen && Event.key === "Escape") {
+			Event.stopPropagation();
+			Event.preventDefault();
+			SetIsOpen(false);
+			SetIsLeft(true);
+			return;
+		}
 		if (!IsOpen || !Options?.length) return;
 		if (Event.key === "ArrowDown" || Event.key === "ArrowUp") {
 			Event.preventDefault();
@@ -75,9 +87,6 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 		} else if (Event.key === "Enter") {
 			Event.preventDefault();
 			Choose(Options[Current]!);
-		} else if (Event.key === "Escape") {
-			Event.stopPropagation();
-			SetIsOpen(false);
 		}
 	};
 	const Locate = () => {
@@ -116,7 +125,8 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					aria-controls={`${Id}-list`}
 					aria-autocomplete="list"
 					aria-activedescendant={IsOpen && Options?.length ? `${Id}-${Current}` : undefined}
-					aria-describedby={Problem ? `${Id}-problem` : Props.Hint || (IsLeft && !Props.Value) ? `${Id}-hint` : undefined}
+					aria-invalid={Boolean(Props.Error) || undefined}
+					aria-describedby={Problem || Props.Error ? `${Id}-problem` : Props.Hint || (IsLeft && !Props.Value) ? `${Id}-hint` : undefined}
 					autoComplete="off"
 					autoFocus={Props.HasAutoFocus}
 					spellCheck={false}
@@ -128,9 +138,12 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 						SetIsLeft(false);
 						if (Options && !Props.Value) SetIsOpen(true);
 					}}
+					onClick={() => {
+						if (Options && !Props.Value) SetIsOpen(true);
+					}}
 					onBlur={Leave}
 					onKeyDown={OnKeyDown}
-					className={Cx("w-full rounded-md border border-line-strong/55 bg-surface pr-3 pl-10 placeholder:text-muted/80 hover:border-line-strong focus-visible:outline-offset-0", Props.Size === "lg" ? "h-12 text-base" : "h-10 pointer-coarse:h-11")}
+					className={Cx("w-full rounded-md border border-line-strong/55 bg-surface pr-3 pl-10 placeholder:text-muted/80 hover:border-line-strong focus-visible:outline-offset-0 aria-invalid:border-danger", Props.Size === "lg" ? "h-12 text-base" : "h-10 pointer-coarse:h-11")}
 				/>
 				{IsOpen && Options && (
 					<ul id={`${Id}-list`} role="listbox" aria-label={Props.Label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 animate-rise overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-float">
@@ -144,7 +157,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					</ul>
 				)}
 			</div>
-			{Problem ? <p id={`${Id}-problem`} role="alert" className="mt-1.5 text-sm text-danger">{Problem}</p> : IsLeft && !Props.Value ? <p id={`${Id}-hint`} role="status" className="mt-1.5 text-sm text-clay">{T("Choose a place from the list.")}</p> : Props.Hint && <p id={`${Id}-hint`} className="mt-1.5 text-sm text-muted">{Props.Hint}</p>}
+			{Problem || Props.Error ? <p id={`${Id}-problem`} role="alert" className="mt-1.5 text-sm text-danger">{Problem ?? Props.Error}</p> : IsLeft && !Props.Value ? <p id={`${Id}-hint`} role="status" className="mt-1.5 text-sm text-clay">{T("Choose a place from the list.")}</p> : Props.Hint && <p id={`${Id}-hint`} className="mt-1.5 text-sm text-muted">{Props.Hint}</p>}
 			{Props.CanLocate && (
 				<div className="mt-3">
 					<Button Kind="ghost" className="-ml-4" Icon={<LocateFixed />} IsLoading={IsWorking} onClick={Locate}>{T("Use my current location")}</Button>

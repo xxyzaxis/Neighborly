@@ -40,7 +40,6 @@ test("a post is written, discussed, edited, and deleted", async ({ Town }) => {
 });
 
 test("the first press on Publish right after typing publishes the post", async ({ Town }, Info) => {
-	test.fail(Info.project.name === "phone", "The bottom bar returns when the text field loses focus, Publish moves up under the finger, and the press is lost.");
 	const { Page, ...Author } = await Town.Person("Adam Autor");
 	const Home = await Town.Community("Rýchla", [[{ Page, ...Author }, "owner"]]);
 	await Open(Page, `/create?community=${Home.Id}`);

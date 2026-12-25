@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { DeleteForm, Section } from "@/features/account/settings";
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { HasPassword, PlanDeletion } from "@/server/services/account";
 import { RequirePageViewer } from "@/server/session";
@@ -56,7 +57,7 @@ export default async function DeletePage() {
 					</Section>
 					{Plan.Events.length > 0 && (
 						<Section Title={T("Your upcoming events will be cancelled")} Text={T("People who said they are coming will be told. To keep an event, ask an administrator to take it over first.")}>
-							<ul className="divide-y divide-line border-y border-line">{Plan.Events.slice(0, 12).map((Item) => <li key={Item.Id} className="flex flex-wrap justify-between gap-x-4 py-2.5"><Link href={`/events/${Item.Id}`} className="font-medium hover:underline">{Item.Title}</Link><span className="text-muted">{FormatDate(Item.StartsAt, T.Language)}</span></li>)}</ul>
+							<ul className="divide-y divide-line border-y border-line">{Plan.Events.slice(0, 12).map((Item) => <li key={Item.Id} className="flex flex-wrap justify-between gap-x-4 py-2.5"><Link lang={LangOf(Item.Title, T.Language)} href={`/events/${Item.Id}`} className="font-medium hover:underline">{Item.Title}</Link><span className="text-muted">{FormatDate(Item.StartsAt, T.Language)}</span></li>)}</ul>
 							{Plan.Events.length > 12 && <p className="mt-2 text-sm text-muted">{T("and {n} more", { n: Plan.Events.length - 12 })}</p>}
 						</Section>
 					)}

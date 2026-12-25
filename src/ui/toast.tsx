@@ -39,7 +39,7 @@ function KeepFocus() {
 	return () => [60, 400, 1200].forEach((Delay) => setTimeout(Restore, Delay));
 }
 
-function FocusProblem(Scope: ParentNode) {
+export function FocusProblem(Scope: ParentNode) {
 	setTimeout(() => {
 		const Target = [...Scope.querySelectorAll<HTMLElement>("[aria-invalid=true], [data-problem]")].find((Item) => Item.checkVisibility());
 		if (!Target) return;

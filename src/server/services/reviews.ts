@@ -12,7 +12,7 @@ import { NotBlocked, RequireGoodStanding, RequirePlatform } from "../permissions
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
-import { BaseLat, BaseLng, Distance, RecountRating, RequireOwner } from "./businesses";
+import { PlaceLat, PlaceLng, Distance, RecountRating, RequireOwner } from "./businesses";
 
 const Reviews = Tables.BusinessReviews;
 const Input = z.object({
@@ -56,8 +56,8 @@ export async function GetMyReview(Actor: Viewer, BusinessId: string) {
 
 export async function WhyNoReview(Actor: Viewer, Business: { Id: string; OwnerId: string | null }): Promise<AppError | null> {
 	if (Business.OwnerId === Actor.Id) return new AppError("You cannot review your own business.", "forbidden");
-	const [Target] = await Db.select({ Category: Tables.Businesses.Category, PlaceId: Tables.Businesses.PlaceId, Lat: BaseLat, Lng: BaseLng }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, Business.Id));
-	const IsNear = Target && or(Target.PlaceId ? eq(Tables.Businesses.PlaceId, Target.PlaceId) : undefined, Target.Lat !== null && Target.Lng !== null ? sql`${Distance(BaseLat, BaseLng, { Lat: Target.Lat, Lng: Target.Lng })} < 15` : undefined);
+	const [Target] = await Db.select({ Category: Tables.Businesses.Category, PlaceId: Tables.Businesses.PlaceId, Lat: PlaceLat, Lng: PlaceLng }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, Business.Id));
+	const IsNear = Target && or(Target.PlaceId ? eq(Tables.Businesses.PlaceId, Target.PlaceId) : undefined, Target.Lat !== null && Target.Lng !== null ? sql`${Distance(PlaceLat, PlaceLng, { Lat: Target.Lat, Lng: Target.Lng })} < 15` : undefined);
 	const [Rival] = Target && IsNear && Target.Category !== "other" ? await Db.select({ Name: Tables.Businesses.Name }).from(Tables.Businesses).where(and(eq(Tables.Businesses.OwnerId, Actor.Id), eq(Tables.Businesses.Category, Target.Category), isNull(Tables.Businesses.RemovedAt), IsNear)).limit(1) : [];
 	if (Rival) return new AppError("You run {name}, a business of the same kind nearby, so you cannot review this one. It keeps ratings fair for both of you.", "forbidden", undefined, { name: Rival.Name });
 	const [Account] = await Db.select({ CreatedAt: Tables.Profiles.CreatedAt, Communities: sql<number>`(select count(*)::int from memberships where user_id = ${Actor.Id} and status = 'active')` }).from(Tables.Profiles).where(eq(Tables.Profiles.UserId, Actor.Id));

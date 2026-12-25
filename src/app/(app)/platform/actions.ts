@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { RunAction } from "@/server/action";
 import { DecideApplication } from "@/server/services/ambassadors";
-import { DecideChange, DecideClaim } from "@/server/services/businesses";
+import { DecideChange, DecideClaim, PlaceBusiness } from "@/server/services/businesses";
 import { DeleteFlag, SaveFlag } from "@/server/services/flags";
 import { DecideEscalation } from "@/server/services/moderation";
 import { AnswerTicket, CloseCommunity, RestoreCommunity, SetPlatformRole, SetTicketStatus, SuspendUser, UnsuspendUser, VerifyCommunity, VerifyOrganization } from "@/server/services/platform";
@@ -51,6 +51,10 @@ export async function DecideClaimAction(ClaimId: string, IsApproved: boolean, No
 	return Change((Actor) => DecideClaim(Actor, ClaimId, { IsApproved, Note }));
 }
 
+export async function PlaceBusinessAction(BusinessId: string, PlaceId: string) {
+	return Change((Actor) => PlaceBusiness(Actor, BusinessId, PlaceId));
+}
+
 export async function DecideChangeAction(ChangeId: string, IsApproved: boolean, Note = "") {
 	return Change((Actor) => DecideChange(Actor, ChangeId, { IsApproved, Note }));
 }
@@ -59,12 +63,12 @@ export async function StopSponsorshipAction(SponsorshipId: string, Reason: strin
 	return Change((Actor) => StopSponsorship(Actor, SponsorshipId, Reason));
 }
 
-export async function DecideSponsorshipAction(SponsorshipId: string, IsApproved: boolean, Note = "") {
-	return Change((Actor) => DecideSponsorship(Actor, SponsorshipId, { IsApproved, Note }));
+export async function DecideSponsorshipAction(SponsorshipId: string, IsApproved: boolean, Note = "", PriceCents: number | null = null) {
+	return Change((Actor) => DecideSponsorship(Actor, SponsorshipId, { IsApproved, Note, PriceCents }));
 }
 
-export async function RecordSponsorshipPaymentAction(SponsorshipId: string) {
-	return Change((Actor) => RecordSponsorshipPayment(Actor, SponsorshipId));
+export async function RecordSponsorshipPaymentAction(SponsorshipId: string, PaidCents: number | null) {
+	return Change((Actor) => RecordSponsorshipPayment(Actor, SponsorshipId, PaidCents));
 }
 
 export async function DecideEscalationAction(ReportId: string, Input: Parameters<typeof DecideEscalation>[2]) {

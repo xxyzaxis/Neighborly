@@ -2,6 +2,7 @@ import { PawPrint, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { SearchBox } from "@/features/market/filters";
 import { MakeHref } from "@/features/market/labels";
 import { First } from "@/features/market/load";
@@ -32,8 +33,8 @@ function Poster(Props: { T: Translate; Item: LostRow }) {
 			</div>
 			<div className="mt-3">
 				<p className="text-sm text-muted"><Mark T={T} Kind={Item.Kind} /> <span className="ml-1">{FormatDate(Item.SeenAt ?? Item.CreatedAt, T.Language, { weekday: "short", day: "numeric", month: "short" })}</span></p>
-				<h3 className="mt-1 text-lg"><Link href={`/lost/${Item.Id}`} className="after:absolute after:inset-0 after:rounded-lg group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
-				<p className="text-muted">{Item.Area}</p>
+				<h3 className="mt-1 text-lg"><Link lang={LangOf(Item.Title, T.Language)} href={`/lost/${Item.Id}`} className="after:absolute after:inset-0 after:rounded-lg group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
+				<p lang={LangOf(Item.Area, T.Language)} className="text-muted">{Item.Area}</p>
 			</div>
 		</article>
 	);
@@ -67,8 +68,8 @@ export default async function LostPage(Props: { searchParams: Promise<Record<str
 						{Items.map((Item) => (
 							<li key={Item.Id} className="group relative grid grid-cols-[56px_minmax(0,1fr)] items-center gap-x-4 py-3 sm:grid-cols-[56px_minmax(0,1.4fr)_minmax(0,1fr)_90px]">
 								{Item.CoverId ? <img src={MediaUrl(Item.CoverId, 160)} alt="" loading="lazy" className="size-14 rounded-md bg-sunken object-cover" /> : <span aria-hidden className="flex size-14 items-center justify-center rounded-md bg-sunken text-lg font-semibold text-line-strong">?</span>}
-								<div className="min-w-0"><p className="text-sm"><Mark T={T} Kind={Item.Kind} /></p><h3 className="mt-0.5 truncate text-base font-medium"><Link href={`/lost/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3><p className="truncate text-sm text-muted sm:hidden">{Item.Area} · {FormatDate(Item.SeenAt ?? Item.CreatedAt, T.Language, { day: "numeric", month: "short" })}</p></div>
-								<p className="hidden truncate text-muted sm:block">{Item.Area}</p>
+								<div className="min-w-0"><p className="text-sm"><Mark T={T} Kind={Item.Kind} /></p><h3 className="mt-0.5 truncate text-base font-medium"><Link lang={LangOf(Item.Title, T.Language)} href={`/lost/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3><p lang={LangOf(Item.Area, T.Language)} className="truncate text-sm text-muted sm:hidden">{Item.Area} · {FormatDate(Item.SeenAt ?? Item.CreatedAt, T.Language, { day: "numeric", month: "short" })}</p></div>
+								<p lang={LangOf(Item.Area, T.Language)} className="hidden truncate text-muted sm:block">{Item.Area}</p>
 								<p className="hidden text-right text-sm text-muted sm:block">{FormatDate(Item.SeenAt ?? Item.CreatedAt, T.Language, { day: "numeric", month: "short" })}</p>
 							</li>
 						))}
@@ -78,7 +79,7 @@ export default async function LostPage(Props: { searchParams: Promise<Record<str
 			{Reunited.length > 0 && !Query.q && (
 				<section aria-labelledby="reunited" className="mt-10">
 					<h2 id="reunited" className="text-lg">{T("Back where they belong")}</h2>
-					<ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-x-8 sm:grid-cols-2">{Reunited.map((Item) => <li key={Item.Id} className="flex items-baseline gap-3 border-b border-line py-2.5"><Link href={`/lost/${Item.Id}`} className="min-w-0 flex-1 truncate hover:underline hover:underline-offset-2">{Item.Title}</Link><span className="shrink-0 text-sm text-muted">{FormatDate(Item.ResolvedAt!, T.Language, { day: "numeric", month: "short" })}</span></li>)}</ul>
+					<ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-x-8 sm:grid-cols-2">{Reunited.map((Item) => <li key={Item.Id} className="flex items-baseline gap-3 border-b border-line py-2.5"><Link lang={LangOf(Item.Title, T.Language)} href={`/lost/${Item.Id}`} className="min-w-0 flex-1 truncate hover:underline hover:underline-offset-2">{Item.Title}</Link><span className="shrink-0 text-sm text-muted">{FormatDate(Item.ResolvedAt!, T.Language, { day: "numeric", month: "short" })}</span></li>)}</ul>
 				</section>
 			)}
 		</>

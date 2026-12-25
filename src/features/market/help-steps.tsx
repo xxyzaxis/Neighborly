@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { AcceptAction, CancelAction, CompleteAction, ReopenAction, RespondAction, WithdrawAction } from "@/app/(app)/help/actions";
+import { LangOf } from "@/features/feed/text";
 import { ContactButton } from "@/features/inbox/contact-button";
 import { useT } from "@/i18n/client";
 import type { Result } from "@/server/errors";
@@ -37,7 +38,7 @@ export function RespondForm(Props: { Id: string; Name: string; IsOffer: boolean 
 	};
 	return (
 		<form onSubmit={Submit} className="rounded-lg border border-line bg-surface p-4 sm:p-5">
-			<Field Label={Props.IsOffer ? T("Would this help you?") : T("Can you lend a hand?")} Hint={T("Only {name} will read this.", { name: Props.Name })} Error={Failure?.Error}>
+			<Field Label={Props.IsOffer ? T("Would this help you?") : T("Can you help?")} Hint={T("Only {name} will read this.", { name: Props.Name })} Error={Failure?.Error}>
 				<Textarea required maxLength={1000} value={Message} onChange={(Event) => SetMessage(Event.target.value)} placeholder={Props.IsOffer ? T("Say what you need and when") : T("Say when you are free and how you can help")} />
 			</Field>
 			<Button type="submit" Kind="primary" Icon={<HandHeart />} IsLoading={IsWorking} disabled={Message.trim().length < 2} className="mt-3">{Props.IsOffer ? T("Yes, please") : T("I can help")}</Button>
@@ -52,7 +53,7 @@ export function MyResponse(Props: { Id: string; Message: string; Name: string; I
 	return (
 		<div className="border-l-2 border-brand pl-4">
 			<p className="text-sm font-medium">{T("Your answer")}</p>
-			<p className="mt-1 break-words whitespace-pre-line text-muted">{Props.Message}</p>
+			<p lang={LangOf(Props.Message, T.Language)} className="mt-1 break-words whitespace-pre-line text-muted">{Props.Message}</p>
 			{Props.CanWithdraw && <Button Kind="ghost" Size="sm" className="mt-1 -ml-3" onClick={() => SetIsOpen(true)}>{Props.IsHelper ? T("I cannot make it") : T("Take it back")}</Button>}
 			<ConfirmDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={Props.IsHelper ? T("Can you not make it?") : T("Take back your answer?")} Description={Props.IsHelper ? T("It happens. We will tell {name}, and others can step in.", { name: Props.Name }) : T("{name} will no longer see it. You can answer again later.", { name: Props.Name })} ConfirmLabel={Props.IsHelper ? T("Tell {name}", { name: Props.Name }) : T("Take it back")} OnConfirm={() => Step(() => WithdrawAction(Props.Id), Props.IsHelper ? T("We told {name}.", { name: Props.Name }) : T("Answer taken back."))} />
 		</div>
@@ -71,7 +72,7 @@ export function ResponseList(Props: { Id: string; Responses: Response[]; CanAcce
 					<Avatar Name={Response.Name} Image={Response.Image} />
 					<div className="min-w-0 flex-1">
 						<p className="flex flex-wrap items-center gap-x-1.5"><Link href={`/u/${Response.UserId}`} className="font-medium hover:underline">{Response.Name}</Link>{Response.IsVerified && <VerifiedMark Label={T("Verified resident")} />}<Ago Value={Response.CreatedAt} Language={T.Language} className="text-sm text-muted" /></p>
-						<p className="mt-0.5 break-words whitespace-pre-line">{Response.Message}</p>
+						<p lang={LangOf(Response.Message, T.Language)} className="mt-0.5 break-words whitespace-pre-line">{Response.Message}</p>
 						{Props.CanAccept && (
 							<div className="mt-2.5 flex flex-wrap gap-2">
 								<Button Icon={<Check />} disabled={IsWorking} onClick={() => Step(() => AcceptAction(Props.Id, Response.Id), T("Great. Agree on the details with {name}.", { name: Response.Name }))}>{Props.IsOffer ? T("Happy to") : T("Yes, please")}</Button>

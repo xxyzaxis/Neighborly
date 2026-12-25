@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import type { AppealItem } from "@/server/services/appeals";
 import { Button } from "@/ui/button";
@@ -32,10 +33,10 @@ function AppealRow(Props: { Item: AppealItem; HasCommunity?: boolean }) {
 				{Item.Status !== "open" && <Badge Tone={Item.Status === "overturned" ? "brand" : "neutral"}>{Item.Status === "overturned" ? T("Reversed") : T("Decision kept")}</Badge>}
 			</div>
 			<div className="mt-3 grid gap-5 lg:grid-cols-2">
-				<div><h3 className="text-sm text-muted">{T("The decision")}</h3><p className="mt-0.5"><span className="font-medium">{ActionLabel(T, Item.Action.Kind)}</span>, {FormatDate(Item.Action.CreatedAt, T.Language)}</p><p className="mt-1 whitespace-pre-line wrap-anywhere">{Item.Action.Reason}</p>{Item.Action.Excerpt && <blockquote className="mt-2 border-l-2 border-line-strong/50 pl-3 text-sm wrap-anywhere text-muted">{Item.Action.Excerpt}</blockquote>}</div>
-				<div><h3 className="text-sm text-muted">{T("What the person says")}</h3><p className="mt-0.5 whitespace-pre-line wrap-anywhere">{Item.Body}</p></div>
+				<div><h3 className="text-sm text-muted">{T("The decision")}</h3><p className="mt-0.5"><span className="font-medium">{ActionLabel(T, Item.Action.Kind)}</span>, {FormatDate(Item.Action.CreatedAt, T.Language)}</p><p lang={LangOf(Item.Action.Reason, T.Language)} className="mt-1 whitespace-pre-line wrap-anywhere">{Item.Action.Reason}</p>{Item.Action.Excerpt && <blockquote className="mt-2 border-l-2 border-line-strong/50 pl-3 text-sm wrap-anywhere text-muted">{Item.Action.Excerpt}</blockquote>}</div>
+				<div><h3 className="text-sm text-muted">{T("What the person says")}</h3><p lang={LangOf(Item.Body, T.Language)} className="mt-0.5 whitespace-pre-line wrap-anywhere">{Item.Body}</p></div>
 			</div>
-			{Item.Status !== "open" ? <p className="mt-3 text-sm"><span className="text-muted">{T("The answer")}: </span>{Item.Decision}</p> : Item.IsWithPlatform && !Props.HasCommunity ? <p className="mt-3 text-sm text-muted">{T("Neighborly decides this appeal, because nobody else here can. With a second administrator you can decide the next one yourselves.")}</p> : Item.IsOwnReport ? <p className="mt-3 text-sm text-muted">{T("You reported this yourself, so someone else has to decide.")}</p> : Item.IsOwnDecision ? <p className="mt-3 text-sm text-muted">{T("This was your decision, so someone else has to look at the appeal.")}</p> : (
+			{Item.Status !== "open" ? <p className="mt-3 text-sm"><span className="text-muted">{T("The answer")}: </span>{Item.Decision}</p> : Item.IsWithPlatform && !Props.HasCommunity ? <p className="mt-3 text-sm text-muted">{Item.IsEveryoneInvolved ? T("Neighborly decides this appeal, because every administrator here made the decision or reported it.") : T("Neighborly decides this appeal, because nobody else here can. With a second administrator you can decide the next one yourselves.")}</p> : Item.IsOwnReport ? <p className="mt-3 text-sm text-muted">{T("You reported this yourself, so someone else has to decide.")}</p> : Item.IsOwnDecision ? <p className="mt-3 text-sm text-muted">{T("This was your decision, so someone else has to look at the appeal.")}</p> : (
 				<div className="mt-4 flex gap-2"><Button Size="sm" onClick={() => SetOpen("overturned")}>{T("Reverse the decision")}</Button><Button Size="sm" onClick={() => SetOpen("upheld")}>{T("Keep the decision")}</Button></div>
 			)}
 			<Dialog

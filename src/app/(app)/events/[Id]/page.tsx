@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX2, Globe, HandHelping, History, Landmark, MapPin, Repeat, Users } from "lucide-react";
+import { CalendarClock, CalendarX2, Globe, HandHelping, History, Landmark, MapPin, Repeat, UserX, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -7,7 +7,7 @@ import { cache } from "react";
 import { MapView } from "@/features/discover/map-view";
 import { AttendeeList } from "@/features/events/attendees";
 import { DateLeaf } from "@/features/events/date-leaf";
-import { CalendarMenu, EventMenu, LocalTime, ShareButton } from "@/features/events/event-menus";
+import { CalendarMenu, EventMenu, LocalTime, ShareButton, TakeOverButton } from "@/features/events/event-menus";
 import { GoogleCalendarUrl } from "@/features/events/google";
 import { InviteButton } from "@/features/events/invite";
 import { RichText } from "@/features/feed/rich-text";
@@ -15,6 +15,7 @@ import { RsvpPanel } from "@/features/events/rsvp";
 import { DayOf, FormatDay, FormatHours } from "@/features/events/when";
 import { Discussion } from "@/features/feed/discussion";
 import { SaveButton } from "@/features/feed/save-button";
+import { LangOf } from "@/features/feed/text";
 import { ContactButton } from "@/features/inbox/contact-button";
 import { EventCategories } from "@/lib/catalog";
 import { Env } from "@/server/env";
@@ -58,6 +59,7 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 				<EventMenu EventId={Id} CommunityId={Event.CommunityId} PostId={Event.PostId} CanManage={Event.CanManage} CanCancel={Event.CanCancel} IsStaff={Event.IsStaff} IsMine={IsMine} IsHighlighted={Event.IsPromoted} IsSeries={Event.Dates.length > 0} IsOpen={IsOpen} />
 			</div>
 			{!Event.IsMember && <Notice Tone="amber" className="mb-5" Title={T("You are no longer a member of {community}", { community: Event.Community.Name })}>{Event.CanCancel ? T("You still see this event because you organized it. You can cancel it. Everyone who answered is told.") : T("You still see this event because you answered it. You can take your answer back.")}</Notice>}
+			{Event.IsOrganizerGone && Event.IsMember && IsOpen && (Event.IsStaff || !Event.IsOfficial) && <Notice Tone="amber" className="mb-5" Icon={<UserX aria-hidden />} Title={T("The organizer is no longer in {community}", { community: Event.Community.Name })} Action={Event.IsStaff && <TakeOverButton EventId={Id} Title={Event.Title} />}>{Event.IsStaff ? T("The event stays planned. Take it over, or cancel it from the menu.") : T("The event stays planned for now. An administrator can take it over or cancel it.")}</Notice>}
 			{Event.CoverId && <Picture MediaId={Event.CoverId} Alt="" IsEager Width={1600} Sizes="(max-width: 700px) 80vw, (max-width: 1120px) 100vw, 1056px" className="mb-6 aspect-[16/9] max-h-[380px] w-full rounded-lg bg-sunken object-cover sm:aspect-[21/9]" />}
 			<div className="gap-x-12 lg:grid lg:grid-cols-[minmax(0,1fr)_320px]">
 				<header className="flex flex-col gap-4 border-b border-line pb-6 sm:max-lg:flex-row sm:max-lg:gap-8 lg:col-start-1 xl:flex-row xl:gap-8">
@@ -71,11 +73,11 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 							{Event.NeedsVolunteers && IsOpen && <Badge Tone="clay"><HandHelping aria-hidden />{T("Volunteers needed")}</Badge>}
 							{Event.Visibility === "public" && <Badge><Globe aria-hidden />{T("Public")}</Badge>}
 						</p>
-						<h1 className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
+						<h1 lang={LangOf(Event.Title, T.Language)} className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
 						<p className="mt-1 text-muted"><Link href={`/c/${Event.Community.Slug}`} className="hover:text-ink hover:underline">{Event.Community.Name}</Link></p>
 						<dl className="mt-4 space-y-3">
 							<div className="flex gap-3"><dt><CalendarClock className="mt-0.5 size-[18px] text-muted" aria-label={T("When")} /></dt><dd><p className="font-medium">{FormatHours(Event, T.Language)}</p>{Event.TimeZone !== "Europe/Bratislava" && <p className="text-sm text-muted">{T("Time zone: {zone}", { zone: Event.TimeZone.replaceAll("_", " ") })}</p>}<LocalTime StartsAt={Event.StartsAt.toISOString()} TimeZone={Event.TimeZone} /></dd></div>
-							<div className="flex gap-3"><dt><MapPin className="mt-0.5 size-[18px] text-muted" aria-label={T("Where")} /></dt><dd className="font-medium wrap-anywhere">{Event.Venue}</dd></div>
+							<div className="flex gap-3"><dt><MapPin className="mt-0.5 size-[18px] text-muted" aria-label={T("Where")} /></dt><dd lang={LangOf(Event.Venue, T.Language)} className="font-medium wrap-anywhere">{Event.Venue}</dd></div>
 							{Event.SeriesId && <div className="flex gap-3"><dt><Repeat className="mt-0.5 size-[18px] text-muted" aria-label={T("Repeats")} /></dt><dd>{Event.Recurrence === "monthly" ? T("Every month") : Event.Recurrence === "biweekly" ? T("Every two weeks") : T("Every week")}</dd></div>}
 						</dl>
 					</div>
@@ -114,12 +116,12 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 								<p className="truncate font-medium">{Event.IsOfficial || !Event.Organizer ? Event.Community.Name : <Link href={`/u/${Event.Organizer.Id}`} className="hover:underline">{Event.Organizer.Name}</Link>}</p>
 								<p className="truncate text-sm text-muted">{Event.IsOfficial ? T("Official organizer") : T("Organizer")}</p>
 							</div>
-							{Event.Organizer && !IsMine && <ContactButton UserId={Event.Organizer.Id} Context={{ EventId: Id }} Label={T("Send message")} className="w-full" />}
+							{Event.Organizer && !IsMine && !Event.IsOrganizerGone && <ContactButton UserId={Event.Organizer.Id} Context={{ EventId: Id }} Label={T("Send message")} className="w-full" />}
 						</section>
 					</div>
 				</aside>
 				<div className="mt-7 lg:col-start-1">
-					{Event.Description && <section aria-label={T("About this event")}><RichText Text={Event.Description} className="max-w-prose" /></section>}
+					{Event.Description && <section aria-label={T("About this event")}><RichText Lang={LangOf(`${Event.Title} ${Event.Description}`, T.Language)} Text={Event.Description} className="max-w-prose" /></section>}
 					{Event.Lat !== null && Event.Lng !== null && (
 						<section className="mt-8">
 							<h2 className="mb-2.5 text-lg">{T("Where to find it")}</h2>

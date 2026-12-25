@@ -12,7 +12,7 @@ import { Button, LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { Skeleton } from "@/ui/display";
 import { Checkbox, Field, Input, Select, Textarea } from "@/ui/form";
-import { useAction } from "@/ui/toast";
+import { FocusProblem, useAction } from "@/ui/toast";
 
 import { AddInvitation, Create, FindSimilar, SetCodeAccess } from "./actions";
 import { AccessChoice } from "./invitation-list";
@@ -88,10 +88,14 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 		SetWelcome(null);
 		SetStarters(null);
 	};
+	const Refuse = (Field: string, Text: string) => {
+		SetProblem({ Field, Text });
+		FocusProblem(document);
+	};
 	const Continue = async () => {
 		SetProblem(null);
-		if (Step === 0 && Name.trim().length < 3) return SetProblem({ Field: "Name", Text: T("Give the community a name with at least 3 characters.") });
-		if (Step === 0 && Kind !== "group" && !Place) return SetProblem({ Field: "PlaceId", Text: T("Choose a place from the list.") });
+		if (Step === 0 && Name.trim().length < 3) return Refuse("Name", T("Give the community a name with at least 3 characters."));
+		if (Step === 0 && Kind !== "group" && !Place) return Refuse("PlaceId", T("Choose a place from the list."));
 		if (Step < 3) return SetStep(Step + 1);
 		const Outcome = await Run(() => Create({ Kind, Name, PlaceId: Place?.Id ?? null, Privacy, Topic: Kind === "group" ? (Topic as "") : "", Description, Rules: CurrentRules, WelcomeMessage: CurrentWelcome, Starters: CurrentStarters.filter((Item) => Item.IsOn && Item.Body.trim()).map(({ Category, Title, Body }) => ({ Category, Title, Body })) }), { IsInline: true });
 		if (!Outcome.Ok) return;
@@ -117,8 +121,7 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 							<Input value={Name} maxLength={60} autoComplete="off" onChange={(Event) => SetName(Event.target.value)} />
 						</Field>
 						<div>
-							<PlacePicker Label={Kind === "group" ? `${T("Place")} (${T("optional")})` : T("Place")} Hint={T("We show only the town or district, never an address.")} Value={Place} OnChange={SetPlace} />
-							{Problem?.Field === "PlaceId" && <p role="alert" className="mt-1.5 text-sm text-danger">{Problem.Text}</p>}
+							<PlacePicker Label={Kind === "group" ? `${T("Place")} (${T("optional")})` : T("Place")} Hint={T("We show only the town or district, never an address.")} Value={Place} OnChange={SetPlace} Error={Problem?.Field === "PlaceId" && !Place ? Problem.Text : null} />
 						</div>
 						{Similar.length > 0 && (
 							<div className="rounded-lg bg-amber-soft px-4 py-3.5">

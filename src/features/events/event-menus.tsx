@@ -4,11 +4,11 @@ import { CalendarPlus, CalendarX2, ClipboardList, Download, Ellipsis, ExternalLi
 import { useRouter } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 
-import { CancelEvent, HighlightEvent } from "@/app/(app)/events/actions";
+import { CancelEvent, HighlightEvent, TakeOverEvent } from "@/app/(app)/events/actions";
 import { ReportDialog } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
 import { Button, ButtonClass } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
+import { ConfirmDialog, Dialog } from "@/ui/dialog";
 import { Menu, type MenuItem } from "@/ui/menu";
 import { useAction, useToast } from "@/ui/toast";
 
@@ -42,6 +42,19 @@ export function ShareButton(Props: { Title: string; Path: string; IsPublic: bool
 		else ShowToast(Props.IsPublic ? T("Link copied. Anyone can open it.") : T("Link copied. Only members of {community} can open it.", { community: Props.CommunityName }));
 	};
 	return <Button Icon={<Share2 aria-hidden />} onClick={Share}>{T("Share")}</Button>;
+}
+
+export function TakeOverButton(Props: { EventId: string; Title: string }) {
+	const T = useT();
+	const Router = useRouter();
+	const { Run } = useAction();
+	const [IsOpen, SetIsOpen] = useState(false);
+	return (
+		<>
+			<Button Size="sm" onClick={() => SetIsOpen(true)}>{T("Take over")}</Button>
+			<ConfirmDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Take over {title}?", { title: Props.Title })} Description={T("You become the organizer of this and all other coming dates. Everyone who answered is told, and their answers stay.")} ConfirmLabel={T("Take over")} OnConfirm={async () => { if ((await Run(() => TakeOverEvent(Props.EventId), { Success: T("You are now the organizer.") })).Ok) Router.refresh(); }} />
+		</>
+	);
 }
 
 export function EventMenu(Props: { EventId: string; CommunityId: string; PostId: string | null; CanManage: boolean; CanCancel: boolean; IsStaff: boolean; IsMine: boolean; IsHighlighted: boolean; IsSeries: boolean; IsOpen: boolean }) {

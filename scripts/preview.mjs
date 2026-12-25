@@ -35,7 +35,10 @@ for (const Page of Pages.filter((Item) => Only.length === 0 || Only.includes(Ite
 	}
 }
 await Browser.close();
-if (Untranslated.size > 0) console.log(`Not in scripts/data/preview-sk.json:\n${JSON.stringify([...Untranslated], null, "\t")}`);
+if (Untranslated.size > 0) {
+	console.log(`English text left in the Slovak pictures. Add it to scripts/data/preview-sk.json:\n${JSON.stringify([...Untranslated], null, "\t")}`);
+	process.exitCode = 1;
+}
 
 async function Capture(Shot, Shape, Language, Theme) {
 	const View = Shot[Shape];
@@ -58,20 +61,17 @@ async function Capture(Shot, Shape, Language, Theme) {
 	await Page.waitForTimeout(2500);
 	await Page.addStyleTag({ content: "nextjs-portal{display:none!important} html{scrollbar-width:none;scrollbar-gutter:auto!important}" });
 	if (Language === "sk") {
-		const Missing = await Page.evaluate((Known) => {
-			const Rest = [];
+		await Page.evaluate((Known) => {
 			const Keys = Object.keys(Known).sort((First, Second) => Second.length - First.length);
 			const Walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, (Node) => (Node.parentElement.closest("script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
 			while (Walker.nextNode()) {
 				const Before = Walker.currentNode.data;
-				const After = Keys.reduce((Text, Key) => Text.replaceAll(Key, () => Known[Key]), Before);
-				const Plain = Before.trim();
+				const Start = Before.trim().replace(/\s*…$/, "");
+				const Cut = Start.length > 60 && Keys.find((Key) => Key !== Start && Key.replace(/\s+/g, " ").startsWith(Start.replace(/\s+/g, " ")));
+				const After = Cut ? `${Known[Cut].slice(0, Start.length).replace(/\s+\S*$/, "")}…` : Keys.reduce((Text, Key) => Text.replaceAll(Key, () => Known[Key]), Before);
 				if (After !== Before) Walker.currentNode.data = After;
-				else if (/\b(the|a|is|are|on|to|and|of|for|with|in|you|we)\b/i.test(Plain) && !/[ľščťžýáíéúäôňďĺŕó]/i.test(Plain)) Rest.push(Plain);
 			}
-			return Rest;
 		}, Slovak);
-		for (const Text of Missing) Untranslated.add(Text);
 	}
 	let Clip = { x: 0, y: 0, width: Width, height: View.Full };
 	if (!View.Full) {
@@ -95,6 +95,20 @@ async function Capture(Shot, Shape, Language, Theme) {
 			}
 			return { x: 0, y: Top, width: Width, height: Math.round(Bottom - Top) };
 		}, { From: View.From, Above: View.Above, Height: View.Height ?? (Shape === "Narrow" ? 440 : 368), Width });
+	}
+	if (Language === "sk") {
+		const Missing = await Page.evaluate(({ Top, Bottom }) => {
+			const Rest = [];
+			const Walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+			while (Walker.nextNode()) {
+				const Range = document.createRange();
+				Range.selectNodeContents(Walker.currentNode);
+				const IsShown = Walker.currentNode.parentElement.checkVisibility({ visibilityProperty: true }) && [...Range.getClientRects()].some((Box) => Box.width > 1 && Box.bottom > Top && Box.top < Bottom);
+				if (IsShown && /(?<!\p{L})(the|is|are|and|of|for|with|you|we|at|from|this|that|not|have|about|evening|morning)(?!\p{L})/iu.test(Walker.currentNode.data)) Rest.push(Walker.currentNode.data.trim());
+			}
+			return Rest;
+		}, { Top: Clip.y, Bottom: Clip.y + Clip.height });
+		for (const Text of Missing) Untranslated.add(Text);
 	}
 	const Key = `${Shot.Name}-${Shape.toLowerCase()}-${Language}`;
 	const Image = await Page.screenshot({ clip: Clip, caret: "initial" });

@@ -8,6 +8,11 @@ export function FormatDate(Value: Date, Language: Language, Options: Intl.DateTi
 	return new Intl.DateTimeFormat(Locale(Language), { timeZone: "Europe/Bratislava", ...Options }).format(Value);
 }
 
+export function FormatClock(Time: string, Language: Language) {
+	if (Time === "24:00" || Time === "00:00") return Language === "sk" ? "24:00" : "12:00 AM";
+	return FormatDate(new Date(`2026-01-01T${Time}:00Z`), Language, { timeZone: "UTC", hour: "numeric", minute: "2-digit" });
+}
+
 export function FormatPrice(Cents: number, Language: Language, Currency = "EUR") {
 	return new Intl.NumberFormat(Locale(Language), { style: "currency", currency: Currency, minimumFractionDigits: Cents % 100 === 0 ? 0 : 2 }).format(Cents / 100);
 }

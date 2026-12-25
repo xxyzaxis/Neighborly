@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { CreateEvent, UpdateEvent } from "@/app/(app)/events/actions";
 import { MapView } from "@/features/discover/map-view";
+import { LimitNotice, type WriterCommunity } from "@/features/market/community-field";
 import { useT } from "@/i18n/client";
 import { EventCategories } from "@/lib/catalog";
 import { AddDays, AddMonths, DaysBetween } from "@/lib/zoned";
@@ -26,7 +27,7 @@ function Section(Props: { Title: string; Text?: string; children: ReactNode }) {
 	);
 }
 
-export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; EventId?: string; HasLaterDates?: boolean; MinDate: string }) {
+export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; EventId?: string; HasLaterDates?: boolean; MinDate: string; Limited?: WriterCommunity[] }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, ErrorFor, Failure } = useAction();
@@ -39,6 +40,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 	useEffect(() => SetZones(Intl.supportedValuesOf("timeZone")), []);
 	const Change = (Changes: Partial<EventFields>) => SetValues((Now) => ({ ...Now, ...Changes }));
 	const Host = Props.Hosts.find((Item) => Item.Id === Values.CommunityId) ?? Props.Hosts[0]!;
+	const Limited = Props.EventId ? undefined : Props.Limited?.find((Item) => Item.Id === Values.CommunityId);
 	const Submit = async (Scope: EventScope) => {
 		const Input: EventFields = { ...Values, Capacity: HasLimit ? Values.Capacity ?? NaN : null, Lat: HasMap ? Values.Lat : null, Lng: HasMap ? Values.Lng : null, Visibility: Host.CanBePublic || Props.EventId ? Values.Visibility : "community", IsOfficial: (Host.IsStaff || Boolean(Props.EventId)) && Values.IsOfficial };
 		const Outcome = Props.EventId ? await Run(() => UpdateEvent(Props.EventId!, Input, Scope), { Success: T("Changes saved"), IsInline: true }) : await Run(() => CreateEvent(Input), { Success: T("Your event is live"), IsInline: true });
@@ -67,9 +69,10 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 			<Section Title={T("What is it?")}>
 				{Props.Hosts.length > 1 && !Props.EventId && (
 					<Field Label={T("Community")} Error={ErrorFor("CommunityId")}>
-						<Select value={Values.CommunityId} onChange={(Event) => Change({ CommunityId: Event.target.value })}>{Props.Hosts.map((Item) => <option key={Item.Id} value={Item.Id}>{Item.Name}</option>)}</Select>
+						<Select value={Values.CommunityId} onChange={(Event) => Change({ CommunityId: Event.target.value })}>{Props.Hosts.map((Item) => <option key={Item.Id} value={Item.Id}>{Props.Limited?.some((Other) => Other.Id === Item.Id) ? T("{name} (you cannot post here now)", { name: Item.Name }) : Item.Name}</option>)}</Select>
 					</Field>
 				)}
+				{Limited && <LimitNotice Community={Limited} />}
 				<Field Label={T("Title")} Error={ErrorFor("Title")}><Input value={Values.Title} maxLength={120} onChange={(Event) => Change({ Title: Event.target.value })} placeholder={T("Courtyard grill and board games")} /></Field>
 				<Field Label={T("Category")} Error={ErrorFor("Category")}>
 					<Select value={Values.Category} onChange={(Event) => Change({ Category: Event.target.value as EventFields["Category"], ...(Event.target.value === "volunteering" ? { NeedsVolunteers: true } : {}) })}>{Object.entries(EventCategories).map(([Value, Label]) => <option key={Value} value={Value}>{T(Label)}</option>)}</Select>
@@ -139,7 +142,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 			</Section>
 			{Failure && <p role="alert" className="mb-4 text-danger">{Failure.Error}</p>}
 			<div className="flex flex-wrap gap-2 border-t border-line pt-5">
-				<Button type="submit" Kind="primary" Size="lg" IsLoading={IsWorking} className="max-sm:w-full">{Props.EventId ? T("Save changes") : T("Publish event")}</Button>
+				<Button type="submit" Kind="primary" Size="lg" disabled={Boolean(Limited)} IsLoading={IsWorking} className="max-sm:w-full">{Props.EventId ? T("Save changes") : T("Publish event")}</Button>
 				<Button Size="lg" Kind="ghost" onClick={() => Router.back()} className="max-sm:w-full">{T("Cancel")}</Button>
 			</div>
 			<Dialog Size="sm" IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("This event repeats")}>

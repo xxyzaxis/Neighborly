@@ -31,7 +31,7 @@ export async function CountQueues(Actor: Viewer) {
 	const Rows = await Db.execute<Record<"claims" | "sponsorships" | "escalations" | "appeals" | "tickets" | "ambassadors" | "failing" | "webhooks", number>>(sql`
 		select (select count(*)::int from business_claims where status = 'pending') + (select count(*)::int from business_changes c join businesses b on b.id = c.business_id where c.status = 'pending' and b.removed_at is null) as claims,
 			(select count(*)::int from sponsorships where status = 'pending' or (status = 'approved' and paused_at is not null and stopped_at is null)) as sponsorships,
-			(select count(*)::int from reports where status = 'escalated') as escalations,
+			(select count(*)::int from reports where status = 'escalated' or (status = 'open' and (community_id is null or created_at < now() - interval '14 days'))) as escalations,
 			(select count(*)::int from appeals where status = 'open') as appeals,
 			(select count(*)::int from support_tickets where status = 'open') as tickets,
 			(select count(*)::int from ambassador_applications where status = 'pending') as ambassadors,
@@ -424,6 +424,22 @@ export async function ListAbuseSignals(Actor: Viewer) {
 	return Rows.rows.map((Row) => ({ Kind: Row.kind, UserId: Row.user_id, Name: Row.name, Image: Row.image, Amount: Row.amount, MemberSince: new Date(Row.created_at), IsSuspended: Row.suspended }));
 }
 
+async function NameTargets(Rows: { TargetType: string; TargetId: string; Data: Record<string, unknown> }[]) {
+	const IdsOf = (Kind: string) => sql.param([...new Set(Rows.flatMap((Row) => [...(Row.TargetType === Kind ? [Row.TargetId] : []), ...(Kind === "user" && typeof Row.Data.UserId === "string" ? [Row.Data.UserId] : [])]))]);
+	const Found = await Db.execute<{ kind: string; id: string; name: string; href: string | null }>(sql`
+		select 'user' as kind, id, name, '/platform/users/' || id as href from "user" where id = any(${IdsOf("user")}::text[])
+		union all select 'business', id::text, name, case when removed_at is null then '/directory/' || slug end from businesses where id::text = any(${IdsOf("business")}::text[])
+		union all select 'sponsorship', s.id::text, s.title || ', ' || b.name, '/platform/sponsorships?show=' || s.status from sponsorships s join businesses b on b.id = s.business_id where s.id::text = any(${IdsOf("sponsorship")}::text[])
+		union all select 'review', r.id::text, b.name, '/directory/' || b.slug from business_reviews r join businesses b on b.id = r.business_id where r.id::text = any(${IdsOf("review")}::text[])
+		union all select 'community', id::text, name, null from communities where id::text = any(${IdsOf("community")}::text[])
+		union all select 'organization', id::text, name, null from organizations where id::text = any(${IdsOf("organization")}::text[])
+		union all select 'event', id::text, title, null from events where id::text = any(${IdsOf("event")}::text[])
+		union all select 'flag', key, key, '/platform/flags' from feature_flags where key = any(${IdsOf("flag")}::text[])`);
+	return new Map(Found.rows.map((Row) => [`${Row.kind}:${Row.id}`, { Name: Row.name, Href: Row.href }]));
+}
+
+export type AuditEntry = Awaited<ReturnType<typeof ListAudit>>["Rows"][number];
+
 export async function ListAudit(Actor: Viewer, Filter: { Area?: string; Query?: string; Page?: number } = {}) {
 	RequirePlatform(Actor, "admin");
 	const Text = Escape(Filter.Query ?? "");
@@ -436,5 +452,8 @@ export async function ListAudit(Actor: Viewer, Filter: { Area?: string; Query?: 
 		.limit(PageSize + 1)
 		.offset(Offset(Filter.Page));
 	const Areas = await Db.execute<{ area: string }>(sql`select distinct split_part(action, '.', 1) as area from audit_logs order by 1`);
-	return { Rows: Rows.slice(0, PageSize), HasMore: Rows.length > PageSize, Areas: Areas.rows.map((Row) => Row.area) };
+	const Shown = Rows.slice(0, PageSize);
+	const Subjects = await NameTargets(Shown);
+	const PersonOf = (Row: (typeof Shown)[number]) => (typeof Row.Data.UserId === "string" ? Row.Data.UserId : Row.TargetType === "user" ? Row.TargetId : "");
+	return { Rows: Shown.map((Row) => ({ ...Row, Person: Subjects.get(`user:${PersonOf(Row)}`)?.Name ?? null, Subject: Row.TargetType === "user" ? null : (Subjects.get(`${Row.TargetType}:${Row.TargetId}`)?.Name ?? null), Href: Subjects.get(`${Row.TargetType}:${Row.TargetId}`)?.Href ?? null })), HasMore: Rows.length > PageSize, Areas: Areas.rows.map((Row) => Row.area) };
 }

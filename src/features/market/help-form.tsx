@@ -10,13 +10,13 @@ import { HelpCategories } from "@/lib/catalog";
 import type { HelpInput } from "@/server/services/help";
 import { Button } from "@/ui/button";
 import { Cx } from "@/ui/cx";
-import { Choices, Field, Input, Textarea } from "@/ui/form";
+import { Choices, Field, Input, MoveRadio, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
-import { CommunityField } from "./community-field";
+import { CommunityField, HasLimit, type WriterCommunity } from "./community-field";
 import { HelpIcons } from "./icons";
 
-export function HelpForm(Props: { Communities: { Id: string; Name: string }[]; CommunityId: string; Direction: "request" | "offer"; Start?: { Id: string; Title: string; Description: string; Category: string; Reward: string; Timing: string; Area: string } }) {
+export function HelpForm(Props: { Communities: WriterCommunity[]; CommunityId: string; Direction: "request" | "offer"; Start?: { Id: string; Title: string; Description: string; Category: string; Reward: string; Timing: string; Area: string } }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
@@ -41,9 +41,9 @@ export function HelpForm(Props: { Communities: { Id: string; Name: string }[]; C
 	return (
 		<form onSubmit={Submit} noValidate className="max-w-xl space-y-6">
 			{!Start && (
-				<div role="radiogroup" aria-label={T("Ask or offer")} className="grid grid-cols-2 gap-3">
-					{([{ Value: "request", Icon: HandHelping, Label: T("I could use a hand"), Hint: T("Asking is fine. Most people like to help.") }, { Value: "offer", Icon: HandHeart, Label: T("I can help"), Hint: T("Tell neighbors what you are happy to do.") }] as const).map((Option) => (
-						<button key={Option.Value} type="button" role="radio" aria-checked={Direction === Option.Value} onClick={() => SetDirection(Option.Value)} className={Cx("rounded-lg border px-4 py-3.5 text-left transition-colors", Direction === Option.Value ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-hover")}>
+				<div role="radiogroup" onKeyDown={MoveRadio} aria-label={T("Ask or offer")} className="grid grid-cols-2 gap-3">
+					{([{ Value: "request", Icon: HandHelping, Label: T("I need help"), Hint: T("Asking is fine. Most people like to help.") }, { Value: "offer", Icon: HandHeart, Label: T("I can help"), Hint: T("Tell neighbors what you are happy to do.") }] as const).map((Option) => (
+						<button key={Option.Value} type="button" role="radio" tabIndex={Direction === Option.Value ? 0 : -1} aria-checked={Direction === Option.Value} onClick={() => SetDirection(Option.Value)} className={Cx("rounded-lg border px-4 py-3.5 text-left transition-colors", Direction === Option.Value ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-hover")}>
 							<Option.Icon className={Cx("mb-1.5 size-5", Direction === Option.Value ? "text-brand-ink" : "text-muted")} aria-hidden />
 							<span className="block font-medium">{Option.Label}</span>
 							<span className="mt-0.5 block text-sm text-muted">{Option.Hint}</span>
@@ -51,7 +51,7 @@ export function HelpForm(Props: { Communities: { Id: string; Name: string }[]; C
 					))}
 				</div>
 			)}
-			<Field Label={IsOffer ? T("What can you help with?") : T("What do you need a hand with?")} Error={ErrorFor("Title")}><Input name="Title" maxLength={100} defaultValue={Start?.Title} placeholder={IsOffer ? T("Math homework for grades 5 to 9") : T("Carrying a wardrobe to the second floor")} /></Field>
+			<Field Label={IsOffer ? T("What can you help with?") : T("What do you need help with?")} Error={ErrorFor("Title")}><Input name="Title" maxLength={100} defaultValue={Start?.Title} placeholder={IsOffer ? T("Math homework for grades 5 to 9") : T("Carrying a wardrobe to the second floor")} /></Field>
 			<Field Label={T("What kind of help?")} Error={ErrorFor("Category") && T("Choose a category.")}>
 				<Choices Label={T("What kind of help?")} Selected={Category} OnChange={SetCategory} Options={Object.entries(HelpCategories).map(([Value, Label]) => {
 					const Icon = HelpIcons[Value as keyof typeof HelpCategories];
@@ -67,7 +67,7 @@ export function HelpForm(Props: { Communities: { Id: string; Name: string }[]; C
 			{!Start && <CommunityField Communities={Props.Communities} Value={CommunityId} OnChange={SetCommunityId} />}
 			{Failure && Failure.Field !== "Category" && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<div className="flex gap-2">
-				<Button type="submit" Kind="primary" Size="lg" IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : IsOffer ? T("Offer help") : T("Ask neighbors")}</Button>
+				<Button type="submit" Kind="primary" Size="lg" disabled={!Start && HasLimit(Props.Communities, CommunityId)} IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : IsOffer ? T("Offer help") : T("Ask neighbors")}</Button>
 				{Start && <Button Size="lg" Kind="ghost" onClick={() => Router.back()}>{T("Cancel")}</Button>}
 			</div>
 		</form>

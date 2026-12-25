@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Discussion } from "@/features/feed/discussion";
+import { LangOf } from "@/features/feed/text";
 import { ContactButton } from "@/features/inbox/contact-button";
 import { AuthorSteps, MyResponse, RespondForm, ResponseList } from "@/features/market/help-steps";
 import { HelpIcons } from "@/features/market/icons";
@@ -33,24 +34,24 @@ export default async function HelpDetailPage(Props: { params: Promise<{ Id: stri
 	const Icon = HelpIcons[Request.Category as keyof typeof HelpIcons] ?? HelpIcons.other;
 	const FirstName = Request.AuthorName.split(" ")[0]!;
 	return (
-		<div className="mx-auto max-w-2xl">
+		<div className="max-w-2xl">
 			<BackLink Href="/help" Label={T("Help")} />
 			<article>
 				<header className="flex items-center gap-3">
 					<Avatar Name={Request.AuthorName} Image={Request.AuthorImage} Size="lg" />
 					<div className="min-w-0 flex-1">
-						<p className="text-base"><Link href={`/u/${Request.AuthorId}`} className="font-semibold hover:underline">{Request.AuthorName}</Link>{Request.IsAuthorVerified && <> <VerifiedMark Label={T("Verified resident")} /></>} {IsOffer ? T("is happy to help") : T("could use a hand")}</p>
+						<p className="text-base"><Link href={`/u/${Request.AuthorId}`} className="font-semibold hover:underline">{Request.AuthorName}</Link>{Request.IsAuthorVerified && <> <VerifiedMark Label={T("Verified resident")} /></>} {IsOffer ? T("offers help") : T("needs help")}</p>
 						<p className="text-sm text-muted">{Request.CommunityName} · <Ago Value={Request.CreatedAt} Language={T.Language} /></p>
 					</div>
 					<ItemMenu PostId={Request.PostId} CommunityId={Request.CommunityId} IsMine={Request.IsMine} BackHref="/help" EditHref={IsActive ? `/help/${Id}/edit` : undefined} Delete={{ Work: DeleteHelpAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this?"), Text: T("It disappears for everyone, together with the answers and comments."), Done: T("Deleted.") }} />
 				</header>
-				<h1 className="mt-6 text-2xl break-words sm:text-3xl">{Request.Title}</h1>
-				{Request.Description && <p className="mt-3 text-lg leading-relaxed break-words whitespace-pre-line">{Request.Description}</p>}
+				<h1 lang={LangOf(Request.Title, T.Language)} className="mt-6 text-2xl break-words">{Request.Title}</h1>
+				{Request.Description && <p lang={LangOf(Request.Description, T.Language)} className="mt-3 text-lg leading-relaxed break-words whitespace-pre-line">{Request.Description}</p>}
 				<ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-muted [&_svg]:size-4">
 					<li className="inline-flex items-center gap-2"><Icon aria-hidden />{T(HelpCategories[Request.Category as keyof typeof HelpCategories] ?? "Other")}</li>
-					{Request.Timing && <li className="inline-flex items-center gap-2"><Clock aria-hidden /><span className="sr-only">{T("When")}: </span>{Request.Timing}</li>}
-					{Request.Area && <li className="inline-flex items-center gap-2"><MapPin aria-hidden /><span className="sr-only">{T("Roughly where")}: </span>{Request.Area}</li>}
-					{Request.Reward && <li className="inline-flex items-center gap-2"><Coffee aria-hidden /><span className="sr-only">{T("A small thank-you")}: </span>{Request.Reward}</li>}
+					{Request.Timing && <li className="inline-flex items-center gap-2"><Clock aria-hidden /><span className="sr-only">{T("When")}: </span><span lang={LangOf(Request.Timing, T.Language)}>{Request.Timing}</span></li>}
+					{Request.Area && <li className="inline-flex items-center gap-2"><MapPin aria-hidden /><span className="sr-only">{T("Roughly where")}: </span><span lang={LangOf(Request.Area, T.Language)}>{Request.Area}</span></li>}
+					{Request.Reward && <li className="inline-flex items-center gap-2"><Coffee aria-hidden /><span className="sr-only">{T("A small thank-you")}: </span><span lang={LangOf(Request.Reward, T.Language)}>{Request.Reward}</span></li>}
 				</ul>
 			</article>
 			<section aria-label={T("Answers")} className="mt-8 space-y-5">
@@ -58,7 +59,7 @@ export default async function HelpDetailPage(Props: { params: Promise<{ Id: stri
 					Request.Status === "completed" ? (
 						<div className="rounded-lg bg-brand-soft p-5">
 							<p className="font-medium text-brand-ink">{Request.HelperName ? (IsOffer ? T("Done. {helper} took up the offer.", { helper: Request.HelperName }) : T("Done, with help from {helper}.", { helper: Request.HelperName })) : T("Taken care of. Thank you, everyone.")}</p>
-							{Request.ThanksNote && <blockquote className="mt-3 text-lg leading-relaxed break-words">{Request.ThanksNote}<footer className="mt-1 text-sm text-muted">{Request.AuthorName}</footer></blockquote>}
+							{Request.ThanksNote && <blockquote lang={LangOf(Request.ThanksNote, T.Language)} className="mt-3 text-lg leading-relaxed break-words">{Request.ThanksNote}<footer className="mt-1 text-sm text-muted">{Request.AuthorName}</footer></blockquote>}
 						</div>
 					) : <Notice Title={T("Closed")}>{T("{name} no longer needs an answer.", { name: FirstName })}</Notice>
 				)}

@@ -2,6 +2,7 @@ import { CalendarX2, ChartBar, ChevronRight, CircleCheck, PawPrint, Sprout, Tria
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { ListingPrice, type Digest } from "@/server/services/digest";
 import { LinkButton } from "@/ui/button";
@@ -54,7 +55,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 									<span>{Lead.Community}</span><span aria-hidden>·</span><span>{FormatDate(Lead.At, T.Language, { weekday: "long" })}</span>
 									{States[Lead.State] && <span className="ml-auto font-medium">{States[Lead.State]}</span>}
 								</span>
-								<span className="mt-1 block text-lg leading-snug font-semibold">{Lead.Title}</span>
+								<span lang={LangOf(Lead.Title, T.Language)} className="mt-1 block text-lg leading-snug font-semibold">{Lead.Title}</span>
 								{Lead.Excerpt && <span className="mt-1 block text-ink/85">{Lead.Excerpt}</span>}
 							</Link>
 							{Others.length > 0 && (
@@ -63,7 +64,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 										<li key={Item.Id}>
 											<Link href={`/p/${Item.Id}`} className={Row}>
 												<span className="min-w-0 flex-1">
-													<span className="block font-medium">{Item.Title}</span>
+													<span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span>
 													<span className="block text-sm text-muted">{[Item.Priority === "urgent" && T("Urgent"), Item.Priority === "important" && T("Important"), Item.Community, FormatDate(Item.At, T.Language, { weekday: "long" })].filter(Boolean).join(" · ")}</span>
 												</span>
 												{States[Item.State] && <span className={Cx("shrink-0 self-center text-sm", Item.State === "unconfirmed" ? "font-medium text-clay" : "text-muted")}>{States[Item.State]}</span>}
@@ -86,7 +87,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 												<span className="mt-1 text-xl font-semibold tabular-nums">{FormatDate(Item.StartsAt, "en", { day: "numeric" })}</span>
 											</span>
 											<span className="min-w-0 flex-1">
-												<span className="block font-medium">{Item.Title}</span>
+												<span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span>
 												<span className="block text-sm text-muted">{[FormatDate(Item.StartsAt, T.Language, { timeStyle: "short" }), Item.Venue].filter(Boolean).join(" · ")}</span>
 												{Item.Going > 0 && <span className="block text-sm text-muted">{T.Count(Item.Going, "{n} neighbor is going", "{n} neighbors are going")}</span>}
 											</span>
@@ -103,7 +104,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 								{Digest.Answers.map((Item) => (
 									<li key={Item.Id}>
 										<Link href={`/p/${Item.Id}`} className="-mx-3 block rounded-md px-3 py-3 transition-colors hover:bg-hover">
-											<span className="block font-medium">{Item.Title}</span>
+											<span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span>
 											<span className="mt-1.5 block border-l-2 border-brand/40 pl-3 text-ink/85">{Item.Answer}</span>
 											<span className="mt-1.5 block text-sm text-muted">{[Item.AnswerBy, Item.Relation === "mine" ? T("You asked") : Item.Relation === "followed" ? T("You follow this") : null, T.Count(Item.Replies, "{n} new reply", "{n} new replies")].filter(Boolean).join(" · ")}</span>
 										</Link>
@@ -113,13 +114,13 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 						</Section>
 					)}
 					{Digest.Help.length > 0 && (
-						<Section Title={T("Someone could use a hand")} Href="/help" Label={T("All requests")}>
+						<Section Title={T("Neighbors who need help")} Href="/help" Label={T("All requests")}>
 							<ul className="divide-y divide-line">
 								{Digest.Help.map((Item) => (
 									<li key={Item.Id}>
 										<Link href={`/help/${Item.Id}`} className={Row}>
 											<span className="min-w-0 flex-1">
-												<span className="block font-medium">{Item.Title}</span>
+												<span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span>
 												<span className="block text-sm text-muted">{[Item.Timing, Item.Area || Item.Community].filter(Boolean).join(" · ")}</span>
 											</span>
 											<span className={Cx("shrink-0 self-center text-sm", Item.Responses === 0 ? "font-medium text-clay" : "text-muted")}>{Item.Responses === 0 ? T("No replies yet") : T.Count(Item.Responses, "{n} reply", "{n} replies")}</span>
@@ -135,8 +136,8 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 								{Digest.Listings.map((Item) => (
 									<li key={Item.Id}>
 										<Link href={`/market/${Item.Id}`} className="group block">
-											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-[4/3] w-full rounded-md bg-sunken object-cover" /> : <span className="flex aspect-[4/3] w-full items-center rounded-md bg-sunken px-4 text-sm text-muted">{Item.Area || T("No photo")}</span>}
-											<span className="mt-2 block truncate font-medium group-hover:underline">{Item.Title}</span>
+											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-[4/3] w-full rounded-md bg-sunken object-cover" /> : <span lang={LangOf(Item.Area, T.Language)} className="flex aspect-[4/3] w-full items-center rounded-md bg-sunken px-4 text-sm text-muted">{Item.Area || T("No photo")}</span>}
+											<span lang={LangOf(Item.Title, T.Language)} className="mt-2 block truncate font-medium group-hover:underline">{Item.Title}</span>
 											<span className="block text-sm text-muted">{ListingPrice(Item, T)}</span>
 										</Link>
 									</li>
@@ -153,7 +154,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 										<li key={Item.Href}>
 											<Link href={Item.Href} className={Row}>
 												<Icon className="mt-0.5 size-[18px] shrink-0 text-brand" aria-hidden />
-												<span className="min-w-0 flex-1"><span className="block font-medium">{Item.Title}</span><span className="block text-sm text-muted">{T(Item.Template, Item.Params)}</span></span>
+												<span className="min-w-0 flex-1"><span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span><span className="block text-sm text-muted">{T(Item.Template, Item.Params)}</span></span>
 											</Link>
 										</li>
 									);

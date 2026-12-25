@@ -72,7 +72,7 @@ export function Menu(Props: { Label: string; Trigger: ReactNode; TriggerClass?: 
 							role: Item.IsChecked === undefined ? "menuitem" : "menuitemradio",
 							"aria-checked": Item.IsChecked,
 							"aria-disabled": Item.IsDisabled,
-							className: Cx("flex min-h-9 w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-sm outline-none hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0", Item.IsDangerous && "text-danger", Item.IsDisabled && "opacity-50", Item.IsChecked && "font-medium text-brand-ink"),
+							className: Cx("flex min-h-9 w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-sm hover:bg-hover focus:bg-hover focus-visible:-outline-offset-2 pointer-coarse:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0", Item.IsDangerous && "text-danger", Item.IsDisabled && "opacity-50", Item.IsChecked && "font-medium text-brand-ink"),
 						};
 						const Content = (
 							<>

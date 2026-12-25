@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { PlacePicker } from "@/features/account/place-picker";
 import { MapView } from "@/features/discover/map-view";
 import { useT } from "@/i18n/client";
 import { BusinessCategories } from "@/lib/catalog";
+import type { PlaceOption } from "@/server/services/places";
 import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/ui/form";
@@ -17,18 +19,19 @@ import { FindSimilar, SuggestBusiness, UpdateBusiness } from "./actions";
 type FarQuestion = { Text: string } | null;
 type Values = { Name: string; Category: string; Description: string; Address: string; ServiceArea: string; Phone: string; Email: string; Website: string; Lat: number | null; Lng: number | null };
 
-export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; LiveName?: string; Center?: { Lat: number; Lng: number; Zoom?: number } }) {
+export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; LiveName?: string; Place: (PlaceOption & { Lat: number; Lng: number }) | null; Center?: { Lat: number; Lng: number; Zoom?: number } }) {
 	const T = useT();
 	const Router = useRouter();
 	const ShowToast = useToast();
 	const { Run, IsWorking, ErrorFor, Failure } = useAction();
 	const [Values, SetValues] = useState<Values>(Props.Initial ?? { Name: "", Category: "", Description: "", Address: "", ServiceArea: "", Phone: "", Email: "", Website: "", Lat: null, Lng: null });
+	const [Place, SetPlace] = useState<PlaceOption | null>(Props.Place);
 	const [Similar, SetSimilar] = useState<{ Slug: string; Name: string }[]>([]);
 	const Set = (Changes: Partial<Values>) => SetValues((Before) => ({ ...Before, ...Changes }));
 	const Bind = (Name: "Name" | "Address" | "ServiceArea" | "Phone" | "Email" | "Website" | "Description") => ({ value: Values[Name], onChange: (Event: { target: { value: string } }) => Set({ [Name]: Event.target.value }) });
 	const [Far, SetFar] = useState<FarQuestion>(null);
 	const Send = async (IsFarConfirmed = false) => {
-		const Input = { ...Values, Category: Values.Category as keyof typeof BusinessCategories, IsFarConfirmed };
+		const Input = { ...Values, Category: Values.Category as keyof typeof BusinessCategories, PlaceId: Place?.Id ?? null, IsFarConfirmed };
 		const Ask = (Outcome: { Ok: boolean; Field?: string; Error?: string }) => { if (!Outcome.Ok && Outcome.Field === "Location") SetFar({ Text: Outcome.Error! }); };
 		if (Props.BusinessId) {
 			const Outcome = await Run(() => UpdateBusiness(Props.BusinessId!, Input), { IsInline: true });
@@ -56,10 +59,14 @@ export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; Live
 			</Field>
 			<Field Label={T("Description")} IsOptional={Optional} Error={ErrorFor("Description")}><Textarea {...Bind("Description")} maxLength={1500} /></Field>
 			<Field Label={T("Address")} Hint={T("Enter an address, the area it serves, or both. An address is a place customers can visit.")} Error={ErrorFor("Address")}><Input {...Bind("Address")} maxLength={160} autoComplete="off" /></Field>
+			<div>
+				<PlacePicker Label={T("Town or neighborhood")} Hint={T("The business appears in the directory for people around this place. The pin does not change that.")} Value={Place} OnChange={SetPlace} />
+				{ErrorFor("PlaceId") && <p role="alert" className="mt-1.5 text-sm text-danger">{ErrorFor("PlaceId")}</p>}
+			</div>
 			{Values.Address.trim() !== "" && (
 				<div>
 					<p className="mb-1.5 text-sm font-medium">{T("Place on the map")} <span className="font-normal text-muted">({Optional})</span></p>
-					<MapView className="h-64" Points={[]} Center={Props.Initial?.Lat != null && Props.Initial.Lng !== null ? { Lat: Props.Initial.Lat, Lng: Props.Initial.Lng, Zoom: 15 } : Values.Lat !== null && Values.Lng !== null ? { Lat: Values.Lat, Lng: Values.Lng, Zoom: 15 } : Props.Center} Picked={Values.Lat !== null && Values.Lng !== null ? { Lat: Values.Lat, Lng: Values.Lng } : null} OnPick={(Place) => Set(Place)} />
+					<MapView key={Props.Place?.Id === Place?.Id ? "start" : Place?.Id} className="h-64" Points={[]} Center={Props.Initial?.Lat != null && Props.Initial.Lng !== null ? { Lat: Props.Initial.Lat, Lng: Props.Initial.Lng, Zoom: 15 } : Values.Lat !== null && Values.Lng !== null ? { Lat: Values.Lat, Lng: Values.Lng, Zoom: 15 } : Props.Center} Picked={Values.Lat !== null && Values.Lng !== null ? { Lat: Values.Lat, Lng: Values.Lng } : null} OnPick={(Place) => Set(Place)} />
 					<p className="mt-1.5 text-sm text-muted">{Values.Lat === null ? T("Move the map to the right street and tap the spot. Without it, neighbors still find the business in the list.") : T("Tap another spot to move the pin.")}</p>
 					{Values.Lat !== null && <Button Kind="ghost" Size="sm" className="mt-1" onClick={() => Set({ Lat: null, Lng: null })}>{T("Remove from the map")}</Button>}
 				</div>
@@ -73,7 +80,7 @@ export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; Live
 			{!Props.BusinessId && <p className="text-sm text-muted">{T("Only add contact details the business publishes itself.")}</p>}
 			{Failure && (!Failure.Field || (Failure.Field === "Location" && !Far)) && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<Button type="submit" Kind="primary" IsLoading={IsWorking}>{Props.BusinessId ? T("Save") : T("Add business")}</Button>
-			<ConfirmDialog IsOpen={Far !== null} OnClose={() => SetFar(null)} Title={T("Is this the right place?")} Description={Far?.Text ?? ""} CancelLabel={T("Change the place")} ConfirmLabel={T("Yes, it is there")} OnConfirm={() => Send(true)} />
+			<ConfirmDialog IsOpen={Far !== null} OnClose={() => SetFar(null)} Title={T("Is the pin in the right place?")} Description={Far?.Text ?? ""} CancelLabel={T("Move the pin")} ConfirmLabel={T("Yes, it is there")} OnConfirm={() => Send(true)} />
 		</form>
 	);
 }

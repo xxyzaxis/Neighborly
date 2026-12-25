@@ -1,21 +1,23 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
-import { useId, useState } from "react";
+import { Ban, CircleCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useId, useRef, useState } from "react";
 
+import { BlockAction } from "@/app/(app)/messages/actions";
 import { useT } from "@/i18n/client";
 import { ReportReasons } from "@/lib/catalog";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
 import { Field, Textarea } from "@/ui/form";
-import { useAction } from "@/ui/toast";
+import { Announce, useAction } from "@/ui/toast";
 
 import { SendReport } from "./actions";
 
 export type ReportTarget = { PostId: string } | { CommentId: string } | { MessageId: string } | { ReviewId: string } | { BusinessId: string } | { UserId: string };
 type Reason = keyof typeof ReportReasons;
 
-export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string; Messages?: { Id: string; Text: string; When: string }[]; IsOpen: boolean; OnClose: () => void }) {
+export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string; Person?: { Id: string; Name: string } | null; Messages?: { Id: string; Text: string; When: string }[]; IsOpen: boolean; OnClose: () => void }) {
 	const T = useT();
 	const Group = useId();
 	const { Run, IsWorking, Failure } = useAction();
@@ -23,19 +25,37 @@ export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string
 	const [Details, SetDetails] = useState("");
 	const [Attached, SetAttached] = useState<string[]>([]);
 	const [IsSent, SetIsSent] = useState(false);
+	const [IsBlocked, SetIsBlocked] = useState(false);
+	const Done = useRef<HTMLButtonElement>(null);
+	const Thanks = T("Thank you. A person will review it, and we will tell you the outcome. The person you reported does not find out who sent it.");
+	const Router = useRouter();
 	const Close = () => {
+		if (IsBlocked) Router.refresh();
 		Props.OnClose();
 		SetReason(null);
 		SetDetails("");
 		SetAttached([]);
 		SetIsSent(false);
+		SetIsBlocked(false);
 	};
 	if (IsSent) {
 		return (
-			<Dialog Size="sm" IsOpen={Props.IsOpen} OnClose={Close} Title={T("Report sent")} Footer={<Button Kind="primary" onClick={Close}>{T("Done")}</Button>}>
+			<Dialog Size="sm" IsOpen={Props.IsOpen} OnClose={Close} Title={T("Report sent")} Footer={
+				<>
+					{Props.Person && !IsBlocked && <Button Icon={<Ban />} IsLoading={IsWorking} onClick={async () => {
+						if (!(await Run(() => BlockAction(Props.Person!.Id, true), { Announce: T("Blocked") })).Ok) return;
+						SetIsBlocked(true);
+						Done.current?.focus();
+					}}>{T("Block {name}", { name: Props.Person.Name.split(" ")[0]! })}</Button>}
+					<Button ref={Done} autoFocus Kind="primary" onClick={Close}>{T("Done")}</Button>
+				</>
+			}>
 				<div className="flex gap-3">
 					<CircleCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
-					<p className="text-muted">{T("Thank you. A person will review it, and we will tell you the outcome. The person you reported does not find out who sent it.")}</p>
+					<div className="space-y-2 text-muted">
+						<p>{Thanks}</p>
+						{Props.Person && <p>{IsBlocked ? T("Blocked. You find them in Settings, under Blocked and muted people.") : T("If you do not want to hear from them again, you can also block them. They are not told.")}</p>}
+					</div>
 				</div>
 			</Dialog>
 		);
@@ -51,7 +71,9 @@ export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string
 					<Button onClick={Close}>{T("Cancel")}</Button>
 					<Button Kind="primary" disabled={!Reason} IsLoading={IsWorking} onClick={async () => {
 						const Outcome = await Run(() => SendReport({ Target: Props.Target, CommunityId: Props.CommunityId, Reason: Reason!, Details, MessageIds: Attached }), { IsInline: true });
-						if (Outcome.Ok) SetIsSent(true);
+						if (!Outcome.Ok) return;
+						SetIsSent(true);
+						Announce(`${T("Report sent")}. ${Thanks}`);
 					}}>{T("Send report")}</Button>
 				</>
 			}

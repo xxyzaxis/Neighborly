@@ -1,6 +1,6 @@
 import "server-only";
 
-import { sql, type SQL } from "drizzle-orm";
+import { and, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { ParseQuery, PatternOf, RangeOf, TypesFor, WordPattern, type Parsed, type Term } from "@/features/feed/query";
@@ -9,7 +9,7 @@ import { PostHref, type SearchHit, type SearchType } from "@/features/feed/types
 import { Slovak } from "@/i18n/sk";
 import { BusinessCategories, EventCategories, HelpCategories, ListingCategories } from "@/lib/catalog";
 
-import { Db, type Transaction } from "../db";
+import { Db, Tables, type Transaction } from "../db";
 import { AppError } from "../errors";
 import { ListMyCommunities, NotBlocked, ReachesEntrance, RequireMember } from "../permissions";
 import { RateLimit } from "../ratelimit";
@@ -17,13 +17,13 @@ import type { Viewer } from "../session";
 
 const SearchInput = z.object({
 	Text: z.string().default("").transform((Value) => Value.trim().slice(0, 200)),
-	Type: z.enum(["posts", "events", "listings", "help", "businesses", "communities", "people"]).nullable().catch(null).default(null),
+	Type: z.enum(["posts", "events", "listings", "help", "businesses", "communities", "people", "pages"]).nullable().catch(null).default(null),
 	CommunityId: z.uuid().nullable().catch(null).default(null),
 	When: z.enum(["today", "tomorrow", "weekend", "week", "past_week", "past_month"]).nullable().catch(null).default(null),
 	Page: z.number().int().min(1).max(10).catch(1).default(1),
 });
 export type SearchInput = z.input<typeof SearchInput>;
-export type SearchOutcome = { Parsed: Parsed; Groups: { Type: SearchType; Hits: SearchHit[]; HasMore: boolean; IsLater?: boolean }[]; IsNear: boolean };
+export type SearchOutcome = { Parsed: Parsed; Groups: { Type: SearchType; Hits: SearchHit[]; HasMore: boolean; IsLater?: boolean; IsOver?: boolean }[]; IsNear: boolean };
 
 type Row = { id: string; title: string; body: string; meta: string; at: Date | null; ends_at: Date | null; media_id: string | null; image: string | null; category: string; topic: string; price_cents: number | null; link: Record<string, string | null> | null; near: boolean };
 type Query = { Terms: Term[]; Intents: Parsed["Intents"]; Range: { From: Date; Until: Date } | null; IsPast: boolean; CommunityIds: string[]; IsScoped: boolean; Limit: number; MaxCents?: number };
@@ -40,7 +40,7 @@ export function TopicsFor(Type: SearchType, Term: Term) {
 	return Object.entries(Topics[Type]?.Labels ?? {}).filter(([Name, Label]) => Name !== "other" && Pattern.test(Fold(`${Label} ${Slovak[Label] ?? ""}`))).map(([Name]) => Name);
 }
 
-const Sources: Record<SearchType, { Text: SQL; Title: SQL }> = {
+const Sources: Record<Exclude<SearchType, "pages">, { Text: SQL; Title: SQL }> = {
 	posts: { Text: sql`posts.search_text`, Title: sql`posts.search_title` },
 	events: { Text: sql`events.search_text`, Title: sql`events.search_title` },
 	listings: { Text: sql`listings.search_text`, Title: sql`listings.search_title` },
@@ -50,7 +50,7 @@ const Sources: Record<SearchType, { Text: SQL; Title: SQL }> = {
 	people: { Text: sql`fold("user".name)`, Title: sql`fold("user".name)` },
 };
 
-function Statement(Type: SearchType, Actor: Viewer, Query: Query, Match: SQL, IsNear: boolean, IsRecent = false) {
+function Statement(Type: Exclude<SearchType, "pages">, Actor: Viewer, Query: Query, Match: SQL, IsNear: boolean, IsRecent = false) {
 	const { Range, IsPast, CommunityIds } = Query;
 	const Scope = sql`${sql.param(CommunityIds)}::uuid[]`;
 	const Created = (Column: SQL) => (Range && IsPast ? sql`and ${Column} between ${Range.From} and ${Range.Until}` : sql``);
@@ -68,7 +68,7 @@ function Statement(Type: SearchType, Actor: Viewer, Query: Query, Match: SQL, Is
 	}
 	if (Type === "events") {
 		const Dates = !Range ? sql`and events.ends_at > now() - interval '30 days'` : IsPast ? Created(sql`events.starts_at`) : sql`and events.starts_at < ${Range.Until} and events.ends_at > ${Range.From}`;
-		return sql`select events.id, events.title, left(events.description, 400) as body, concat_ws(' · ', nullif(events.venue, ''), communities.name) as meta, events.starts_at as at, events.ends_at, events.cover_id as media_id, null as image, events.category, events.category as topic, null::int as price_cents, null::json as link, ${Near}
+		return sql`select events.id, events.title, left(events.description, 400) as body, concat_ws(' · ', nullif(events.venue, ''), communities.name) as meta, events.starts_at as at, events.ends_at, events.cover_id as media_id, null as image, events.category, events.category as topic, null::int as price_cents, json_build_object('SeriesId', events.series_id) as link, ${Near}
 			from events join communities on communities.id = events.community_id
 			where (events.community_id = any(${Scope}) or (events.visibility = 'public' and communities.deleted_at is null and ${!Query.IsScoped})) and events.removed_at is null and events.cancelled_at is null and ${NotBlocked(Actor.Id, sql`events.organizer_id`)} ${Dates} and ${Match}
 			order by events.ends_at < now(), events.starts_at limit ${Query.Limit}`;
@@ -147,6 +147,50 @@ function SnippetOf(Body: string, Word: string | undefined) {
 	return `…${Flat.slice(Start, Start + 180).trimEnd()}${Flat.length > Start + 180 ? "…" : ""}`;
 }
 
+function OncePerSeries(Hits: SearchHit[], Rows: Row[]) {
+	const First = new Map<string, SearchHit>();
+	return Hits.filter((Hit, Position) => {
+		const SeriesId = Rows[Position]!.link?.SeriesId;
+		if (!SeriesId) return true;
+		const Known = First.get(SeriesId);
+		if (!Known) First.set(SeriesId, Hit);
+		else if (Hit.EndsAt! > new Date()) Known.MoreDates = (Known.MoreDates ?? 0) + 1;
+		return !Known;
+	});
+}
+
+async function FindPages(Connection: Transaction, Actor: Viewer, Query: Query): Promise<SearchHit[]> {
+	if (Query.CommunityIds.length === 0 || Query.Terms.length === 0) return [];
+	const { Communities, Facilities } = Tables;
+	const Places = await Connection.select({ Name: Communities.Name, Slug: Communities.Slug, Shortcuts: Communities.Shortcuts, Rules: Communities.Rules, Id: Communities.Id }).from(Communities).where(inArray(Communities.Id, Query.CommunityIds));
+	const Spaces = await Connection.select({ Id: Facilities.Id, Name: Facilities.Name, Description: Facilities.Description, CommunityId: Facilities.CommunityId }).from(Facilities).where(and(inArray(Facilities.CommunityId, Query.CommunityIds), isNull(Facilities.ArchivedAt)));
+	const Known = (Key: string) => ({ Title: Actor.Language === "sk" ? (Slovak[Key] ?? Key) : Key, Other: `${Key} ${Slovak[Key] ?? ""}` });
+	const Pages = Places.flatMap((Place) => {
+		const Mine = Spaces.filter((Space) => Space.CommunityId === Place.Id);
+		const Root = `/c/${Place.Slug}`;
+		return [
+			...Place.Shortcuts.filter((Item) => /^(https?:\/\/|\/(?!\/))/i.test(Item.Url)).map((Item) => ({ Kind: "shortcut", Title: Item.Label, Text: "", Other: "", Href: Item.Url })),
+			...Place.Rules.split("\n").map((Line) => Line.trim()).filter(Boolean).map((Line) => ({ Kind: "rule", ...Known("Rules"), Text: Line, Href: `${Root}/about` })),
+			...Mine.map((Space) => ({ Kind: "space", Title: Space.Name, Text: Space.Description, Other: "", Href: `/facilities/${Space.Id}` })),
+			...(Mine.length > 0 ? [{ Kind: "page", ...Known("Shared spaces"), Text: "", Href: "/facilities" }] : []),
+			...[["Notice board", "/notices"], ["Members", "/members"], ["About and rules", "/about"]].map(([Key, Path]) => ({ Kind: "page", ...Known(Key!), Text: "", Href: `${Root}${Path}` })),
+		].map((Page) => ({ ...Page, Meta: Place.Name }));
+	});
+	return Pages.flatMap((Page, Position) => {
+		const [Title, Text, Other] = [Fold(Page.Title), Fold(Page.Text), Fold(Page.Other)];
+		const Found = Query.Terms.map((Term) => {
+			const Pattern = WordPattern(Term);
+			return { InTitle: Title.match(Pattern)?.[0], InText: Text.match(Pattern)?.[0], IsKnown: Pattern.test(Other) };
+		});
+		const Total = Found.filter((Item) => Item.InTitle || Item.InText || Item.IsKnown).length;
+		const IsRule = Page.Kind === "rule";
+		if (Total * 2 < Query.Terms.length || Total === 0 || (IsRule && !Found.some((Item) => Item.InText))) return [];
+		const Matched = Found.flatMap((Item) => (IsRule ? (Item.InText ?? []) : (Item.InTitle ?? Item.InText ?? [])));
+		const Score = Found.reduce((Sum, Item) => Sum + (Item.InTitle ? 10 : Item.InText ? 5 : Item.IsKnown ? 8 : 0), 0);
+		return [{ Type: "pages" as const, Id: `${Page.Kind}-${Position}`, Title: Page.Title, Text: SnippetOf(Page.Text, Matched[0]), Meta: Page.Meta, Href: Page.Href, At: null, EndsAt: null, MediaId: null, Image: null, Category: Page.Kind, Topic: "", PriceCents: null, MatchedIn: Matched.length === 0 ? ("kind" as const) : Found.some((Item) => Item.InTitle) && !IsRule ? ("title" as const) : ("text" as const), Matched, IsNear: false, Score }];
+	});
+}
+
 const Waiting: (() => void)[] = [];
 let Running = 0;
 
@@ -164,7 +208,7 @@ async function InTurn<Result>(Work: () => Promise<Result>) {
 
 const HasShortStem = (Term: Term) => Term.Stems.some((Stem) => Stem.length < 3);
 
-async function FindRows(Connection: Transaction, Type: SearchType, Actor: Viewer, Query: Query) {
+async function FindRows(Connection: Transaction, Type: Exclude<SearchType, "pages">, Actor: Viewer, Query: Query) {
 	const Source = Sources[Type].Text;
 	const Read = async (Match: SQL, IsNear: boolean, IsRecent: boolean) => (await Connection.execute<Row>(Statement(Type, Actor, Query, Match, IsNear, IsRecent))).rows.map((Found) => ({ ...Found, at: Found.at ? new Date(Found.at) : null, ends_at: Found.ends_at ? new Date(Found.ends_at) : null }));
 	const Within = async (Milliseconds: number, Work: () => ReturnType<typeof Read>) => {
@@ -223,14 +267,23 @@ export async function SearchEverything(Actor: Viewer, Raw: SearchInput): Promise
 	const PerType = Input.Type ? 20 : 4;
 	const Query: Query = { Terms: Parsed.Terms, Intents: Parsed.Intents, Range: Moment ? RangeOf(Moment) : null, IsPast, CommunityIds: Input.CommunityId ? [Input.CommunityId] : Mine, IsScoped: Input.CommunityId !== null, Limit: Input.Type ? 200 : 40, MaxCents: Parsed.MaxCents };
 	const Groups = await Promise.all(Types.map(async (Type) => {
-		const Read = async (Wanted: Query) => (await InTurn(() => Db.transaction(async (Connection) => {
+		const Read = async (Wanted: Query) => {
+			if (Type === "pages") return Wanted.Terms.length === 0 ? [] : InTurn(() => Db.transaction((Connection) => FindPages(Connection, Actor, Wanted), { accessMode: "read only" }));
+			const Rows = await InTurn(() => Db.transaction(async (Connection) => {
 			await Connection.execute(sql`select set_config('pg_trgm.word_similarity_threshold', '0.5', true), set_config('statement_timeout', '4000', true)`);
 			return FindRows(Connection, Type, Actor, Wanted);
-		}, { accessMode: "read only" }))).map((Found) => ToHit(Type, Found, Wanted));
+		}, { accessMode: "read only" }));
+			const Hits = Rows.map((Found) => ToHit(Type, Found, Wanted));
+			return Type === "events" ? OncePerSeries(Hits, Rows) : Hits;
+		};
 		const Hits = await Read(Query);
 		if (Type === "events" && Query.Range && !IsPast && !Hits.some((Hit) => !Hit.IsNear)) {
 			const Later = (await Read({ ...Query, Range: { From: Query.Range.Until, Until: new Date(Date.now() + 366 * 86_400_000) } })).filter((Hit) => !Hit.IsNear).slice(0, 3);
 			if (Later.length > 0) return { Type, IsLater: true, Hits: Later, HasMore: false, Best: 0 };
+		}
+		if (Type === "listings" && Query.MaxCents !== undefined && !Hits.some((Hit) => !Hit.IsNear)) {
+			const Over = (await Read({ ...Query, MaxCents: undefined })).filter((Hit) => !Hit.IsNear && Hit.Category !== "wanted" && Hit.PriceCents !== null).sort((First, Second) => First.PriceCents! - Second.PriceCents!).slice(0, 3);
+			if (Over.length > 0) return { Type, IsLater: false, IsOver: true, Hits: Over, HasMore: false, Best: 0 };
 		}
 		if (Parsed.Terms.length > 0) Hits.sort((First, Second) => Second.Score - First.Score);
 		const From = Input.Type ? (Input.Page - 1) * PerType : 0;

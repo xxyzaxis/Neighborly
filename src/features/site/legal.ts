@@ -33,7 +33,7 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 		] },
 		{ Id: "who-sees", Title: T("Who sees your data"), Body: [
 			[
-				T("Members of a community see what you post there, your name, photo, and the communities you share. Other people see only your name."),
+				T("Members of a community see what you post there, your name, photo, and the communities you share. Other people see only your name. They see your photo too if you write to each other, plan a public event, or review a business."),
 				T("The person you write to sees your messages. We open messages only when someone in the conversation reports one, or when the law requires it."),
 				T("Your flat and entrance are visible only to you and to the people who run that community, never to other members."),
 				T("Documents attached to an announcement, such as PDF minutes of a meeting, can be opened and saved by members of that community."),

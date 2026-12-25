@@ -5,12 +5,14 @@ import Link from "next/link";
 import { CancelBookingButton } from "@/features/events/booking";
 import { FacilityDialog } from "@/features/events/facility-form";
 import { DayOf, FormatDay, FormatHours } from "@/features/events/when";
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { ListFacilities } from "@/server/services/facilities";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Empty, Notice, PageHeader } from "@/ui/display";
+import { FormatClock } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Shared spaces") };
@@ -53,8 +55,8 @@ export default async function FacilitiesPage() {
 									<DoorOpen className="size-5 shrink-0 text-brand" aria-hidden />
 									<span className="min-w-0 flex-1">
 										<span className="block font-medium">{Facility.Name}</span>
-										{Facility.Description && <span className="line-clamp-2 text-sm text-muted">{Facility.Description}</span>}
-										<span className="mt-0.5 block text-sm text-muted">{T("Open {open}:00 to {close}:00", { open: Facility.OpenHour, close: Facility.CloseHour })}</span>
+										{Facility.Description && <span lang={LangOf(Facility.Description, T.Language)} className="line-clamp-2 text-sm text-muted">{Facility.Description}</span>}
+										<span className="mt-0.5 block text-sm text-muted">{T("Open {open} to {close}", { open: FormatClock(`${String(Facility.OpenHour).padStart(2, "0")}:00`, T.Language), close: FormatClock(`${String(Facility.CloseHour).padStart(2, "0")}:00`, T.Language) })}</span>
 									</span>
 									<ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
 								</Link>

@@ -153,6 +153,29 @@ describe("search in the words people use", () => {
 		expect(Events).toMatchObject({ Type: "events", IsLater: false });
 		expect(Events!.Hits.map((Hit) => Hit.Title)).toEqual(["Puppet theater"]);
 	});
+	it("finds shortcuts, rules, and pages of my communities by everyday words for waste", async () => {
+		await Db.update(Tables.Communities).set({ Shortcuts: [{ Label: "Waste collection calendar", Url: "https://example.test/waste" }, { Label: "Bad link", Url: "javascript:alert(1)" }], Rules: "Quiet hours are from 22:00.\nV pivnici sa nefajčí." }).where(eq(Tables.Communities.Id, Place.Id));
+		for (const Text of ["kedy je zvoz odpadu", "smeti", "vývoz odpadu", "triedenie", "trash", "recycling", "waste collection", "odpad"]) expect(await Names(Text), Text).toContain("Waste collection calendar");
+		const Page = async (Text: string) => (await Look(Text)).find((Group) => Group.Type === "pages")?.Hits.map((Hit) => [Hit.Title, Hit.Text]);
+		expect(await Page("quiet hours")).toEqual([["Rules", "Quiet hours are from 22:00."]]);
+		expect(await Page("pivnica")).toEqual([["Rules", "V pivnici sa nefajčí."]]);
+		expect(await Page("pravidlá")).toEqual([["About and rules", ""]]);
+		expect(await Page("bad link")).toBeUndefined();
+		expect((await SearchEverything(await MakeUser(), { Text: "smeti" })).Groups.filter((Group) => Group.Type === "pages")).toEqual([]);
+	});
+	it("says when a price limit leaves nothing, and offers the nearest", async () => {
+		for (const Text of ["bike under 50 euros", "bicykel do 50 eur"]) {
+			const [Group] = await Look(Text);
+			expect(Group, Text).toMatchObject({ Type: "listings", IsOver: true });
+			expect(Group!.Hits.map((Hit) => Hit.Title), Text).toEqual(["Red bike", "Blue bike", "Bike with a child seat"]);
+		}
+	});
+	it("shows a repeating event once", async () => {
+		const SeriesId = crypto.randomUUID();
+		await Db.insert(Tables.Events).values([1, 2, 3].map((Month) => ({ CommunityId: Place.Id, SeriesId, Title: "Repair hour", StartsAt: Soon(24 * 30 * Month), EndsAt: Soon(24 * 30 * Month + 1) })));
+		const Hits = (await Look("repair hour")).find((Group) => Group.Type === "events")!.Hits;
+		expect(Hits.map((Hit) => [Hit.Title, Hit.MoreDates])).toEqual([["Repair hour", 2]]);
+	});
 	it("forgives swapped letters and says the spelling was close", async () => {
 		const Outcome = await SearchEverything(Reader, { Text: "bycicle" });
 		expect(Outcome.Groups.flatMap((Group) => Group.Hits.map((Hit) => Hit.Title))).toContain("Red bike");

@@ -36,7 +36,7 @@ describe("finding a place", () => {
 		await expect(FindNearestPlace(Person, { Lat: 51.5, Lng: -0.12 })).rejects.toThrow("Slovakia");
 		await expect(FindNearestPlace(Person, { Lat: 999, Lng: 0 })).rejects.toThrow();
 		const [Profile] = await Db.select().from(Tables.Profiles).where(eq(Tables.Profiles.UserId, Person.Id));
-		expect(JSON.stringify(Profile)).not.toMatch(/48\.7|21\.2/);
+		expect(JSON.stringify({ ...Profile, CreatedAt: null, OnboardedAt: null })).not.toMatch(/48\.7|21\.2/);
 	});
 });
 

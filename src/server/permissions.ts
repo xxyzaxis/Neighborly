@@ -85,6 +85,14 @@ export function InAudience(Seat: SQL, Post: SQL) {
 	return sql`(${Seat}.community_id = ${Post}.community_id and ${Seat}.status = 'active' and ${Seat}.user_id is distinct from ${Post}.author_id and (${Post}.entrance = '' or fold(${Seat}.entrance) = fold(${Post}.entrance)))`;
 }
 
+export function NotBlockedBy(BlockerId: string, PersonColumn: SQL) {
+	return sql`not exists (select 1 from blocks own where own.blocker_id = ${BlockerId} and own.blocked_id = ${PersonColumn})`;
+}
+
+export async function HasBlocked(BlockerId: string, BlockedId: string) {
+	return (await Db.$count(Tables.Blocks, and(eq(Tables.Blocks.BlockerId, BlockerId), eq(Tables.Blocks.BlockedId, BlockedId)))) > 0;
+}
+
 export async function IsBlockedBetween(First: string, Second: string) {
 	const Rows = await Db.execute(sql`select 1 from blocks where (blocker_id = ${First} and blocked_id = ${Second}) or (blocker_id = ${Second} and blocked_id = ${First}) limit 1`);
 	return Rows.rows.length > 0;

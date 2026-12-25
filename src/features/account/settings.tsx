@@ -269,7 +269,7 @@ export function IgnoredList(Props: { Kind: "block" | "mute"; People: { Id: strin
 				<li key={Person.Id} className="flex min-h-14 items-center gap-3 py-2">
 					<Avatar Name={Person.Name} Image={Props.Kind === "mute" ? Person.Image : null} Size="sm" />
 					<Link href={`/u/${Person.Id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{Person.Name}</Link>
-					{Person.ConversationId && <LinkButton Size="sm" Kind="ghost" href={`/messages/${Person.ConversationId}`} aria-label={T("See messages from {name}", { name: Person.Name })}>{T("See messages")}</LinkButton>}
+					{Person.ConversationId && <LinkButton Size="sm" Kind="ghost" href={`/settings/blocked/${Person.Id}`} aria-label={T("See messages from {name}", { name: Person.Name })}>{T("See messages")}</LinkButton>}
 					<Button Size="sm" disabled={IsWorking} aria-label={Props.Kind === "block" ? T("Unblock {name}", { name: Person.Name }) : T("Unmute {name}", { name: Person.Name })} onClick={() => Run(() => Relate(Person.Id, Props.Kind, false), { Success: Props.Kind === "block" ? T("Unblocked") : T("Unmuted") })}>{Props.Kind === "block" ? T("Unblock") : T("Unmute")}</Button>
 				</li>
 			))}
@@ -331,7 +331,7 @@ export function SupportForm(Props: { HasEmail: boolean; Topic?: string }) {
 					{Object.entries(SupportTopics).map(([Key, Label]) => <option key={Key} value={Key}>{T(Label)}</option>)}
 				</Select>
 			</Field>
-			<Field Label={T("Your message")} Hint={T("What did you try, and what happened? Never include your password.")} Error={ErrorFor("Body")}><Textarea name="body" required minLength={15} maxLength={5000} className="min-h-36" /></Field>
+			<Field Label={T("Your message")} Hint={Topic === "billing" ? T("Name the community or business, and the date and amount on the invoice or bank statement. Never send card details.") : T("What did you try, and what happened? Never include your password.")} Error={ErrorFor("Body")}><Textarea name="body" required minLength={15} maxLength={5000} className="min-h-36" /></Field>
 			{Failure && !Failure.Field && <Notice Tone="danger">{Failure.Error}</Notice>}
 			<Button type="submit" Kind="primary" IsLoading={IsWorking}>{T("Send message")}</Button>
 		</form>

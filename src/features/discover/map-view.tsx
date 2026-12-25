@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import { Cx } from "@/ui/cx";
 
@@ -43,7 +44,7 @@ export function MapView(Props: MapViewProps) {
 							<li key={Point.Id}>
 								<Link href={Point.Href} className="flex min-h-12 items-center gap-3 py-2 hover:text-brand-ink">
 									<KindIcon Kind={Point.Kind} />
-									<span className="min-w-0"><span className="block truncate font-medium">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle || T(KindLabels[Point.Kind])}</span></span>
+									<span className="min-w-0"><span lang={LangOf(Point.Title, T.Language)} className="block truncate font-medium">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle || T(KindLabels[Point.Kind])}</span></span>
 								</Link>
 							</li>
 						))}

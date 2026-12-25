@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MapView } from "@/features/discover/map-view";
 import { ShareButton } from "@/features/events/event-menus";
 import { SaveButton } from "@/features/feed/save-button";
+import { LangOf } from "@/features/feed/text";
 import { ContactButton } from "@/features/inbox/contact-button";
 import type { Translate } from "@/i18n";
 import { AddDays, DayAsDate } from "@/lib/zoned";
@@ -17,7 +18,7 @@ import { Ago, FormatDate } from "@/ui/time";
 
 import { Gallery } from "./gallery";
 import { DayNames, FormatIntervals, HoursOn, IntervalsOf, OpenStatus, WeekdayOf } from "./hours";
-import { BusinessImage, CategoryLabel, OpenText, PriceLabelText, RatingText, Stars } from "./parts";
+import { BusinessImage, CategoryLabel, OfficialNote, OpenText, PriceLabelText, RatingText, Stars } from "./parts";
 import { ReportBusiness, ReviewButton, ReviewMenu, ReviewReply } from "./review-forms";
 import { TrackedLink, VisitCounter } from "./visit";
 
@@ -64,13 +65,13 @@ export function BusinessProfileView(Props: ProfileProps) {
 				</div>
 			</header>
 			<div className="mt-7 grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr]">
-				{Business.Description && <p className="max-w-prose whitespace-pre-line">{Business.Description}</p>}
+				{Business.Description && <div><OfficialNote Texts={[Business.Description]} T={T} className="mb-2" /><p lang={LangOf(Business.Description, T.Language)} className="max-w-prose whitespace-pre-line">{Business.Description}</p></div>}
 				<div className={Cx("min-w-0 space-y-9 max-lg:order-last lg:col-start-1", Business.Description ? "lg:row-start-2" : "lg:row-span-2 lg:row-start-1")}>
 					{Business.Updates.length > 0 && (
 						<section>
 							<h2 className="mb-2 text-lg">{T("Latest news")}</h2>
 							<ul className="divide-y divide-line border-t border-line">
-								{Business.Updates.slice(0, 3).map((Update) => <li key={Update.Id} className="py-3"><p className="max-w-prose whitespace-pre-line">{Update.Body}</p><Ago Value={Update.CreatedAt} Language={T.Language} className="mt-1 block text-sm text-muted" /></li>)}
+								{Business.Updates.slice(0, 3).map((Update) => <li key={Update.Id} className="py-3"><OfficialNote Texts={[Update.Body]} T={T} className="mb-1.5" /><p lang={LangOf(Update.Body, T.Language)} className="max-w-prose whitespace-pre-line">{Update.Body}</p><Ago Value={Update.CreatedAt} Language={T.Language} className="mt-1 block text-sm text-muted" /></li>)}
 							</ul>
 						</section>
 					)}
@@ -80,7 +81,7 @@ export function BusinessProfileView(Props: ProfileProps) {
 							<ul className="divide-y divide-line border-t border-line">
 								{Business.Services.map((Service) => (
 									<li key={Service.Id} className="flex gap-4 py-3">
-										<div className="min-w-0 flex-1"><p className="font-medium">{Service.Name}</p>{Service.Description && <p className="text-sm text-muted">{Service.Description}</p>}</div>
+										<div className="min-w-0 flex-1"><p lang={LangOf(Service.Name, T.Language)} className="font-medium">{Service.Name}</p><OfficialNote Texts={[Service.Name, Service.Description]} T={T} className="my-1" />{Service.Description && <p lang={LangOf(Service.Description, T.Language)} className="text-sm text-muted">{Service.Description}</p>}</div>
 										{Service.PriceLabel && <p className="shrink-0 font-medium tabular-nums">{PriceLabelText(Service.PriceLabel, T)}</p>}
 									</li>
 								))}
@@ -107,8 +108,8 @@ export function BusinessProfileView(Props: ProfileProps) {
 			</div>
 			<footer className="mt-10 border-t border-line pt-5">
 				{!Business.OwnerId && Viewer && (
-					<Notice Icon={<BadgeCheck aria-hidden />} Title={Props.ClaimStatus === "pending" ? T("We are checking your request") : T("Is this your business?")} Action={Props.ClaimStatus !== "pending" && <LinkButton href={`${Base}/claim`} Size="sm">{T("Claim it")}</LinkButton>} className="mb-3">
-						{Props.ClaimStatus === "pending" ? T("You will get a notification when it is decided.") : T("Added by a neighbor. The owner can claim it for free, then edit it and reply to reviews.")}
+					<Notice Icon={<BadgeCheck aria-hidden />} Title={Props.ClaimStatus === "pending" ? T("We are checking your request") : T("Is this your business?")} Action={<LinkButton href={`${Base}/claim`} Size="sm">{Props.ClaimStatus === "pending" ? T("See your request") : T("Claim it")}</LinkButton>} className="mb-3">
+						{Props.ClaimStatus === "pending" ? T("You will get a notification when it is decided. You can add a document or take the request back.") : T("Added by a neighbor. The owner can claim it for free, then edit it and reply to reviews.")}
 					</Notice>
 				)}
 				{Viewer && <p className="mb-2 text-sm text-muted">{T("Anyone can open the public version of this page, also without an account.")} <Link href={`/b/${Business.Slug}`} className="font-medium text-brand-ink underline underline-offset-2">{T("Open the public page")}</Link></p>}
@@ -135,7 +136,7 @@ export function HoursTable(Props: { Hours: BusinessProfile["Hours"]; Exceptions:
 					return (
 						<tr key={Day}>
 							<th scope="row" className={Cx("py-1 text-left", Weight)}>{T(Name)}{Number(Day) === Status.Today && <span className="sr-only"> ({T("today")})</span>}</th>
-							<td className={Cx("py-1 text-right tabular-nums", Weight)}>{Intervals.length > 0 ? FormatIntervals(Intervals) : <span className="text-muted">{T("Closed")}</span>}{Exception?.Note && <span className="block font-normal text-muted">{T(Exception.Note)}</span>}</td>
+							<td className={Cx("py-1 text-right tabular-nums", Weight)}>{Intervals.length > 0 ? FormatIntervals(Intervals, T.Language) : <span className="text-muted">{T("Closed")}</span>}{Exception?.Note && <span className="block font-normal text-muted">{T(Exception.Note)}</span>}</td>
 						</tr>
 					);
 				})}
@@ -144,7 +145,7 @@ export function HoursTable(Props: { Hours: BusinessProfile["Hours"]; Exceptions:
 		{Upcoming.length > 0 && (
 			<div className="mt-3 border-t border-line pt-3 text-sm">
 				<p className="font-medium">{T("Different hours soon")}</p>
-				<ul>{Upcoming.map((Item) => <li key={Item.From} className="flex justify-between gap-3 py-1"><span>{Item.From === Item.To ? ShowDay(Item.From) : `${ShowDay(Item.From)} – ${ShowDay(Item.To)}`}{Item.Note && <span className="text-muted">, {T(Item.Note)}</span>}</span><span className="shrink-0 text-right tabular-nums">{Item.Hours.length > 0 ? FormatIntervals(Item.Hours) : <span className="text-muted">{T("Closed")}</span>}</span></li>)}</ul>
+				<ul>{Upcoming.map((Item) => <li key={Item.From} className="flex justify-between gap-3 py-1"><span>{Item.From === Item.To ? ShowDay(Item.From) : `${ShowDay(Item.From)} – ${ShowDay(Item.To)}`}{Item.Note && <span className="text-muted">, {T(Item.Note)}</span>}</span><span className="shrink-0 text-right tabular-nums">{Item.Hours.length > 0 ? FormatIntervals(Item.Hours, T.Language) : <span className="text-muted">{T("Closed")}</span>}</span></li>)}</ul>
 			</div>
 		)}
 		</div>
@@ -216,7 +217,7 @@ function Review(Props: { Item: ReviewItem; IsMine: boolean; IsOwner: boolean; Vi
 				</div>
 				{Props.Viewer && <ReviewMenu ReviewId={Item.Id} IsMine={Props.IsMine} />}
 			</div>
-			{Item.Body && <p className="mt-2.5 max-w-prose whitespace-pre-line">{Item.Body}</p>}
+			{Item.Body && <p lang={LangOf(Item.Body, T.Language)} className="mt-2.5 max-w-prose whitespace-pre-line">{Item.Body}</p>}
 			{Item.MediaIds.length > 0 && <div className="mt-3"><Gallery IsSmall Name={T("Review photo")} Photos={Item.MediaIds.map((Id) => ({ Id, Alt: "" }))} /></div>}
 			<ReviewReply key={Item.Reply ?? ""} ReviewId={Item.Id} Name={Props.Business.Name} CanReply={Props.IsOwner} Reply={Item.Reply} />
 		</li>

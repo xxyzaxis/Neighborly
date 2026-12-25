@@ -109,6 +109,7 @@ export async function DecideRequests(Actor: Viewer, CommunityId: string, UserIds
 				const Values = Later.has(Row.Id) ? { AwaitsEmail: true, ...(IsVerified ? { VerifiedMethod: "manual" } : {}) } : { Status: "active" as const, CreatedAt: new Date(), ...(IsVerified ? { VerifiedAt: new Date(), VerifiedMethod: "manual" } : {}) };
 				await Connection.update(Tables.Memberships).set({ RequestNote: "", ...Values }).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Row.Id)));
 				await ForgetFormer(Connection, CommunityId, Row.Id);
+				await Connection.execute(sql`update invitations i set uses = i.uses + 1 from memberships m where m.community_id = ${CommunityId} and m.user_id = ${Row.Id} and i.id = m.invitation_id and i.email is not null and i.uses < i.max_uses`);
 			} else await EndSeat(Connection, CommunityId, Row.Id, "declined", Text);
 		}
 		if (Changed.length === 0) throw new AppError("Someone else has already answered this request.", "conflict");

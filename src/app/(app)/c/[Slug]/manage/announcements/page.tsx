@@ -45,11 +45,11 @@ export default async function AnnouncementsPage(Props: PageProps) {
 								{View !== "scheduled" && (
 									<div className="order-last col-span-2 text-sm sm:order-none sm:col-span-1">
 										<p>{T("Read by {n}%", { n: Share })} <span className="text-muted">({T("{n} of {total}", { n: Row.Reads, total: Row.Audience })})</span></p>
-										{Row.Priority !== "normal" && <p>{T("Confirmed")} <span className="text-muted">({T("{n} of {total}", { n: Row.Confirmed, total: Row.Audience })})</span></p>}
+										{Row.Priority !== "normal" && <p>{T("Confirmed by {n} of {total}", { n: Row.Confirmed, total: Row.Audience })}</p>}
 										<span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-sm bg-brand-soft"><span className="block h-full rounded-r-sm bg-brand" style={{ width: `${Share}%` }} /></span>
 									</div>
 								)}
-								<AnnouncementMenu Id={Row.Id} Title={Row.Title} View={View} IsPinned={Row.IsPinned} IsUrgent={Row.Priority === "urgent"} Audience={Row.Audience} Unread={Row.Audience - Row.Reads} WasReminded={Row.RemindedAt !== null && Row.RemindedAt.getTime() > Date.now() - 86_400_000} />
+								<AnnouncementMenu Id={Row.Id} Title={Row.Title} View={View} IsPinned={Row.IsPinned} IsUrgent={Row.Priority === "urgent"} Audience={Row.Audience} IsConfirming={Row.Priority !== "normal"} Missing={Row.Audience - (Row.Priority === "normal" ? Row.Reads : Row.Confirmed)} WasReminded={Row.RemindedAt !== null && Row.RemindedAt.getTime() > Date.now() - 86_400_000} />
 							</li>
 						);
 					})}

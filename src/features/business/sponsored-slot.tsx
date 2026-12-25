@@ -1,10 +1,11 @@
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { PickNews } from "@/server/services/businesses";
 import { PickSponsorship } from "@/server/services/sponsorships";
 import { GetViewer } from "@/server/session";
 import { Ago } from "@/ui/time";
 
-import { BusinessImage, FormatDistance } from "./parts";
+import { BusinessImage, FormatDistance, OfficialNote } from "./parts";
 import { SponsoredFrame } from "./sponsored-frame";
 
 export async function SponsoredSlot(Props: { CommunityIds: string[] }) {
@@ -16,8 +17,9 @@ export async function SponsoredSlot(Props: { CommunityIds: string[] }) {
 		<SponsoredFrame Id={Found.Id} Href={`/directory/${Found.Slug}`} Why={T("A local business paid to be shown to members of {community}. It is not chosen based on you or your activity.", { community: Found.CommunityName })}>
 			<BusinessImage MediaId={Found.MediaId} Category={Found.Category} Width={160} className="size-14 rounded-md" />
 			<span className="min-w-0">
-				<span className="block font-medium">{Found.Title}</span>
-				{Found.Body && <span className="mt-0.5 block text-sm">{Found.Body}</span>}
+				<span lang={LangOf(Found.Title, T.Language)} className="block font-medium">{Found.Title}</span>
+				<OfficialNote Texts={[Found.Title, Found.Body]} T={T} className="my-1" />
+				{Found.Body && <span lang={LangOf(Found.Body, T.Language)} className="mt-0.5 block text-sm">{Found.Body}</span>}
 				<span className="mt-0.5 block text-sm text-muted">{Found.BusinessName}</span>
 			</span>
 		</SponsoredFrame>
@@ -35,7 +37,8 @@ export async function NewsSlot(Props: { From: { Lat: number; Lng: number } | nul
 				<BusinessImage MediaId={Found.LogoId ?? Found.CoverId} Category={Found.Category} Width={160} className="size-14 rounded-md" />
 				<span className="min-w-0">
 					<span className="block font-medium">{Found.Name}</span>
-					<span className="mt-0.5 line-clamp-3 text-sm">{Found.Body}</span>
+					<OfficialNote Texts={[Found.Body]} T={T} className="my-1" />
+					<span lang={LangOf(Found.Body, T.Language)} className="mt-0.5 line-clamp-3 text-sm">{Found.Body}</span>
 					<span className="mt-0.5 block text-sm text-muted"><Ago Value={Found.CreatedAt} Language={T.Language} />, {FormatDistance(Found.Km, T)}</span>
 				</span>
 			</SponsoredFrame>

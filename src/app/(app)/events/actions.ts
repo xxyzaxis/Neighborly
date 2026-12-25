@@ -16,6 +16,10 @@ export async function CancelEvent(Id: string, Scope: Events.EventScope) {
 	return RunAction(async () => Events.CancelEvent(await RequireViewer(), Id, Scope));
 }
 
+export async function TakeOverEvent(Id: string) {
+	return RunAction(async () => Events.TakeOverEvent(await RequireViewer(), Id));
+}
+
 export async function HighlightEvent(Id: string, IsOn: boolean) {
 	return RunAction(async () => Events.HighlightEvent(await RequireViewer(), Id, IsOn));
 }

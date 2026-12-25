@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { MapView } from "@/features/discover/map-view";
 import { Discussion } from "@/features/feed/discussion";
-import { DetectLanguage } from "@/features/feed/text";
+import { DetectLanguage, LangOf } from "@/features/feed/text";
 import { Gallery } from "@/features/market/gallery";
 import { ConfirmFixed, StaffUpdate } from "@/features/market/issue-steps";
 import { ItemMenu } from "@/features/market/item-menu";
@@ -56,7 +56,7 @@ export default async function IssuePage(Props: { params: Promise<{ Id: string }>
 										<div className="min-w-0 pt-1">
 											<p className="font-medium break-words">{Heading}</p>
 											<p className="text-sm text-muted">{FormatDate(Update.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" })}{Update.ActorName && <> · {Update.ActorName}{Update.Status === "resolved" && Update.IsReporter && <> ({T("reported it")})</>}</>}</p>
-											{Update.Note && <p className="mt-1.5 max-w-prose break-words whitespace-pre-line">{Update.Note}</p>}
+											{Update.Note && <p lang={LangOf(Update.Note, T.Language)} className="mt-1.5 max-w-prose break-words whitespace-pre-line">{Update.Note}</p>}
 										</div>
 									</li>
 								);

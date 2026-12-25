@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import type { ConversationFilter, ConversationPage } from "@/server/services/messages";
 import { Button } from "@/ui/button";
@@ -110,9 +111,9 @@ export function Inbox(Props: { Initial: ConversationPage; children: ReactNode })
 														{Item.IsMuted && <BellOff className="size-3.5 shrink-0 self-center text-muted" role="img" aria-label={T("Muted")} />}
 														<Ago Value={new Date(Item.At)} Language={T.Language} className="ml-auto shrink-0 text-xs text-muted" />
 													</span>
-													{Item.Subject && <span className="block truncate text-sm text-brand-ink">{Item.Subject}</span>}
+													{Item.Subject && <span lang={LangOf(Item.Subject, T.Language)} className="block truncate text-sm text-brand-ink">{Item.Subject}</span>}
 													<span className="flex items-center gap-2">
-														<span className={Cx("min-w-0 flex-1 truncate text-sm", Item.IsUnread ? "text-ink" : "text-muted", Item.IsDeleted && "italic")}>{Item.IsMine ? T("You: {text}", { text: Preview }) : Preview}</span>
+														<span className={Cx("min-w-0 flex-1 truncate text-sm", Item.IsUnread ? "text-ink" : "text-muted", Item.IsDeleted && "italic")}>{Item.IsMine ? T("You: {text}", { text: Preview }) : <span lang={Item.Preview && !Item.IsDeleted ? LangOf(Item.Preview, T.Language) : undefined}>{Preview}</span>}</span>
 														{Item.IsUnread && <span className="size-2 shrink-0 rounded-full bg-clay"><span className="sr-only">{T("Unread")}</span></span>}
 													</span>
 												</span>

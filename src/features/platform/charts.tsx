@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useT } from "@/i18n/client";
 import { Cx } from "@/ui/cx";
+import { Locale } from "@/ui/time";
 
 export type Column = { Label: string; Short: string; Value: number; Text: string; Parts?: { Label: string; Text: string }[] };
 
@@ -13,7 +14,7 @@ function NiceStep(Highest: number) {
 	return ([1, 2, 5, 10].find((Factor) => Factor * Magnitude >= Rough) ?? 10) * Magnitude;
 }
 
-export function ColumnChart(Props: { Title: string; Summary?: string; Data: Column[]; ValueLabel: string; TickPrefix?: string; TickDivisor?: number }) {
+export function ColumnChart(Props: { Title: string; Summary?: string; Data: Column[]; ValueLabel: string; IsMoney?: boolean; TickDivisor?: number }) {
 	const T = useT();
 	const Frame = useRef<HTMLDivElement>(null);
 	const [Width, SetWidth] = useState(640);
@@ -27,14 +28,14 @@ export function ColumnChart(Props: { Title: string; Summary?: string; Data: Colu
 	const Step = NiceStep(Math.max(...Props.Data.map((Item) => Item.Value)) / Divisor);
 	const Ceiling = Math.max(Step, Math.ceil(Math.max(...Props.Data.map((Item) => Item.Value)) / Divisor / Step) * Step);
 	const Ticks = Array.from({ length: Math.round(Ceiling / Step) + 1 }, (_Unused, Position) => Position * Step);
-	const Box = { Left: 44, Top: 20, Height: 136 };
+	const Box = { Left: Props.IsMoney ? 56 : 44, Top: 20, Height: 136 };
 	const Slot = (Width - Box.Left) / Props.Data.length;
 	const Thick = Math.min(24, Math.max(4, Slot - 4));
 	const Y = (Value: number) => Box.Top + Box.Height * (1 - Value / Divisor / Ceiling);
 	const Every = Math.ceil(52 / Slot);
 	const Current = Active === null ? null : Props.Data[Active];
 	const Last = Props.Data.length - 1;
-	const Tick = (Value: number) => `${Props.TickPrefix ?? ""}${Value >= 10_000 ? `${(Value / 1000).toLocaleString(T.Language)}K` : Value.toLocaleString(T.Language)}`;
+	const Tick = (Value: number) => new Intl.NumberFormat(Locale(T.Language), { ...(Props.IsMoney ? { style: "currency", currency: "EUR" } : {}), maximumFractionDigits: 0, notation: Value >= 10_000 ? "compact" : "standard" }).format(Value);
 	return (
 		<figure>
 			<figcaption className="mb-1">
@@ -74,7 +75,7 @@ export function ColumnChart(Props: { Title: string; Summary?: string; Data: Colu
 								<rect x={Box.Left + Slot * Position} y={0} width={Slot} height={Box.Top + Box.Height + 24} fill="transparent" />
 								{Tall > 0 && <path d={`M${X},${Top + Tall}V${Top + Radius}Q${X},${Top} ${X + Radius},${Top}H${X + Thick - Radius}Q${X + Thick},${Top} ${X + Thick},${Top + Radius}V${Top + Tall}Z`} className={Cx("fill-brand transition-opacity", Active !== null && Active !== Position && "opacity-45")} />}
 								{Position === Last && Active === null && Item.Value > 0 && <text x={X + Thick / 2} y={Top - 6} textAnchor="middle" className="fill-ink text-xs font-medium">{Item.Text}</text>}
-								{(Last - Position) % Every === 0 && <text x={X + Thick / 2} y={Box.Top + Box.Height + 17} textAnchor="middle" className="fill-muted text-[11px]">{Item.Short}</text>}
+								{(Last - Position) % Every === 0 && <text x={X + Thick / 2 + 18 > Width ? Width : X + Thick / 2} y={Box.Top + Box.Height + 17} textAnchor={X + Thick / 2 + 18 > Width ? "end" : "middle"} className="fill-muted text-[11px]">{Item.Short}</text>}
 							</g>
 						);
 					})}

@@ -59,7 +59,7 @@ export default async function HomePage(Props: { searchParams: Promise<{ mode?: s
 				<Highlights Items={Top} HasCommunity={HasCommunity} />
 				<FirstSteps Viewer={Viewer} CommunityIds={CommunityId ? [CommunityId] : Scope.Ids} />
 				{Arrival && (
-					<Notice Tone="brand" Title={T("Welcome to {name}", { name: Arrival.Name })} Action={<LinkButton Size="sm" href={Hello} className="max-sm:hidden">{T("Introduce yourself")}</LinkButton>}>
+					<Notice Tone="brand" Title={T("You are now part of {name}", { name: Arrival.Name })} Action={<LinkButton Size="sm" href={Hello} className="max-sm:hidden">{T("Introduce yourself")}</LinkButton>}>
 						<p className="max-sm:line-clamp-3">{Arrival.WelcomeMessage || T("Say hello in a short post, or look around first.")}</p>
 						<LinkButton Size="sm" href={Hello} className="mt-2.5 sm:hidden">{T("Introduce yourself")}</LinkButton>
 					</Notice>

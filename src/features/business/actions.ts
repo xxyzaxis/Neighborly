@@ -20,9 +20,9 @@ function Act<Data>(Work: (Actor: Viewer) => Promise<Data>) {
 	});
 }
 
-export const SuggestBusiness = async (Input: Businesses.BusinessInput & { IsFarConfirmed?: boolean }) => Act((Actor) => Businesses.SuggestBusiness(Actor, Input));
+export const SuggestBusiness = async (Input: Parameters<typeof Businesses.SuggestBusiness>[1]) => Act((Actor) => Businesses.SuggestBusiness(Actor, Input));
 export const FindSimilar = async (Name: string) => RunAction(async () => Businesses.FindSimilarBusinesses(await RequireViewer(), Name));
-export const UpdateBusiness = async (BusinessId: string, Input: Businesses.BusinessInput & { Email?: string; IsFarConfirmed?: boolean }) => Act((Actor) => Businesses.UpdateBusiness(Actor, BusinessId, Input));
+export const UpdateBusiness = async (BusinessId: string, Input: Parameters<typeof Businesses.UpdateBusiness>[2]) => Act((Actor) => Businesses.UpdateBusiness(Actor, BusinessId, Input));
 export const SaveHours = async (BusinessId: string, Hours: unknown, Exceptions: unknown) => Act((Actor) => Businesses.SaveHours(Actor, BusinessId, Hours, Exceptions ?? []));
 export const SavePhotos = async (BusinessId: string, Input: { LogoId: string | null; CoverId: string | null; GalleryIds: string[] }) => Act((Actor) => Businesses.SavePhotos(Actor, BusinessId, Input));
 export const SaveServices = async (BusinessId: string, Input: { Name: string; Description: string; PriceLabel: string }[]) => Act((Actor) => Businesses.SaveServices(Actor, BusinessId, Input));

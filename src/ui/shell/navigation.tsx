@@ -39,9 +39,10 @@ function CommunitySwitcher(Props: { IsCompact?: boolean }) {
 	const T = useT();
 	const { Communities, Chosen, Shown, IsCommunityPage, IsForm, IsSwitching, Choose } = useShell();
 	const IsFromPage = !IsSwitching && Shown?.Id !== Chosen?.Id;
-	const Name = Shown?.Name ?? T("All my communities");
+	const Name = Shown?.Name ?? T("All communities");
+	const Note = !IsFromPage ? null : IsForm ? T("Sharing here") : T("On this page");
 	const Items: MenuItem[] = [
-		{ Label: T("All my communities"), Icon: <Layers />, IsChecked: !Shown, IsDisabled: IsForm, OnSelect: () => Choose(null) },
+		{ Label: T("All communities"), Icon: <Layers />, IsChecked: !Shown, IsDisabled: IsForm, OnSelect: () => Choose(null) },
 		...Communities.map((Item): MenuItem => {
 			const Icon = KindIcons[Item.Kind];
 			return { Label: Item.Name, Icon: <Icon />, IsChecked: Item.Id === Shown?.Id, OnSelect: () => Choose(Item.Id) };
@@ -54,7 +55,7 @@ function CommunitySwitcher(Props: { IsCompact?: boolean }) {
 	const ShownIcon = Shown ? KindIcons[Shown.Kind] : Layers;
 	return (
 		<Menu
-			Label={T("{name}. Switch community", { name: Name })}
+			Label={T("{name}. Switch community", { name: [Name, Note].filter(Boolean).join(" ") })}
 			Align="start"
 			Width="w-72"
 			Items={Items}
@@ -62,7 +63,7 @@ function CommunitySwitcher(Props: { IsCompact?: boolean }) {
 			Trigger={
 				<>
 					{Shown?.LogoId ? <Avatar Name={Shown.Name} Image={Shown.LogoId} Size="sm" IsSquare className={Props.IsCompact ? "size-[min(2rem,9vw)]!" : undefined} /> : <span className={Cx("flex shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink", Props.IsCompact ? "size-[min(2rem,9vw)]" : "size-8")}><ShownIcon className="size-1/2" /></span>}
-					<span className="min-w-0 flex-1 leading-tight"><span className={Cx("font-semibold", Props.IsCompact ? "line-clamp-2 text-[min(0.8125rem,4.8vw)] wrap-anywhere" : "block truncate text-sm")}>{Name}</span>{IsFromPage && <span className={Cx("block truncate text-muted", Props.IsCompact ? "text-[min(0.75rem,4vw)]" : "text-xs")}>{IsForm ? T("Sharing here") : T("On this page")}</span>}</span>
+					<span className="min-w-0 flex-1 leading-tight"><span className={Cx("font-semibold", Props.IsCompact ? "line-clamp-2 text-[min(0.8125rem,4.8vw)] wrap-anywhere" : "block truncate text-sm")}>{Name}</span>{Note && <span className={Cx("block truncate text-muted", Props.IsCompact ? "text-[min(0.75rem,4vw)]" : "text-xs")}>{Note}</span>}</span>
 					{IsSwitching ? <LoaderCircle className="size-4 shrink-0 animate-spin text-muted" /> : <ChevronsUpDown className="size-[min(1rem,4.5vw)] shrink-0 text-muted" />}
 				</>
 			}
@@ -93,7 +94,7 @@ function PersonMenu(Props: { Person: Person; IsCompact?: boolean }) {
 	];
 	return (
 		<Menu
-			Label={T("Your account")}
+			Label={T("{name}. Your account", { name: Props.Person.Name })}
 			Side={Props.IsCompact ? "bottom" : "top"}
 			Align={Props.IsCompact ? "end" : "start"}
 			Width="w-60"
@@ -103,7 +104,7 @@ function PersonMenu(Props: { Person: Person; IsCompact?: boolean }) {
 				<>
 					<Avatar Name={Props.Person.Name} Image={Props.Person.Image} Size="sm" className={Props.IsCompact ? "size-[min(2rem,9vw)]! text-[min(0.75rem,4vw)]!" : undefined} />
 					{!Props.IsCompact && <span className="min-w-0 flex-1 truncate text-sm font-medium">{Props.Person.Name}</span>}
-					{!Props.IsCompact && <ChevronsUpDown className="size-4 text-muted" />}
+					{!Props.IsCompact && <ChevronsUpDown className="size-4 shrink-0 text-muted" />}
 				</>
 			}
 		/>
@@ -112,7 +113,7 @@ function PersonMenu(Props: { Person: Person; IsCompact?: boolean }) {
 
 function CountMark(Props: { Count: number; className?: string }) {
 	if (Props.Count === 0) return null;
-	return <span className={Cx("flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-clay px-1 text-[11px] font-semibold text-canvas tabular-nums", Props.className)}>{Props.Count > 99 ? "99+" : Props.Count}</span>;
+	return <span className={Cx("flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-clay px-1 text-[11px] font-semibold text-canvas tabular-nums", Props.className)}>{Props.Count > 99 ? "99+" : Props.Count}</span>;
 }
 
 export function SideBar(Props: { Person: Person }) {
@@ -123,7 +124,7 @@ export function SideBar(Props: { Person: Person }) {
 	const [IsCreating, SetIsCreating] = useState(false);
 	const Rows = [...Sections, { Label: T("Notifications"), Href: "/notifications", Icon: Bell, IsActive: Path.startsWith("/notifications"), Count: Unread.Notifications }];
 	return (
-		<aside className="sticky top-0 hidden h-dvh flex-col border-r border-line px-3 py-4 lg:flex">
+		<aside aria-label={T("Main menu")} className="sticky top-0 hidden h-dvh flex-col border-r border-line px-3 py-4 lg:flex">
 			<div className="mb-4 flex items-center justify-between pl-2">
 				<Link href="/home" className="flex items-center gap-2.5 rounded-md font-semibold tracking-tight"><LogoMark className="size-7" />Neighborly</Link>
 				<Link href="/search" aria-label={T("Search")} title={T("Search")} className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink"><Search className="size-[18px]" /></Link>
@@ -132,9 +133,9 @@ export function SideBar(Props: { Person: Person }) {
 			<Button Kind="primary" Icon={<PenLine />} className="mt-3 w-full" onClick={() => SetIsCreating(true)}>{T("Create")}</Button>
 			<nav aria-label={T("Main")} className="mt-4 flex flex-col gap-0.5">
 				{Rows.map((Row) => (
-					<Link key={Row.Href} href={Row.Href} aria-current={Row.IsActive ? "page" : undefined} className={Cx("flex h-10 items-center gap-3 rounded-md px-3 font-medium transition-colors", Row.IsActive ? "bg-brand-soft text-brand-ink" : "text-muted hover:bg-hover hover:text-ink")}>
-						<Row.Icon className="size-[18px]" aria-hidden />
-						<span className="flex-1">{Row.Label}</span>
+					<Link key={Row.Href} href={Row.Href} aria-current={Row.IsActive ? "page" : undefined} className={Cx("flex min-h-10 items-center gap-3 rounded-md px-3 font-medium transition-colors", Row.IsActive ? "bg-brand-soft text-brand-ink" : "text-muted hover:bg-hover hover:text-ink")}>
+						<Row.Icon className="size-[18px] shrink-0" aria-hidden />
+						<span className="min-w-0 flex-1 truncate">{Row.Label}</span>
 						<CountMark Count={Row.Count} />
 					</Link>
 				))}

@@ -269,7 +269,7 @@ function Entry(Props: { Item: CommentView; Data: Data; Viewer: Person; NewId: st
 					{Item.HiddenReplies > 0 && <li><button type="button" onClick={Props.OnMore} className="min-h-9 text-sm font-medium text-brand-ink hover:underline pointer-coarse:min-h-11">{T.Count(Item.HiddenReplies, "Show {n} more reply", "Show {n} more replies")}</button></li>}
 				</ol>
 			)}
-			<ReportDialog Target={{ CommentId: Item.Id }} CommunityId={Data.CommunityId} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
+			<ReportDialog Target={{ CommentId: Item.Id }} Person={Item.Author && !Item.IsMine ? { Id: Item.Author.Id, Name } : null} CommunityId={Data.CommunityId} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 			<RemoveDialog Target={{ CommentId: Item.Id }} IsOpen={Open === "remove"} OnClose={() => SetOpen(null)} OnDone={() => void Props.OnReload(undefined, Item.Id)} />
 		</div>
 	);

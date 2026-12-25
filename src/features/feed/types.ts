@@ -28,7 +28,7 @@ export type Attachment =
 	| { Kind: "lost"; Id: string; Title: string; IsLost: boolean; Area: string; IsResolved: boolean }
 	| { Kind: "poll"; Id: string; Poll: PollView };
 
-export type SharedPost = { Id: string; Title: string; Excerpt: string; AuthorName: string; CommunityName: string; CommunitySlug: string; Href: string | null; MediaId: string | null } | "gone";
+export type SharedPost = { Id: string; Title: string; Excerpt: string; IsClaimingOfficial: boolean; AuthorName: string; CommunityName: string; CommunitySlug: string; Href: string | null; MediaId: string | null } | "gone";
 
 export type PostView = {
 	Id: string;
@@ -41,6 +41,7 @@ export type PostView = {
 	Area: string;
 	CommentsEnabled: boolean;
 	IsOfficial: boolean;
+	IsClaimingOfficial: boolean;
 	Priority: "normal" | "important" | "urgent";
 	PublishAt: Date;
 	IsScheduled: boolean;
@@ -91,8 +92,8 @@ export type CommentView = {
 	HiddenReplies: number;
 };
 
-export type SearchType = "posts" | "events" | "listings" | "help" | "businesses" | "communities" | "people";
-export type SearchHit = { Type: SearchType; Id: string; Title: string; Text: string; Meta: string; Href: string; At: Date | null; EndsAt: Date | null; MediaId: string | null; Image: string | null; Category: string; Topic: string; PriceCents: number | null; MatchedIn: "title" | "text" | "topic" | "date" | "kind"; Matched: string[]; IsNear: boolean; Score: number };
+export type SearchType = "posts" | "events" | "listings" | "help" | "businesses" | "communities" | "people" | "pages";
+export type SearchHit = { Type: SearchType; Id: string; Title: string; Text: string; Meta: string; Href: string; At: Date | null; EndsAt: Date | null; MediaId: string | null; Image: string | null; Category: string; Topic: string; PriceCents: number | null; MatchedIn: "title" | "text" | "topic" | "date" | "kind"; Matched: string[]; IsNear: boolean; Score: number; MoreDates?: number };
 
 export function PostHref(Post: { Id: string; Attachment?: Attachment | null; EventId?: string | null; ListingId?: string | null; HelpRequestId?: string | null; IssueId?: string | null; LostItemId?: string | null }) {
 	const Linked = Post.Attachment;

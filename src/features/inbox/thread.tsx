@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { AnswerRequestAction, BlockAction, ClearThreadAction, DeleteMessageAction, MarkThreadReadAction, MuteThreadAction, SendMessageAction } from "@/app/(app)/messages/actions";
+import { LangOf } from "@/features/feed/text";
 import { ReportDialog, type ReportTarget } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
 import { HelpStatuses, ListingStatuses } from "@/lib/catalog";
@@ -137,9 +138,9 @@ export function Thread(Props: { Initial: ThreadView }) {
 
 	const Items: MenuItem[] = [
 		...(Person ? [{ Label: T("View profile"), Icon: <UserRound />, Href: `/u/${Person.Id}` }] : []),
-		{ Label: View.IsMuted ? T("Unmute") : T("Mute"), Hint: View.IsMuted ? undefined : T("No alerts from this conversation"), Icon: View.IsMuted ? <Bell /> : <BellOff />, OnSelect: () => After(Run(() => MuteThreadAction(View.Id, !View.IsMuted), { Success: View.IsMuted ? T("Alerts are back on.") : T("Conversation muted.") })) },
+		{ Label: View.IsMuted ? T("Unmute") : T("Mute"), Hint: View.IsMuted ? undefined : T("No alerts from this conversation"), Icon: View.IsMuted ? <Bell /> : <BellOff />, OnSelect: () => After(Run(() => MuteThreadAction(View.Id, !View.IsMuted), { Success: View.IsMuted ? T("Unmuted") : T("Muted") })) },
 		{ Label: T("Clear conversation"), Icon: <Eraser />, OnSelect: () => SetAsking("clear") },
-		...(Person ? ["divider" as const, { Label: T("Report"), Icon: <Flag />, OnSelect: () => SetTarget({ UserId: Person.Id }) }, View.Closed === "blocked" ? { Label: T("Unblock"), Icon: <Ban />, OnSelect: () => After(Run(() => BlockAction(Person.Id, false), { Success: T("Unblocked.") })) } : { Label: T("Block"), Icon: <Ban />, IsDangerous: true, OnSelect: () => SetAsking("block") }] : []),
+		...(Person ? ["divider" as const, { Label: T("Report"), Icon: <Flag />, OnSelect: () => SetTarget({ UserId: Person.Id }) }, View.Closed === "blocked" ? { Label: T("Unblock"), Icon: <Ban />, OnSelect: () => After(Run(() => BlockAction(Person.Id, false), { Success: T("Unblocked") })) } : { Label: T("Block"), Icon: <Ban />, IsDangerous: true, OnSelect: () => SetAsking("block") }] : []),
 	];
 	const All: Bubble[] = [...Messages, ...Queue.filter((Item) => !Messages.some((Sent) => Sent.Id === Item.Id)).map((Item) => ({ ...Item, IsMine: true, Width: null, Height: null, IsDeleted: false, IsSeen: false, IsSending: !Item.Error }))];
 	const LastMine = All.findLast((Item) => Item.IsMine)?.Id;
@@ -167,7 +168,7 @@ export function Thread(Props: { Initial: ThreadView }) {
 			<div ref={Scroller} tabIndex={0} role="log" aria-label={T("Conversation with {name}", { name: Name })} onScroll={(Event) => {
 				if (Event.currentTarget.scrollTop > -40) SetHasNew(false);
 				if (HasOlder && Older.current && Older.current.getBoundingClientRect().bottom > Event.currentTarget.getBoundingClientRect().top - 200) void LoadOlder();
-			}} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain px-4 outline-none lg:px-6">
+			}} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto overscroll-contain px-4 focus-visible:-outline-offset-2 lg:px-6">
 				<div className="mx-auto w-full max-w-3xl py-5">
 					{HasOlder ? (
 						<div ref={Older} className="mb-4 flex justify-center"><Button Kind="ghost" Size="sm" IsLoading={IsLoadingOlder} onClick={LoadOlder}>{T("Show earlier messages")}</Button></div>
@@ -193,7 +194,7 @@ export function Thread(Props: { Initial: ThreadView }) {
 											) : (
 												<div className={Cx("overflow-hidden rounded-lg", Item.IsMine ? "bg-brand-soft" : "border border-line bg-surface", Item.IsSending && "opacity-60")}>
 													{Item.MediaId && <a href={MediaUrl(Item.MediaId)} target="_blank" rel="noreferrer" className="block"><img src={MediaUrl(Item.MediaId, 480)} width={Item.Width ?? undefined} height={Item.Height ?? undefined} alt={T("Photo from {name}", { name: Item.IsMine ? T("You") : Name })} className="h-auto max-h-80 w-auto max-w-full object-contain" /></a>}
-													{Item.Body && <p className="px-3.5 py-2 wrap-anywhere whitespace-pre-wrap"><Linked Text={Item.Body} /></p>}
+													{Item.Body && <p lang={LangOf(Item.Body, T.Language)} className="px-3.5 py-2 wrap-anywhere whitespace-pre-wrap"><Linked Text={Item.Body} /></p>}
 												</div>
 											)}
 										</div>
@@ -229,14 +230,14 @@ export function Thread(Props: { Initial: ThreadView }) {
 				<div className="mx-auto max-w-3xl">
 					{View.Closed ? (
 						<div className="flex flex-wrap items-center justify-center gap-3 py-2 text-center text-sm text-muted">
-							{View.Closed === "blocked" ? T("You blocked {name}. Neither of you can write.", { name: Name }) : View.Closed === "left" ? T("This person is no longer on Neighborly.") : T("You can no longer write in this conversation.")}
-							{View.Closed === "blocked" && <Button Size="sm" onClick={() => After(Run(() => BlockAction(Person!.Id, false), { Success: T("Unblocked.") }))}>{T("Unblock")}</Button>}
+							{View.Closed === "blocked" ? T("You blocked {name}. Neither of you can write.", { name: Name }) : T("This person is no longer on Neighborly.")}
+							{View.Closed === "blocked" && <Button Size="sm" onClick={() => After(Run(() => BlockAction(Person!.Id, false), { Success: T("Unblocked") }))}>{T("Unblock")}</Button>}
 						</div>
 					) : View.State !== "accepted" ? (
 						<div className="flex flex-wrap items-center justify-between gap-3 py-1">
 							<div className="min-w-0 flex-1 basis-64">
 								<p className="font-medium">{T("{name} would like to write to you", { name: Name })}</p>
-								<p className="text-sm text-muted">{T("They cannot see whether you read this. If you decline, they are not told.")}</p>
+								<p className="text-sm text-muted">{View.State === "declined" ? T("You declined. {name} was not told and can only see that you have not answered. Accept to write to each other.", { name: Name }) : T("They cannot see whether you read this. If you decline, they are not told.")}</p>
 							</div>
 							<div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
 								{View.State === "request" && <Button onClick={() => Answer(false)}>{T("Decline")}</Button>}
@@ -252,9 +253,13 @@ export function Thread(Props: { Initial: ThreadView }) {
 				</div>
 			</div>
 			<ConfirmDialog IsOpen={Asking === "clear"} OnClose={() => SetAsking(null)} Title={T("Clear this conversation?")} Description={T("The messages disappear for you. {name} keeps their copy.", { name: Name })} ConfirmLabel={T("Clear")} IsDangerous OnConfirm={() => After(Run(() => ClearThreadAction(View.Id), { Success: T("Conversation cleared.") }))} />
-			<ConfirmDialog IsOpen={Asking === "block"} OnClose={() => SetAsking(null)} Title={T("Block {name}?", { name: Name })} Description={T("You will not see each other's posts or messages. They are not told. You can undo this in Settings.")} ConfirmLabel={T("Block")} IsDangerous OnConfirm={() => After(Run(() => BlockAction(Person!.Id, true), { Success: T("Blocked.") }))} />
+			<ConfirmDialog IsOpen={Asking === "block"} OnClose={() => SetAsking(null)} Title={T("Block {name}?", { name: Name })} Description={T("You will not see each other's posts or messages. They are not told. You can undo this in Settings.")} ConfirmLabel={T("Block")} IsDangerous OnConfirm={async () => {
+				const Outcome = await Run(() => BlockAction(Person!.Id, true));
+				if (Outcome.Ok) ShowToast(T("Blocked"), { Action: { Label: T("Report"), OnSelect: () => SetTarget({ UserId: Person!.Id }) } });
+				await After(Promise.resolve(Outcome));
+			}} />
 			<ConfirmDialog IsOpen={typeof Asking === "object" && Asking !== null} OnClose={() => SetAsking(null)} Title={T("Delete this message?")} Description={T("It disappears for both of you. This cannot be undone.")} ConfirmLabel={T("Delete")} IsDangerous OnConfirm={() => (typeof Asking === "object" && Asking ? After(Run(() => DeleteMessageAction(Asking.DeleteId))) : undefined)} />
-			{Target && <ReportDialog Target={Target} Messages={"UserId" in Target ? Messages.filter((Item) => !Item.IsMine && !Item.IsDeleted).slice(-60).reverse().map((Item) => ({ Id: Item.Id, Text: Item.Body || T("Photo"), When: FormatDate(Item.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })) : undefined} IsOpen OnClose={() => SetTarget(null)} />}
+			{Target && <ReportDialog Target={Target} Person={View.Closed === "blocked" ? null : Person} Messages={"UserId" in Target ? Messages.filter((Item) => !Item.IsMine && !Item.IsDeleted).slice(-60).reverse().map((Item) => ({ Id: Item.Id, Text: Item.Body || T("Photo"), When: FormatDate(Item.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })) : undefined} IsOpen OnClose={() => SetTarget(null)} />}
 		</div>
 	);
 }
@@ -274,7 +279,7 @@ function SubjectStrip(Props: { Subject: SubjectView }) {
 		<Link href={Subject.Href} className="flex items-center gap-3 border-b border-line bg-surface px-4 py-2 transition-colors hover:bg-hover lg:px-5">
 			{Subject.MediaId ? <img src={MediaUrl(Subject.MediaId, 160)} alt="" className="size-10 shrink-0 rounded-md bg-sunken object-cover" /> : <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><Icon className="size-4.5" aria-hidden /></span>}
 			<span className="min-w-0 flex-1">
-				<span className="block truncate text-sm font-medium">{Subject.Title}</span>
+				<span lang={LangOf(Subject.Title, T.Language)} className="block truncate text-sm font-medium">{Subject.Title}</span>
 				<span className="block truncate text-xs text-muted">{Details}</span>
 			</span>
 			<ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
@@ -334,7 +339,7 @@ function Composer(Props: { Id: string; Name: string; HasPhotos: boolean; OnSend:
 					Event.preventDefault();
 					Submit();
 				}} className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-md border border-line-strong/55 bg-surface px-3.5 py-2.5 leading-normal placeholder:text-muted/80 focus-visible:outline-offset-0" />
-				<IconButton type="submit" Label={T("Send")} disabled={!CanSend} className="size-11 bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand"><SendHorizontal /></IconButton>
+				<IconButton type="submit" Label={T("Send")} onMouseDown={(Event) => Event.preventDefault()} disabled={!CanSend} className="size-11 bg-brand text-on-brand hover:bg-brand-hover hover:text-on-brand"><SendHorizontal /></IconButton>
 			</div>
 		</form>
 	);

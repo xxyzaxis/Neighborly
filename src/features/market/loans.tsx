@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { MoveLoanAction, RequestLoanAction } from "@/app/(app)/market/actions";
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import type { Loan, LoanStep } from "@/server/services/loans";
 import { Button } from "@/ui/button";
@@ -86,13 +87,13 @@ export function LoanRow(Props: { Loan: Loan; ViewerId: string; Today: string; Hi
 		<article className="flex flex-wrap items-start gap-x-4 gap-y-3 py-4">
 			{!Props.HideItem && (Loan.CoverId ? <img src={MediaUrl(Loan.CoverId, 160)} alt="" loading="lazy" className="size-14 rounded-md bg-sunken object-cover" /> : <span className="size-14 rounded-md bg-sunken" aria-hidden />)}
 			<div className="min-w-0 flex-1 basis-52">
-				{!Props.HideItem && <h3 className="text-base font-medium tracking-normal"><Link href={`/market/${Loan.ListingId}`} className="hover:underline hover:underline-offset-2">{Loan.Title}</Link></h3>}
+				{!Props.HideItem && <h3 className="text-base font-medium tracking-normal"><Link lang={LangOf(Loan.Title, T.Language)} href={`/market/${Loan.ListingId}`} className="hover:underline hover:underline-offset-2">{Loan.Title}</Link></h3>}
 				<p className="flex items-center gap-1.5 text-sm text-muted">
 					<Avatar Name={Person.Name} Image={Person.Image} Size="xs" className="mr-0.5" />
 					{IsOwner ? <>{T("You")}<ArrowRight className="size-3.5" aria-label={T("lend to")} /><Link href={`/u/${Person.Id}`} className="truncate font-medium text-ink hover:underline">{Person.Name}</Link></> : <><Link href={`/u/${Person.Id}`} className="truncate font-medium text-ink hover:underline">{Person.Name}</Link><ArrowRight className="size-3.5" aria-label={T("lends to")} />{T("You")}</>}
 				</p>
 				<p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><span className="tabular-nums">{Span(Loan.FromDate, Loan.DueDate)}</span>{State}</p>
-				{Loan.Message && Loan.Status === "requested" && <p className="mt-2 border-l-2 border-line pl-3 text-sm break-words whitespace-pre-line text-muted">{Loan.Message}</p>}
+				{Loan.Message && Loan.Status === "requested" && <p lang={LangOf(Loan.Message, T.Language)} className="mt-2 border-l-2 border-line pl-3 text-sm break-words whitespace-pre-line text-muted">{Loan.Message}</p>}
 			</div>
 			<div className="flex flex-wrap gap-2">
 				{IsOwner && Loan.Status === "requested" && <><Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("approve", T("Agreed. We told {name}.", { name: Person.Name }))}>{T("Approve")}</Button><Button Size="sm" disabled={IsWorking} onClick={() => Move("decline", T("Declined. We told {name}.", { name: Person.Name }))}>{T("Decline")}</Button></>}

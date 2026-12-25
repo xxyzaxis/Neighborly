@@ -28,9 +28,9 @@ export function SearchControls(Props: { Text: string; Type: string; CommunityId:
 				<Input ref={Field} name="q" type="search" enterKeyHint="search" maxLength={200} autoComplete="off" autoFocus={!Props.Text} aria-label={T("Search")} placeholder={T("Try: who can lend me a drill")} value={Text} onChange={(Event) => SetText(Event.target.value)} className="h-12 pr-12 pl-11 text-base pointer-coarse:h-12 [&::-webkit-search-cancel-button]:hidden" />
 				{Text && <IconButton Label={T("Clear search")} className="absolute top-1/2 right-1.5 -translate-y-1/2" onClick={() => { SetText(""); Field.current?.focus(); }}><X /></IconButton>}
 			</div>
-			<div className="grid grid-cols-2 gap-2 sm:flex">
+			<div className="grid gap-2 min-[380px]:grid-cols-2 sm:flex">
 				<Select aria-label={T("Community")} value={Props.CommunityId} onChange={(Event) => Go({ community: Event.target.value })} className="sm:w-52">
-					<option value="">{T("All my communities")}</option>
+					<option value="">{T("All communities")}</option>
 					{Props.Communities.map((Item) => <option key={Item.Id} value={Item.Id}>{Item.Name}</option>)}
 				</Select>
 				<Select aria-label={T("Date")} value={Props.When} onChange={(Event) => Go({ when: Event.target.value })} className="sm:w-52">

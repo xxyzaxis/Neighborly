@@ -140,7 +140,7 @@ export async function GetProfile(Actor: Viewer, PersonId: string) {
 async function FindConversation(Actor: Viewer, PersonId: string) {
 	const Found = await Db.execute<{ id: string }>(sql`
 		select c.id from conversations c join conversation_members m on m.conversation_id = c.id and m.user_id = ${Actor.Id} join conversation_members o on o.conversation_id = c.id and o.user_id = ${PersonId}
-		where m.state <> 'declined' and exists (select 1 from messages x where x.conversation_id = c.id and x.created_at > coalesce(m.cleared_at, '-infinity')) order by c.last_message_at desc limit 1`);
+		where (m.state <> 'declined' or exists (select 1 from blocks b where b.blocker_id = ${Actor.Id} and b.blocked_id = ${PersonId})) and exists (select 1 from messages x where x.conversation_id = c.id and (not x.is_withheld or x.sender_id = ${Actor.Id}) and x.created_at > coalesce(m.cleared_at, '-infinity')) order by c.last_message_at desc limit 1`);
 	return Found.rows[0]?.id ?? null;
 }
 

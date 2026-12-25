@@ -15,7 +15,8 @@ import { Join, MakeCommunity, MakeMember, MakeUser } from "../support/factory";
 const Old = { CreatedAt: new Date(Date.now() - 30 * 86_400_000) };
 const Spot = { Lat: 48.1484, Lng: 17.1716 };
 let Counter = 0;
-const Input = (Changes = {}) => ({ Name: `Test shop ${Counter++}`, Category: "food" as const, Address: "Main 1", ...Spot, ...Changes });
+let PlaceId: string;
+const Input = (Changes = {}) => ({ Name: `Test shop ${Counter++}`, Category: "food" as const, Address: "Main 1", PlaceId, ...Spot, ...Changes });
 let Admin: Viewer;
 let Community: { Id: string };
 let Owner: Viewer;
@@ -23,7 +24,7 @@ let Neighbor: Viewer;
 
 async function MakeBusiness(Person: Viewer | null, Changes: Partial<typeof Tables.Businesses.$inferInsert> = {}) {
 	const Name = `Shop ${Counter++}`;
-	const [Row] = await Db.insert(Tables.Businesses).values({ Slug: `shop-${Counter}-${Date.now()}`, Name, Category: "food", OwnerId: Person?.Id, Address: "Main 1", ...Spot, ...Changes }).returning();
+	const [Row] = await Db.insert(Tables.Businesses).values({ Slug: `shop-${Counter}-${Date.now()}`, Name, Category: "food", OwnerId: Person?.Id, Address: "Main 1", PlaceId, ...Spot, ...Changes }).returning();
 	return Row!;
 }
 const GoPro = (BusinessId: string, Status: "active" | "canceled" = "active") => Db.insert(Tables.Subscriptions).values({ BusinessId, Plan: "business_pro", Status, CurrentPeriodEnd: new Date(Date.now() + 86_400_000) });
@@ -31,6 +32,7 @@ const Load = async (Id: string) => (await Db.select().from(Tables.Businesses).wh
 const MakeImage = async (Person: Viewer, Scope: "private" | "community" = "private") => (await Db.insert(Tables.Media).values({ OwnerId: Person.Id, Key: crypto.randomUUID(), Mime: "image/webp", Bytes: 1, Scope }).returning())[0]!.Id;
 
 beforeAll(async () => {
+	PlaceId = (await Db.insert(Tables.Places).values({ Name: "Ružinov shops", ...Spot }).returning())[0]!.Id;
 	Admin = await MakeUser({ Profile: { PlatformRole: "admin" } });
 	Community = await MakeCommunity({ Kind: "neighborhood", ...Spot });
 	Owner = await Join(await MakeUser({ Profile: Old }), Community.Id);
@@ -237,7 +239,7 @@ describe("sponsorships", () => {
 		const Item = (await ListSponsorships(Admin)).Items.find((Row) => Row.Community.Id === Place.Id)!;
 		const Pick = (Person: Viewer) => PickSponsorship(Person, [Place.Id]);
 		await expect(RecordSponsorshipPayment(Admin, Item.Id)).rejects.toMatchObject({ Code: "conflict" });
-		await DecideSponsorship(Admin, Item.Id, { IsApproved: true });
+		await DecideSponsorship(Admin, Item.Id, { IsApproved: true, PriceCents: 4000 });
 		expect(await Pick(Reader)).toBeNull();
 		await RecordSponsorshipPayment(Admin, Item.Id);
 		await expect(WithdrawSponsorship(Owner, Item.Id)).rejects.toMatchObject({ Code: "conflict" });

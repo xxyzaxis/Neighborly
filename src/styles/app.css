@@ -3,7 +3,10 @@
 @custom-variant short (@media (max-height: 28rem));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+@property --bottom-bar { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
 :root {
+	transition: --bottom-bar 0s 0.3s;
 	--canvas: #faf8f4;
 	--surface: #ffffff;
 	--sunken: #f3f0e9;
@@ -142,8 +145,9 @@ html:has([data-action-bar]) { --action-bar: 4.5rem; }
 @media (min-width: 64rem) { :root { --bottom-bar: 0px; scroll-padding-top: 1rem; } }
 
 @media (pointer: coarse) {
-	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) { --bottom-bar: 0px; }
-	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) [data-bottom-bar] { display: none; }
+	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) { --bottom-bar: 0px; transition-delay: 0s; }
+	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) [data-bottom-bar] { visibility: hidden; transition-delay: 0s; }
+	[data-bottom-bar] { transition: visibility 0s 0.3s; }
 }
 
 @media (max-height: 28rem) { :root { --bottom-bar: 0px; --action-bar: 0px !important; scroll-padding-top: 1rem; } }

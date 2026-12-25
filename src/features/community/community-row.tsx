@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { CommunityKinds } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import type { CommunityCard } from "@/server/services/communities";
@@ -23,7 +24,7 @@ export async function CommunityRow(Props: { Community: CommunityCard & { Status:
 					</div>
 					{Community.Status !== "active" && Community.Status !== "banned" && <JoinButton CommunityId={Community.Id} Slug={Community.Slug} Name={Community.Name} Kind={Community.Kind} IsPublic={Community.Privacy === "public"} Status={Community.Status} />}
 				</div>
-				{Community.Description && <p className="mt-1 line-clamp-2 max-w-prose text-sm">{Community.Description}</p>}
+				{Community.Description && <p lang={LangOf(Community.Description, T.Language)} className="mt-1 line-clamp-2 max-w-prose text-sm">{Community.Description}</p>}
 			</div>
 		</li>
 	);

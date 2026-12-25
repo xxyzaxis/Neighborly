@@ -65,6 +65,7 @@ export function DescribeEntry(T: Translate, Row: Entry) {
 		"event.create": () => T("Created an official event"),
 		"event.update": () => T("Changed an event of another person"),
 		"event.cancel": () => T("Cancelled an event"),
+		"event.taken_over": () => T("Took over the event {title}", { title: Row.Detail ?? "" }),
 		"event.promote": () => T("Highlighted an event"),
 		"event.unpromote": () => T("Stopped highlighting an event"),
 		"event.message": () => T("Sent a message to the people going to an event"),

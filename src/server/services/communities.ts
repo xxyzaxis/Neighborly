@@ -358,6 +358,16 @@ export async function ListNotices(Actor: Viewer, CommunityId: string, Options: {
 	return { Rows: Rows.slice(0, 20).map((Row) => ({ ...Row, Body: Row.Body.slice(0, 400), IsExpired: Row.ExpiresAt !== null && Row.ExpiresAt <= new Date() })), HasMore: Rows.length > 20 };
 }
 
+export async function ListDocuments(Actor: Viewer, CommunityId: string, Page = 0) {
+	await RequireMember(Actor, CommunityId);
+	const { Posts, PostDocuments, Media } = Tables;
+	const Rows = await Db.select({ Id: Media.Id, Name: Media.Name, Bytes: Media.Bytes, PostId: Posts.Id, Title: Posts.Title, PublishAt: Posts.PublishAt })
+		.from(PostDocuments).innerJoin(Posts, eq(Posts.Id, PostDocuments.PostId)).innerJoin(Media, eq(Media.Id, PostDocuments.MediaId))
+		.where(and(eq(Posts.CommunityId, CommunityId), isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), sql`${Posts.PublishAt} <= now()`, or(eq(Posts.IsOfficial, true), NotBlocked(Actor.Id, Posts.AuthorId)), ReachesEntrance(Actor.Id)))
+		.orderBy(desc(Posts.PublishAt), Posts.Id, PostDocuments.Position).limit(31).offset(Math.min(100, Math.max(0, Page)) * 30);
+	return { Rows: Rows.slice(0, 30), HasMore: Rows.length > 30 };
+}
+
 export async function ListUpcoming(Actor: Viewer, CommunityId: string, Limit = 20) {
 	await RequireMember(Actor, CommunityId);
 	return Db.select({ Id: Tables.Events.Id, Title: Tables.Events.Title, StartsAt: Tables.Events.StartsAt, EndsAt: Tables.Events.EndsAt, Venue: Tables.Events.Venue, IsOfficial: Tables.Events.IsOfficial, IsCancelled: sql<boolean>`${Tables.Events.CancelledAt} is not null`, Going: sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Tables.Events.Id} and a.status = 'going')`, Mine: sql<string | null>`(select a.status from event_attendees a where a.event_id = ${Tables.Events.Id} and a.user_id = ${Actor.Id})` })
@@ -405,6 +415,8 @@ const ManyInput = z.object({
 	PublishAt: z.coerce.date().nullable().default(null),
 	ExpiresAt: z.coerce.date().nullable().default(null),
 	AboutOn: z.iso.date("Enter a valid date.").nullable().default(null),
+	MediaIds: z.array(z.uuid()).max(8, "Add up to 8 photos.").default([]).transform((Ids) => [...new Set(Ids)]),
+	DocumentIds: z.array(z.uuid()).max(5, "Add up to 5 documents.").default([]).transform((Ids) => [...new Set(Ids)]),
 });
 
 export async function ListPublishable(Actor: Viewer) {
@@ -424,7 +436,11 @@ export async function PublishToMany(Actor: Viewer, Raw: z.input<typeof ManyInput
 	}
 	await RateLimit(`announce-many:${Actor.Id}`, 20, 86_400);
 	const Created = await Db.transaction(async (Connection) => {
+		await AttachMedia(Actor, Input.MediaIds, "community", Ids[0]!, Connection);
+		await AttachMedia(Actor, Input.DocumentIds, "community", Ids[0]!, Connection, true);
 		const Posts = await Connection.insert(Tables.Posts).values(Ids.map((CommunityId) => ({ CommunityId, AuthorId: Actor.Id, Category: "announcement" as const, IsOfficial: true, Language: Actor.Language, Title: Input.Title, Body: Input.Body, Priority: Input.Priority, PublishAt: Input.PublishAt ?? new Date(), ExpiresAt: Input.ExpiresAt, AboutOn: Input.AboutOn }))).returning({ Id: Tables.Posts.Id, CommunityId: Tables.Posts.CommunityId });
+		if (Input.MediaIds.length > 0) await Connection.insert(Tables.PostMedia).values(Posts.flatMap((Post) => Input.MediaIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position }))));
+		if (Input.DocumentIds.length > 0) await Connection.insert(Tables.PostDocuments).values(Posts.flatMap((Post) => Input.DocumentIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position }))));
 		for (const Post of Posts) await Audit(Actor.Id, "announcement.published", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id, Data: { Title: Input.Title, Communities: Ids.length } }, Connection);
 		return Posts;
 	});

@@ -1,4 +1,6 @@
+import type { Language } from "@/i18n";
 import { AddDays, AddMonths, ToWall } from "@/lib/zoned";
+import { FormatClock } from "@/ui/time";
 
 export type Interval = { Open: string; Close: string };
 export type Hours = Record<string, Interval | Interval[] | null>;
@@ -18,8 +20,8 @@ export function HoursOn(Week: Hours, Exceptions: HourException[], Day: string) {
 	return { Intervals: Exception ? Exception.Hours : IntervalsOf(Week[WeekdayOf(Day)]), Exception };
 }
 
-export function FormatIntervals(Intervals: Interval[]) {
-	return Intervals.map((Item) => `${Item.Open}–${Item.Close === "00:00" ? "24:00" : Item.Close}`).join(", ");
+export function FormatIntervals(Intervals: Interval[], Language: Language) {
+	return Intervals.map((Item) => `${Item.Open === "00:00" ? (Language === "sk" ? "0:00" : "12:00 AM") : FormatClock(Item.Open, Language)} – ${FormatClock(Item.Close, Language)}`).join(", ");
 }
 
 export function OpenStatus(Week: Hours, Moment = new Date(), TimeZone = "Europe/Bratislava", Exceptions: HourException[] = []): { IsKnown: boolean; IsOpen: boolean; Until?: string; NextDate?: string; NextDay?: number; NextTime?: string; Date: string; Today: number } {

@@ -9,6 +9,7 @@ import { EventFilters } from "@/features/events/filters";
 import { MiniMonth, MonthDays, MonthView } from "@/features/events/month";
 import { SubscribeButton } from "@/features/events/subscribe";
 import { DayOf, FormatDay, FormatHours } from "@/features/events/when";
+import { LangOf } from "@/features/feed/text";
 import { AddDays, FromWall, Today } from "@/lib/zoned";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
@@ -145,7 +146,7 @@ export default async function EventsPage(Props: { searchParams: Promise<Record<s
 									{Mine.Events.map((Event) => (
 										<li key={Event.Id}>
 											<Link href={`/events/${Event.Id}`} className="-mx-2 block rounded-md px-2 py-2.5 hover:bg-hover">
-												<span className={Event.IsCancelled ? "block truncate font-medium line-through" : "block truncate font-medium"}>{Event.Title}</span>
+												<span lang={LangOf(Event.Title, T.Language)} className={Event.IsCancelled ? "block truncate font-medium line-through" : "block truncate font-medium"}>{Event.Title}</span>
 												<span className="block text-sm text-muted">{FormatDay(DayOf(Event), T.Language, { weekday: "short", day: "numeric", month: "short" })}, {FormatHours(Event, T.Language)}</span>
 											</Link>
 										</li>

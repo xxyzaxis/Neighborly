@@ -26,6 +26,20 @@ describe("Slovak dictionary", () => {
 		expect([...Missing]).toEqual([]);
 	});
 
+	it("translates one English string one way, whichever file it is in", async () => {
+		const Known = new Map<string, string>();
+		const Conflicts: string[] = [];
+		for (const File of Walk("src/i18n/sk").filter((Name) => !Name.endsWith("index.ts"))) {
+			for (const Dictionary of Object.values((await import(path.resolve(File))) as Record<string, Record<string, string>>)) {
+				for (const [Key, Value] of Object.entries(Dictionary)) {
+					if ((Known.get(Key) ?? Value) !== Value) Conflicts.push(`${Key}: ${Known.get(Key)} / ${Value}`);
+					Known.set(Key, Value);
+				}
+			}
+		}
+		expect(Conflicts).toEqual([]);
+	});
+
 	it("keeps placeholders intact", () => {
 		for (const [Key, Value] of Object.entries(Slovak)) for (const Name of Key.match(/\{\w+\}/g) ?? []) expect(Value, Key).toContain(Name);
 	});

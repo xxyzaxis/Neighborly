@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, DoorOpen, Megaphone } from "lucide-react";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { AddDays, AddMonths, DaysBetween, Today, ToWall } from "@/lib/zoned";
 import { GetT } from "@/server/i18n";
 import type { GetCalendar } from "@/server/services/events";
@@ -72,7 +73,7 @@ export async function MonthView(Props: { Calendar: Calendar; Month: string; Day:
 									<li key={Item.Key}>
 										<Link href={Item.Href} title={Item.Title} className={Cx("flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs", Tones[Item.Kind], Item.IsMine && "font-semibold", Item.IsCancelled && "line-through opacity-70")}>
 											{Item.Kind === "notice" && <Megaphone className="size-3 shrink-0" aria-label={T("Notice")} />}
-											<span className="truncate">{Item.Title}</span>
+											<span lang={LangOf(Item.Title, T.Language)} className="truncate">{Item.Title}</span>
 										</Link>
 									</li>
 								))}
@@ -93,7 +94,7 @@ export async function MonthView(Props: { Calendar: Calendar; Month: string; Day:
 						<li key={Item.Key}>
 							<Link href={Item.Href} className="-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 py-3 hover:bg-hover">
 								{Item.Kind === "notice" ? <Megaphone className="size-5 shrink-0 text-amber" aria-hidden /> : <DoorOpen className="size-5 shrink-0 text-plum" aria-hidden />}
-								<span className="min-w-0"><span className="block font-medium">{Item.Title}</span><span className="block text-sm text-muted">{Item.Kind === "notice" ? T("Building notice") : `${T("Your booking")}, ${FormatHours({ ...Props.Calendar.Bookings.find((Booking) => Booking.Id === Item.Key)!, TimeZone: "Europe/Bratislava" }, T.Language)}`}</span></span>
+								<span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block font-medium">{Item.Title}</span><span className="block text-sm text-muted">{Item.Kind === "notice" ? T("Building notice") : `${T("Your booking")}, ${FormatHours({ ...Props.Calendar.Bookings.find((Booking) => Booking.Id === Item.Key)!, TimeZone: "Europe/Bratislava" }, T.Language)}`}</span></span>
 							</Link>
 						</li>
 					))}

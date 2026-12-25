@@ -2,9 +2,10 @@
 
 import { Baby, Building2, CalendarHeart, Check, Clock, Dumbbell, HandHeart, Landmark, PawPrint, Recycle, Sprout, Store, Trees, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { HomeFields } from "@/features/community/home-fields";
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import { Interests } from "@/lib/catalog";
 import type { PlaceOption } from "@/server/services/places";
@@ -74,12 +75,21 @@ export function PlaceStep(Props: { Next: string; Place: PlaceOption | null }) {
 	const { GoTo } = useSteps(Props.Next);
 	const { Run, IsWorking } = useAction();
 	const [Chosen, SetChosen] = useState(Props.Place);
-	const Save = async () => (await Run(() => SavePlace(Chosen!.Id))).Ok && GoTo("communities");
+	const [IsMissing, SetIsMissing] = useState(false);
+	const Root = useRef<HTMLDivElement>(null);
+	const Save = async () => {
+		if (!Chosen) {
+			SetIsMissing(true);
+			Root.current?.querySelector("input")?.focus();
+			return;
+		}
+		if ((await Run(() => SavePlace(Chosen.Id))).Ok) GoTo("communities");
+	};
 	return (
 		<>
-			<PlacePicker Label={T("Where do you live?")} Value={Chosen} OnChange={SetChosen} CanLocate Size="lg" />
+			<div ref={Root}><PlacePicker Label={T("Where do you live?")} Value={Chosen} OnChange={(Next) => { SetChosen(Next); SetIsMissing(false); }} CanLocate Size="lg" Error={IsMissing && !Chosen ? T("Choose a place from the list to continue, or skip this step.") : null} /></div>
 			<Bar>
-				<Button Kind="primary" Size="lg" disabled={!Chosen} IsLoading={IsWorking} onClick={Save} className="max-sm:flex-1">{T("Continue")}</Button>
+				<Button Kind="primary" Size="lg" IsLoading={IsWorking} onClick={Save} className="max-sm:flex-1">{T("Continue")}</Button>
 				<Button Kind="ghost" Size="lg" onClick={async () => (await Run(() => SkipTo("communities"))).Ok && GoTo("communities")}>{T("Skip for now")}</Button>
 			</Bar>
 		</>
@@ -146,7 +156,7 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 									{Row.LogoId ? <Avatar Name={Row.Name} Image={Row.LogoId} IsSquare /> : <span className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><Icon className="size-5" aria-hidden /></span>}
 									<div className="min-w-0 flex-1">
 										<p className="font-medium">{Row.Name}</p>
-										{Row.Description && <p className="line-clamp-2 text-sm text-muted">{Row.Description}</p>}
+										{Row.Description && <p lang={LangOf(Row.Description, T.Language)} className="line-clamp-2 text-sm text-muted">{Row.Description}</p>}
 										<p className="mt-0.5 text-sm text-muted">{T.Count(Row.Members, "{n} member", "{n} members")}</p>
 									</div>
 									<Button aria-label={Row.Privacy === "public" ? T("Join {name}", { name: Row.Name }) : T("Ask to join {name}", { name: Row.Name })} IsLoading={Joining === Row.Id} disabled={Joining !== null} onClick={() => (Row.Privacy === "public" ? Join(Row) : SetAsking(Row))}>{Row.Privacy === "public" ? T("Join") : T("Ask to join")}</Button>

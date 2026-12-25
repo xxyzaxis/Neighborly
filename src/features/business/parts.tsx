@@ -1,13 +1,15 @@
-import { Baby, Dumbbell, GraduationCap, PawPrint, Plug, Scissors, ShoppingBasket, Star, Stethoscope, Store, UtensilsCrossed, Wrench, Droplets } from "lucide-react";
+import { Baby, Dumbbell, Info, GraduationCap, PawPrint, Plug, Scissors, ShoppingBasket, Star, Stethoscope, Store, UtensilsCrossed, Wrench, Droplets } from "lucide-react";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import type { Translate } from "@/i18n";
 import { BusinessCategories } from "@/lib/catalog";
+import { ClaimsOfficial } from "@/lib/official";
 import { AddDays, DayAsDate } from "@/lib/zoned";
 import type { BusinessRow } from "@/server/services/businesses";
 import { Cx } from "@/ui/cx";
 import { Badge, Picture, VerifiedMark } from "@/ui/display";
-import { FormatDate, FormatPrice } from "@/ui/time";
+import { FormatClock, FormatDate, FormatPrice } from "@/ui/time";
 
 import { DayNames, OpenStatus, type HourException, type Hours } from "./hours";
 
@@ -50,8 +52,8 @@ export function OpenText(Props: { Hours: Hours; Exceptions: HourException[]; T: 
 	const { T } = Props;
 	const Status = OpenStatus(Props.Hours, new Date(), undefined, Props.Exceptions);
 	if (!Status.IsKnown) return null;
-	if (Status.IsOpen) return <span className={Cx("font-medium text-brand-ink", Props.className)}>{Status.Until === "24:00" || Status.Until === "00:00" ? T("Open until midnight") : T("Open until {time}", { time: Status.Until! })}</span>;
-	const Next = !Status.NextTime ? "" : Status.NextDate === Status.Date ? T("opens at {time}", { time: Status.NextTime }) : Status.NextDate === AddDays(Status.Date, 1) ?  T("opens tomorrow at {time}", { time: Status.NextTime }) : Status.NextDate! > AddDays(Status.Date, 6) ? T("opens on {date}", { date: FormatDate(DayAsDate(Status.NextDate!), T.Language, { day: "numeric", month: "long" }) }) : T(`opens ${DayNames[Status.NextDay!]} at {time}`, { time: Status.NextTime });
+	if (Status.IsOpen) return <span className={Cx("font-medium text-brand-ink", Props.className)}>{Status.Until === "24:00" || Status.Until === "00:00" ? T("Open until midnight") : T("Open until {time}", { time: FormatClock(Status.Until!, T.Language) })}</span>;
+	const Next = !Status.NextTime ? "" : Status.NextDate === Status.Date ? T("opens at {time}", { time: FormatClock(Status.NextTime, T.Language) }) : Status.NextDate === AddDays(Status.Date, 1) ?  T("opens tomorrow at {time}", { time: FormatClock(Status.NextTime, T.Language) }) : Status.NextDate! > AddDays(Status.Date, 6) ? T("opens on {date}", { date: FormatDate(DayAsDate(Status.NextDate!), T.Language, { day: "numeric", month: "long" }) }) : T(`opens ${DayNames[Status.NextDay!]} at {time}`, { time: FormatClock(Status.NextTime, T.Language) });
 	return <span className={Cx("text-muted", Props.className)}>{Next ? `${T("Closed")}, ${Next}` : T("Closed")}</span>;
 }
 
@@ -65,6 +67,10 @@ export function PriceLabelText(Label: string, T: Translate) {
 	return Amount ? FormatPrice(Number(Amount[1]) * 100 + Number((Amount[2] ?? "").padEnd(2, "0")), T.Language) : Label;
 }
 
+export function OfficialNote(Props: { Texts: string[]; T: Translate; className?: string }) {
+	return ClaimsOfficial(...Props.Texts) ? <Badge className={Props.className}><Info aria-hidden />{Props.T("Not an official notice")}</Badge> : null;
+}
+
 export function BusinessItem(Props: { Item: BusinessRow; T: Translate; IsFeatured?: boolean }) {
 	const { Item, T } = Props;
 	const Place = Item.Address || Item.ServiceArea;
@@ -74,11 +80,12 @@ export function BusinessItem(Props: { Item: BusinessRow; T: Translate; IsFeature
 			<div className="min-w-0 flex-1">
 				<div className="flex items-start gap-2">
 					<h2 className="min-w-0 flex-1 text-base wrap-anywhere sm:text-lg"><Link href={`/directory/${Item.Slug}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Name}</Link>{Item.IsVerified && <> <VerifiedMark Label={T("Verified business")} /></>}</h2>
-					{Props.IsFeatured && <Badge Tone="amber">{T("Featured")}</Badge>}
+					{Props.IsFeatured && <Badge Tone="amber">{T("Sponsored")}</Badge>}
 				</div>
 				<p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm"><RatingText Sum={Item.RatingSum} Count={Item.RatingCount} T={T} /><span className="min-w-0 wrap-anywhere text-muted">{T(CategoryLabel(Item.Category))}</span></p>
 				<p className="mt-0.5 flex flex-wrap gap-x-2 text-sm"><OpenText Hours={Item.Hours} Exceptions={Item.HourExceptions} T={T} /><span className="min-w-0 truncate text-muted">{[Place, Item.Km !== null ? FormatDistance(Item.Km, T) : null].filter(Boolean).join(", ")}</span></p>
-				{Item.Description && <p className="mt-1.5 line-clamp-1 text-sm text-muted max-sm:hidden">{Item.Description}</p>}
+				<OfficialNote Texts={[Item.Description]} T={T} className="mt-1.5 max-sm:hidden" />
+				{Item.Description && <p lang={LangOf(Item.Description, T.Language)} className="mt-1.5 line-clamp-1 text-sm text-muted max-sm:hidden">{Item.Description}</p>}
 			</div>
 		</article>
 	);

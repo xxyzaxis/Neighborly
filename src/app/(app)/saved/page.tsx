@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { DateBlock, ListingThumb } from "@/features/feed/attachment";
 import { PriceLabel } from "@/features/feed/price";
 import { SaveButton } from "@/features/feed/save-button";
+import { LangOf } from "@/features/feed/text";
 import { PostHref, type PostView, type SaveTarget } from "@/features/feed/types";
 import { BusinessCategories, ListingStatuses, PostCategories } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
@@ -74,13 +75,14 @@ function Group(Props: { Title: string; children: ReactNode }) {
 	);
 }
 
-function Row(Props: { Href: string; Lead?: ReactNode; Title: string; Facts: (string | null | undefined)[]; State?: ReactNode; Target?: SaveTarget }) {
+async function Row(Props: { Href: string; Lead?: ReactNode; Title: string; Facts: (string | null | undefined)[]; State?: ReactNode; Target?: SaveTarget }) {
+	const T = await GetT();
 	return (
 		<li className="flex items-center gap-2">
 			<Link href={Props.Href} className="group flex min-w-0 flex-1 items-center gap-3.5 py-3">
 				{Props.Lead}
 				<span className="min-w-0 flex-1">
-					<span className="line-clamp-2 leading-snug font-medium wrap-anywhere group-hover:underline">{Props.Title}</span>
+					<span lang={LangOf(Props.Title, T.Language)} className="line-clamp-2 leading-snug font-medium wrap-anywhere group-hover:underline">{Props.Title}</span>
 					<span className="mt-0.5 block truncate text-sm text-muted">{Props.Facts.filter(Boolean).join(" · ")}</span>
 				</span>
 				{Props.State}

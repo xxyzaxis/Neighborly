@@ -17,6 +17,7 @@ import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { Empty, PageHeader, Picture, Tabs } from "@/ui/display";
+import { InCommunity } from "@/ui/shell/place";
 import { Ago } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,7 +36,8 @@ export default async function IssuesPage(Props: { searchParams: Promise<Record<s
 	const Points = Found.Items.flatMap((Issue) => (Issue.Lat === null || Issue.Lng === null ? [] : [{ Id: Issue.Id, Kind: "issue" as const, Lat: Issue.Lat, Lng: Issue.Lng, Title: Issue.Title, Subtitle: Issue.Location, Href: `/issues/${Issue.Id}`, MediaId: Issue.CoverId }]));
 	return (
 		<>
-			<PageHeader Back={Chosen && Chosen.Role !== "member" ? { Href: `/c/${Chosen.Slug}/manage`, Label: T("Administration") } : undefined} Title={Chosen ? T("Reported issues in {name}", { name: Chosen.Name }) : T("Reported issues")} Description={T("What is broken nearby, and how far it has got.")} Actions={<LinkButton href="/issues/new" Kind="primary" Icon={<Plus />}>{T("Report an issue")}</LinkButton>} className="mb-3" />
+			{Chosen && <InCommunity Id={Chosen.Id} />}
+			<PageHeader Back={Chosen && Chosen.Role !== "member" ? { Href: `/c/${Chosen.Slug}/manage`, Label: T("Administration") } : undefined} Title={Chosen ? T("Reported issues in {name}", { name: Chosen.Name }) : T("Reported issues")} Description={T("What is broken nearby, and what is being done about it.")} Actions={<LinkButton href={Chosen ? `/issues/new?community=${Chosen.Id}` : "/issues/new"} Kind="primary" Icon={<Plus />}>{T("Report an issue")}</LinkButton>} className="mb-3" />
 			<p className="mb-5 flex max-w-prose items-start gap-2 text-sm text-muted"><Landmark className="mt-0.5 size-4 shrink-0" aria-hidden />{T("Neighborly has no official link to the city or to utility companies. Reports go to your community's administrators, who can pass them on.")}</p>
 			<div className={Cx("grid gap-x-8 gap-y-6", Points.length > 0 && "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]")}>
 				<div className="min-w-0">
@@ -45,7 +47,7 @@ export default async function IssuesPage(Props: { searchParams: Promise<Record<s
 						return { Label: T(Label), Href: At({ category: Key }), IsOn: Query.category === Key, Icon: <Icon aria-hidden /> };
 					})]} />
 					{Found.Items.length === 0 ? (
-						<Empty Icon={State === "open" ? <CircleCheckBig /> : <TriangleAlert />} Title={State === "open" ? T("Nothing broken, as far as we know") : T("Nothing closed yet")} Text={State === "open" ? T("Seen a dark lamp or an overflowing bin? A report with a photo takes a minute.") : T("Resolved reports will stay here, so everyone can see what got fixed.")} Action={State === "open" ? <LinkButton href="/issues/new">{T("Report an issue")}</LinkButton> : undefined} />
+						<Empty Icon={State === "open" ? <CircleCheckBig /> : <TriangleAlert />} Title={State === "open" ? T("Nothing broken, as far as we know") : T("Nothing closed yet")} Text={State === "open" ? T("Seen a dark lamp or an overflowing bin? A report with a photo takes a minute.") : T("Resolved reports will stay here, so everyone can see what got fixed.")} Action={State === "open" ? <LinkButton href={Chosen ? `/issues/new?community=${Chosen.Id}` : "/issues/new"}>{T("Report an issue")}</LinkButton> : undefined} />
 					) : (
 						<ul className="divide-y divide-line">
 							{Found.Items.map((Issue) => {

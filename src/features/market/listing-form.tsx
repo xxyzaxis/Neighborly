@@ -10,16 +10,16 @@ import { ListingCategories, ListingConditions, type ListingTypes } from "@/lib/c
 import type { ListingInput } from "@/server/services/listings";
 import { Button } from "@/ui/button";
 import { Cx } from "@/ui/cx";
-import { Choices, Field, Input, Select, Textarea } from "@/ui/form";
+import { Choices, Field, Input, MoveRadio, Select, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
-import { CommunityField } from "./community-field";
+import { CommunityField, HasLimit, type WriterCommunity } from "./community-field";
 
 type Type = keyof typeof ListingTypes;
 export type ListingDraft = { Type: Type; Title: string; Description: string; PriceCents: number | null; PriceNote: string; Category: string; Condition: string | null; Area: string; Availability: string; MediaIds: string[] };
 
-export function ListingForm(Props: { Communities: { Id: string; Name: string }[]; CommunityId: string; Type: Type; Listing?: ListingDraft & { Id: string } }) {
+export function ListingForm(Props: { Communities: WriterCommunity[]; CommunityId: string; Type: Type; Listing?: ListingDraft & { Id: string } }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
@@ -56,9 +56,9 @@ export function ListingForm(Props: { Communities: { Id: string; Name: string }[]
 	return (
 		<form onSubmit={Submit} noValidate className="max-w-xl space-y-6">
 			<div>
-				<div role="radiogroup" aria-label={T("What would you like to do?")} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-5">
+				<div role="radiogroup" onKeyDown={MoveRadio} aria-label={T("What would you like to do?")} className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-5">
 					{Kinds.map((Option) => (
-						<button key={Option.Value} type="button" role="radio" aria-checked={Kind === Option.Value} onClick={() => SetKind(Option.Value)} className={Cx("flex min-h-12 items-center gap-2 px-3 py-2 text-left text-sm font-medium transition-colors last:col-span-2 focus-visible:z-10 focus-visible:outline-offset-[-2px] sm:min-h-16 sm:flex-col sm:justify-center sm:gap-1 sm:text-center sm:last:col-span-1", Kind === Option.Value ? "bg-brand-soft text-brand-ink" : "bg-surface text-muted hover:bg-hover hover:text-ink")}>
+						<button key={Option.Value} type="button" role="radio" tabIndex={Kind === Option.Value ? 0 : -1} aria-checked={Kind === Option.Value} onClick={() => SetKind(Option.Value)} className={Cx("flex min-h-12 items-center gap-2 px-3 py-2 text-left text-sm font-medium transition-colors last:col-span-2 focus-visible:z-10 focus-visible:outline-offset-[-2px] sm:min-h-16 sm:flex-col sm:justify-center sm:gap-1 sm:text-center sm:last:col-span-1", Kind === Option.Value ? "bg-brand-soft text-brand-ink" : "bg-surface text-muted hover:bg-hover hover:text-ink")}>
 							<Option.Icon className="size-[18px] shrink-0" aria-hidden />{Option.Label}
 						</button>
 					))}
@@ -100,7 +100,7 @@ export function ListingForm(Props: { Communities: { Id: string; Name: string }[]
 			{!Start && <CommunityField Communities={Props.Communities} Value={CommunityId} OnChange={SetCommunityId} />}
 			{Failure && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-				<Button type="submit" Kind="primary" Size="lg" IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : T("Publish listing")}</Button>
+				<Button type="submit" Kind="primary" Size="lg" disabled={!Start && HasLimit(Props.Communities, CommunityId)} IsLoading={IsWorking || IsLeaving}>{Start ? T("Save changes") : T("Publish listing")}</Button>
 				{Start ? <Button Size="lg" Kind="ghost" onClick={() => Router.back()}>{T("Cancel")}</Button> : <p className="text-sm text-muted">{T("Stays up for {n} days. You can renew it.", { n: Chosen.Days })}</p>}
 			</div>
 		</form>

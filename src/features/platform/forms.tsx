@@ -2,10 +2,12 @@
 
 import { useState, type ReactNode } from "react";
 
-import { AnswerTicketAction, CloseCommunityAction, DecideApplicationAction, DecideChangeAction, DecideClaimAction, DecideEscalationAction, DecideSponsorshipAction, DeleteFlagAction, RecordSponsorshipPaymentAction, RestoreCommunityAction, SaveFlagAction, SetPlatformRoleAction, SetTicketStatusAction, StopSponsorshipAction, SuspendUserAction, UnsuspendUserAction, VerifyCommunityAction, VerifyOrganizationAction } from "@/app/(app)/platform/actions";
+import { AnswerTicketAction, CloseCommunityAction, DecideApplicationAction, DecideChangeAction, DecideClaimAction, DecideEscalationAction, DecideSponsorshipAction, DeleteFlagAction, PlaceBusinessAction, RecordSponsorshipPaymentAction, RestoreCommunityAction, SaveFlagAction, SetPlatformRoleAction, SetTicketStatusAction, StopSponsorshipAction, SuspendUserAction, UnsuspendUserAction, VerifyCommunityAction, VerifyOrganizationAction } from "@/app/(app)/platform/actions";
+import { PlacePicker } from "@/features/account/place-picker";
 import { DecisionDialog, type DecisionKind } from "@/features/moderation/decision-dialog";
 import { useT } from "@/i18n/client";
 import type { Result } from "@/server/errors";
+import type { PlaceOption } from "@/server/services/places";
 import { Button } from "@/ui/button";
 import { ConfirmDialog, Dialog } from "@/ui/dialog";
 import { Choices, Field, Input, Select, Switch, Textarea } from "@/ui/form";
@@ -138,9 +140,41 @@ export function ChangeButtons(Props: { Id: string; Name: string; IsFlagged: bool
 	);
 }
 
-export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "pending" | "approved" | "rejected"; IsPaid: boolean; IsPaused: boolean; IsLive: boolean; CanRecordPayment: boolean }) {
+function PriceDialog(Props: { IsOpen: boolean; OnClose: () => void; Title: string; Description: string; Label: string; PriceCents: number | null; IsFixed?: boolean; ConfirmLabel: string; Success: string; OnConfirm: (Cents: number | null) => Promise<Result<unknown>> }) {
 	const T = useT();
+	const { Run, IsWorking, Failure } = useAction();
+	const [Text, SetText] = useState(Props.PriceCents === null ? "" : String(Props.PriceCents / 100).replace(".", T.Language === "sk" ? "," : "."));
+	const Amount = /^\d{1,6}([.,]\d{1,2})?$/.test(Text.replace(/[\s€]/g, "")) ? Math.round(Number(Text.replace(/[\s€]/g, "").replace(",", ".")) * 100) : null;
+	const [IsMissing, SetIsMissing] = useState(false);
+	return (
+		<Dialog IsOpen={Props.IsOpen} OnClose={Props.OnClose} Size="sm" Title={Props.Title} Description={Props.Description} Footer={<><Button onClick={Props.OnClose}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
+			if (!Props.IsFixed && Amount === null) return SetIsMissing(true);
+			const Outcome = await Run(() => Props.OnConfirm(Props.IsFixed ? null : Amount), { Success: Props.Success, IsInline: true });
+			if (Outcome.Ok) Props.OnClose();
+		}}>{Props.ConfirmLabel}</Button></>}>
+			{Props.IsFixed ? Failure && <p role="alert" className="text-sm text-danger">{Failure.Error}</p> : (
+				<Field Label={Props.Label} Error={IsMissing && Amount === null ? T("Enter the price you agreed on, for example 40.") : Failure?.Error}>
+					<span className="relative block"><Input value={Text} inputMode="decimal" autoComplete="off" className="pr-9" aria-label={Props.Label} onChange={(Event) => SetText(Event.target.value)} /><span aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted">€</span></span>
+				</Field>
+			)}
+		</Dialog>
+	);
+}
+
+export function PlaceBusinessForm(Props: { BusinessId: string; Name: string }) {
+	const T = useT();
+	const [Place, SetPlace] = useState<PlaceOption | null>(null);
 	const { Run, IsWorking } = useAction();
+	return (
+		<form className="flex w-full max-w-sm items-end gap-2" onSubmit={(Event) => { Event.preventDefault(); if (Place) void Run(() => PlaceBusinessAction(Props.BusinessId, Place.Id), { Success: T("Place saved") }); }}>
+			<div className="min-w-0 flex-1"><PlacePicker Label={T("Town or neighborhood of {name}", { name: Props.Name })} IsLabelHidden Value={Place} OnChange={SetPlace} /></div>
+			<Button type="submit" IsLoading={IsWorking} disabled={!Place}>{T("Save")}</Button>
+		</form>
+	);
+}
+
+export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "pending" | "approved" | "rejected"; PriceCents: number | null; IsPaid: boolean; IsPaused: boolean; IsLive: boolean; CanRecordPayment: boolean }) {
+	const T = useT();
 	const [IsAsking, SetIsAsking] = useState(false);
 	const Stop = <ReasonButton Label={T("Stop now")} IsDangerous Title={T("Stop {title}?", { title: Props.Title })} Description={T("Nobody sees it from this moment, and it cannot be started again.")} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Stopped")} OnSubmit={(Reason) => StopSponsorshipAction(Props.Id, Reason)} />;
 	if (Props.Status === "approved" && !Props.IsPaused) {
@@ -148,14 +182,15 @@ export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "
 		return (
 			<>
 				<div className="flex flex-wrap items-start gap-2">{!Props.IsPaid && Props.CanRecordPayment && <Button Size="sm" onClick={() => SetIsAsking(true)}>{T("Record payment")}</Button>}{Stop}</div>
-				<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Record a payment?")} Description={T("Only do this after the money arrived. The sponsorship starts showing on its start date.")} ConfirmLabel={T("Record payment")} OnConfirm={() => Run(() => RecordSponsorshipPaymentAction(Props.Id), { Success: T("Payment recorded") })} />
+				<PriceDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Record a payment?")} Description={T("Only do this after the money arrived. The sponsorship starts showing on its start date.")} Label={T("Amount received")} PriceCents={Props.PriceCents} ConfirmLabel={T("Record payment")} OnConfirm={(Cents) => RecordSponsorshipPaymentAction(Props.Id, Cents)} Success={T("Payment recorded")} />
 			</>
 		);
 	}
 	if (Props.Status !== "pending" && !Props.IsPaused) return null;
 	return (
 		<div className="flex flex-wrap items-start gap-2">
-			<Button Size="sm" Kind="primary" IsLoading={IsWorking} onClick={() => Run(() => DecideSponsorshipAction(Props.Id, true), { Success: T("Sponsorship approved") })}>{T("Approve")}</Button>
+			<Button Size="sm" Kind="primary" onClick={() => SetIsAsking(true)}>{T("Approve")}</Button>
+			<PriceDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Approve {title}?", { title: Props.Title })} Description={Props.IsPaid ? T("It is already paid. It continues with the new look, and the paused time is added at the end.") : T("Agree on the price with the business first. The owner sees the price, and nothing runs before the payment is recorded.")} Label={T("Agreed price")} PriceCents={Props.PriceCents} IsFixed={Props.IsPaid} ConfirmLabel={T("Approve")} OnConfirm={(Cents) => DecideSponsorshipAction(Props.Id, true, "", Cents)} Success={T("Sponsorship approved")} />
 			<ReasonButton Label={T("Decline")} Title={T("Decline \"{title}\"", { title: Props.Title })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Sponsorship declined")} OnSubmit={(Reason) => DecideSponsorshipAction(Props.Id, false, Reason)} />
 		</div>
 	);

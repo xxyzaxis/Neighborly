@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LoadCommunity, ReadPage } from "@/features/community/load";
 import { Pager } from "@/features/community/pager";
 import { QueryField } from "@/features/community/query-field";
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { ListNotices } from "@/server/services/communities";
 import { Badge, Empty } from "@/ui/display";
@@ -37,13 +38,13 @@ export default async function NoticesPage(Props: PageProps) {
 							<p className="text-sm text-muted sm:pt-0.5"><time dateTime={Row.PublishAt.toISOString()}>{FormatDate(Row.PublishAt, T.Language, { day: "numeric", month: "short", year: "numeric" })}</time></p>
 							<div className="min-w-0">
 								<h2 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
-									<Link href={`/p/${Row.Id}`} className="wrap-anywhere hover:underline">{Row.Title || T("Announcement")}</Link>
+									<Link lang={LangOf(Row.Title, T.Language)} href={`/p/${Row.Id}`} className="wrap-anywhere hover:underline">{Row.Title || T("Announcement")}</Link>
 									{Row.Priority === "urgent" ? <Badge Tone="danger">{T("Urgent")}</Badge> : Row.Priority === "important" && <Badge Tone="amber">{T("Important")}</Badge>}
 									{Row.IsPinned && <Badge><Pin aria-hidden />{T("Pinned")}</Badge>}
 									{Row.IsExpired && <Badge>{T("Ended")}</Badge>}
 									{Row.IsNew && !Row.IsExpired && <Badge Tone="brand">{T("New")}</Badge>}
 								</h2>
-								<p className="mt-0.5 line-clamp-2 text-muted">{Row.Body}</p>
+								<p lang={LangOf(Row.Body, T.Language)} className="mt-0.5 line-clamp-2 text-muted">{Row.Body}</p>
 								{Row.ExpiresAt && !Row.IsExpired && <p className="mt-1 text-sm text-muted">{T("Valid until {date}", { date: FormatDate(Row.ExpiresAt, T.Language) })}</p>}
 							</div>
 						</li>

@@ -1,8 +1,10 @@
+import Link from "next/link";
+
 import { LoadOwned } from "@/features/business/load";
 import { SponsorshipForm, StopButton, WithdrawButton } from "@/features/business/manage-forms";
 import { ListMySponsorships, ListSponsorable, type SponsorshipItem } from "@/server/services/sponsorships";
 import { Badge, Notice } from "@/ui/display";
-import { FormatDate } from "@/ui/time";
+import { FormatDate, FormatPrice } from "@/ui/time";
 
 export default async function SponsorshipsPage(Props: { params: Promise<{ Slug: string }> }) {
 	const { T, Viewer, Business } = await LoadOwned(Props.params);
@@ -27,6 +29,8 @@ export default async function SponsorshipsPage(Props: { params: Promise<{ Slug: 
 							<div className="flex flex-wrap items-center gap-x-3 gap-y-1"><p className="font-medium">{Item.Title}</p>{State(Item)}</div>
 							{Item.Body && <p className="mt-0.5 text-sm">{Item.Body}</p>}
 							<p className="mt-1 text-sm text-muted">{Item.Community.Name}, {FormatDate(Item.StartsAt, T.Language)} – {FormatDate(Item.EndsAt, T.Language)}</p>
+							{Item.PriceCents !== null && <p className="mt-1 text-sm">{Item.PaidCents === null ? T("Agreed price: {price}", { price: FormatPrice(Item.PriceCents, T.Language) }) : T("Paid {price}", { price: FormatPrice(Item.PaidCents, T.Language) })}</p>}
+							{Item.Status === "approved" && !Item.PaidAt && !Item.StoppedAt && <p className="mt-1 text-sm text-muted">{T("It starts after we receive the payment, and it then runs for the whole length you chose. There is no online payment yet.")} <Link href="/support?topic=business" className="font-medium text-brand-ink underline underline-offset-2">{T("Ask how to pay")}</Link></p>}
 							{Item.PaidAt && <p className="mt-1 text-sm tabular-nums">{T.Count(Item.Impressions, "Shown {n} time", "Shown {n} times")}, {T.Count(Item.Clicks, "{n} click", "{n} clicks")}</p>}
 							{Item.PausedAt && !Item.StoppedAt && Item.EndsAt > new Date() && <p className="mt-1 text-sm text-muted">{T("You changed the name, category, or picture, so we check the message again. The paused time is added at the end.")}</p>}
 							{!Item.PaidAt && Item.Status !== "rejected" && <div className="mt-1 -ml-3"><WithdrawButton Id={Item.Id} Title={Item.Title} /></div>}

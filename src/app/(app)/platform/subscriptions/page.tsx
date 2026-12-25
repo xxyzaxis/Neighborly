@@ -40,7 +40,7 @@ export default async function SubscriptionsPage(Props: { searchParams: Search })
 				</section>
 			)}
 			{Webhooks && (Webhooks.Rows.length === 0 ? <Nothing>{T("No payment events yet.")}</Nothing> : (
-				<Table Label={T("Payment events")} Head={[{ Label: T("Event") }, { Label: T("Result") }, { Label: T("Received"), className: "hidden sm:table-cell" }]}>
+				<Table Label={T("Payment events")} Head={[{ Label: T("Recorded action") }, { Label: T("Result") }, { Label: T("Received"), className: "hidden sm:table-cell" }]}>
 					{Webhooks.Rows.map((Row) => (
 						<tr key={Row.Id}>
 							<td className="w-full max-w-0"><span className="block truncate font-mono text-xs">{Row.Kind}</span><span className="block truncate font-mono text-xs text-muted">{Row.Id}</span>{Row.Error && <span className="mt-1 block break-words text-danger">{Row.Error}</span>}</td>

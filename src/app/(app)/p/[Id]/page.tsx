@@ -59,7 +59,7 @@ export default async function PostPage(Props: { params: Promise<{ Id: string }>;
 								<div><dt className="text-sm text-muted">{T("Read by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Read, total: Reads.Members })}</dd></div>
 								{Post.Priority !== "normal" && <div><dt className="text-sm text-muted">{T("Confirmed by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Acknowledged, total: Reads.Members })}</dd></div>}
 								<p className="basis-full text-xs text-muted">{T("Read means that the whole text was on screen. Confirmed means that the person pressed the button. You see numbers, never names.")}</p>
-								{Reads.CanRemind ? <div className="basis-full"><RemindButton PostId={Post.Id} Unread={Reads.Members - Reads.Read} /></div> : Reads.RemindedAt && <p className="basis-full text-xs text-muted">{T("Reminder sent {date}", { date: FormatDate(Reads.RemindedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
+								{Reads.CanRemind ? <div className="basis-full"><RemindButton PostId={Post.Id} IsConfirming={Post.Priority !== "normal"} Missing={Reads.Members - (Post.Priority === "normal" ? Reads.Read : Reads.Acknowledged)} /></div> : Reads.RemindedAt && <p className="basis-full text-xs text-muted">{T("Reminder sent {date}", { date: FormatDate(Reads.RemindedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
 							</dl>
 						)}
 					</div>

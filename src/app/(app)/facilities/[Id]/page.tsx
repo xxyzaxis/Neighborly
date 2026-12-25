@@ -7,6 +7,7 @@ import { cache } from "react";
 import { DayGrid, KeepInView } from "@/features/events/booking";
 import { FacilityDialog } from "@/features/events/facility-form";
 import { FormatDay, FormatHours } from "@/features/events/when";
+import { LangOf } from "@/features/feed/text";
 import { AppError } from "@/server/errors";
 import { GetT } from "@/server/i18n";
 import { GetFacilityDay, type FacilityFields } from "@/server/services/facilities";
@@ -40,7 +41,7 @@ export default async function FacilityPage(Props: PageProps) {
 	return (
 		<div className="max-w-3xl">
 			<PageHeader Back={{ Href: "/facilities", Label: T("Shared spaces") }} Title={Facility.Name} Description={Found.Community.Name} Actions={Found.IsStaff && Found.IsEntitled && <FacilityDialog Communities={[]} Existing={{ ...Facility, SlotMinutes: Facility.SlotMinutes as FacilityFields["SlotMinutes"] }} />} />
-			{Facility.Description && <p className="mb-5 max-w-prose whitespace-pre-line wrap-anywhere">{Facility.Description}</p>}
+			{Facility.Description && <p lang={LangOf(Facility.Description, T.Language)} className="mb-5 max-w-prose whitespace-pre-line wrap-anywhere">{Facility.Description}</p>}
 			<KeepInView Day={Found.Day} Label={T("Choose a day")}>
 				<ol className="flex gap-1.5">
 					{Found.Days.map((Item) => {

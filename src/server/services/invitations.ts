@@ -96,7 +96,8 @@ export async function RevokeInvitation(Actor: Viewer, InvitationId: string) {
 }
 
 async function ListInvited(CommunityId: string, Emails: string[]) {
-	const Rows = Emails.length === 0 ? [] : await Db.select({ Email: Tables.Invitations.Email }).from(Tables.Invitations).where(and(eq(Tables.Invitations.CommunityId, CommunityId), inArray(Tables.Invitations.Email, Emails), isNull(Tables.Invitations.RevokedAt), sql`${Tables.Invitations.CreatedAt} > now() - interval '14 days'`));
+	const HasMovedOut = sql`(${Tables.Invitations.Uses} >= ${Tables.Invitations.MaxUses} and exists (select 1 from "user" u join former_members f on f.user_id = u.id where f.community_id = ${CommunityId} and lower(u.email) = invitations.email))`;
+	const Rows = Emails.length === 0 ? [] : await Db.select({ Email: Tables.Invitations.Email }).from(Tables.Invitations).where(and(eq(Tables.Invitations.CommunityId, CommunityId), inArray(Tables.Invitations.Email, Emails), isNull(Tables.Invitations.RevokedAt), sql`${Tables.Invitations.CreatedAt} > now() - interval '14 days'`, sql`not coalesce(${HasMovedOut}, false)`));
 	return new Set(Rows.map((Row) => Row.Email));
 }
 
@@ -195,6 +196,11 @@ function LetsIn(Found: NonNullable<Awaited<ReturnType<typeof FindByCode>>>) {
 	return Community.Privacy === "invite" || Invitation.SkipsApproval;
 }
 
+function BringsBack(Reader: Viewer, Found: NonNullable<Awaited<ReturnType<typeof FindByCode>>>, Former: Awaited<ReturnType<typeof FindFormer>>) {
+	const { Invitation, Community } = Found;
+	return Former !== null && Former.Kind !== "removed" && Invitation.Email !== null && Invitation.Email === Reader.Email.toLowerCase() && Invitation.CreatedAt > Former.EndedAt && (Reader.EmailVerified || Community.Privacy !== "public");
+}
+
 export async function PreviewInvitation(Reader: Viewer | null, Raw: string, Client: string) {
 	await RateLimit(`join-view:${Reader?.Id ?? Client}`, Reader ? 60 : 40, 600);
 	const Found = await FindByCode(Raw);
@@ -205,8 +211,9 @@ export async function PreviewInvitation(Reader: Viewer | null, Raw: string, Clie
 	const Status = Seat?.Membership.Status ?? null;
 	const AwaitsEmail = Boolean(Seat?.Membership.AwaitsEmail);
 	const Members = await Db.$count(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Community.Id), eq(Tables.Memberships.Status, "active")));
-	if (State !== "active" && Community.Privacy === "invite" && Status !== "active") return { State, Code: Invitation.Code, Community: null, Status, AwaitsEmail, Inviter: null, NeedsApproval: false, AsksHome: false };
-	const IsFormer = Reader !== null && Status === null && (await FindFormer(Community.Id, Reader.Id)) !== null;
+	if (State !== "active" && Community.Privacy === "invite" && Status !== "active" && Status !== "pending") return { State, Code: Invitation.Code, Community: null, Status, AwaitsEmail, Inviter: null, NeedsApproval: false, AsksHome: false };
+	const Former = Reader !== null && Status !== "active" ? await FindFormer(Community.Id, Reader.Id) : null;
+	const IsBarred = Former !== null && !BringsBack(Reader!, Found, Former);
 	return {
 		State,
 		Code: Invitation.Code,
@@ -214,7 +221,7 @@ export async function PreviewInvitation(Reader: Viewer | null, Raw: string, Clie
 		Status,
 		AwaitsEmail,
 		Inviter: Invitation.Label === "" ? (Found.Creator?.Name?.split(" ")[0] ?? null) : null,
-		NeedsApproval: Status !== "active" && !AwaitsEmail && (IsFormer || !LetsIn(Found)),
+		NeedsApproval: Status !== "active" && !AwaitsEmail && (IsBarred || State !== "active" || !LetsIn(Found)),
 		AsksHome: Community.Kind === "building" && !Invitation.Flat && !Invitation.Entrance,
 	};
 }
@@ -233,13 +240,18 @@ export async function AcceptInvitation(Actor: Viewer, Raw: string, Note = "", Ra
 	const State = StateOf(Invitation);
 	const IsDirect = LetsIn(Found);
 	if (State !== "active" || (IsPersonal && Community.Privacy === "invite" && !IsDirect)) throw new AppError("This invitation no longer works. Ask for a new one.", "conflict", "Code");
-	if (!Seat && (await FindFormer(Community.Id, Actor.Id))) await RateLimit(`rejoin:${Community.Id}:${Actor.Id}`, 3, 7 * 86_400);
+	const Former = await FindFormer(Community.Id, Actor.Id);
+	const IsReturnApproved = BringsBack(Actor, Found, Former);
+	if (!Seat && Former && !IsReturnApproved) await RateLimit(`rejoin:${Community.Id}:${Actor.Id}`, 3, 7 * 86_400);
 	const IsKnown = await MatchesDomain(Actor, Community.Id);
 	const Method = Invitation.GrantsVerified && !IsPersonal ? "invitation" : IsKnown && (Actor.EmailVerified || Community.Privacy !== "public") ? "email_domain" : null;
 	const Outcome = await Db.transaction(async (Connection) => {
 		const [Used] = await Connection.update(Tables.Invitations).set({ Uses: sql`${Tables.Invitations.Uses} + 1` }).where(and(eq(Tables.Invitations.Id, Invitation.Id), isNull(Tables.Invitations.RevokedAt), or(isNull(Tables.Invitations.MaxUses), sql`${Tables.Invitations.Uses} < ${Tables.Invitations.MaxUses}`), or(isNull(Tables.Invitations.ExpiresAt), sql`${Tables.Invitations.ExpiresAt} > now()`))).returning();
 		if (!Used) throw new AppError("This invitation no longer works. Ask for a new one.", "conflict", "Code");
-		return Admit(Connection, Community, Actor, { IsDirect: IsDirect || IsKnown, Note: Text, Method, InvitedBy: Invitation.CreatedBy === Actor.Id ? null : Invitation.CreatedBy, InvitationId: Invitation.Id, Flat: Home.Flat || Invitation.Flat, Entrance: Home.Entrance || Invitation.Entrance });
+		const Result = await Admit(Connection, Community, Actor, { IsReturnApproved, IsDirect: IsDirect || IsKnown, Note: Text, Method, InvitedBy: Invitation.CreatedBy === Actor.Id ? null : Invitation.CreatedBy, InvitationId: Invitation.Id, Flat: Home.Flat || Invitation.Flat, Entrance: Home.Entrance || Invitation.Entrance });
+		const IsOnlyAsked = Result.Status === "pending" && !Result.AwaitsEmail;
+		if (IsOnlyAsked && (Invitation.Email !== null || Seat?.Membership.Status === "pending")) await Connection.update(Tables.Invitations).set({ Uses: sql`${Tables.Invitations.Uses} - 1` }).where(eq(Tables.Invitations.Id, Invitation.Id));
+		return Result;
 	});
 	if (Outcome.Status === "pending" && !Outcome.AwaitsEmail && !Seat) await NotifyRequest(Actor, Community);
 	if (Outcome.Status === "active" && !Outcome.WasActive) {

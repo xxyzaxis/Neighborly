@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { HourException, Hours } from "@/features/business/hours";
 import { DistanceKm } from "@/features/discover/geometry";
 import { BusinessCategories } from "@/lib/catalog";
-import { SoundsOfficial } from "@/lib/official";
+import { ClaimsOfficial, SoundsOfficial } from "@/lib/official";
 import { AddDays, AddMonths, Today } from "@/lib/zoned";
 
 import { Audit } from "../audit";
@@ -19,6 +19,9 @@ import { ListMyCommunities, NotBlocked, RequireGoodStanding, RequirePlatform, ty
 import { GetBusinessPlan, GetBusinessPlans } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+
+import { CheckBusinessClaim } from "./flagging";
+import { GetPlace } from "./places";
 
 type Origin = { Lat: number; Lng: number } | null;
 const Biz = Tables.Businesses;
@@ -76,8 +79,11 @@ export function OpenNow(Moment = new Date()) {
 export const BaseLat = sql<number | null>`coalesce(${Biz.Lat}, (select p.lat from places p where p.id = ${Biz.PlaceId}))`;
 export const BaseLng = sql<number | null>`coalesce(${Biz.Lng}, (select p.lng from places p where p.id = ${Biz.PlaceId}))`;
 
+export const PlaceLat = sql<number | null>`coalesce((select p.lat from places p where p.id = ${Biz.PlaceId}), ${Biz.Lat})`;
+export const PlaceLng = sql<number | null>`coalesce((select p.lng from places p where p.id = ${Biz.PlaceId}), ${Biz.Lng})`;
+
 export function BasedNear(From: { Lat: number; Lng: number }) {
-	return sql`(${BaseLat} is null or (${BaseLat} between ${From.Lat - 0.3}::float8 and ${From.Lat + 0.3}::float8 and ${BaseLng} between ${From.Lng - 0.45}::float8 and ${From.Lng + 0.45}::float8))`;
+	return sql`(${Biz.PlaceId} is null or exists (select 1 from places p where p.id = ${Biz.PlaceId} and p.lat between ${From.Lat - 0.3}::float8 and ${From.Lat + 0.3}::float8 and p.lng between ${From.Lng - 0.45}::float8 and ${From.Lng + 0.45}::float8))`;
 }
 
 export function Distance(Lat: unknown, Lng: unknown, From: { Lat: number; Lng: number }) {
@@ -134,7 +140,7 @@ export async function ListBusinesses(_Actor: Viewer, Input: z.input<typeof Filte
 	}
 	const Open = [...Where];
 	if (Wanted.Category) Where.push(eq(Biz.Category, Wanted.Category));
-	const Order = Wanted.Sort === "name" ? [asc(Biz.Name)] : Wanted.Sort === "rating" ? [desc(Score), asc(Biz.Name)] : [From ? sql`${Distance(BaseLat, BaseLng, From)} + case when ${Biz.Lat} is null then 3 else 0 end asc nulls last` : desc(Score), asc(Biz.Name)];
+	const Order = Wanted.Sort === "name" ? [asc(Biz.Name)] : Wanted.Sort === "rating" ? [desc(Score), asc(Biz.Name)] : [From ? sql`(${Biz.PlaceId} is null), ${Distance(BaseLat, BaseLng, From)} + case when ${Biz.Lat} is null then 3 else 0 end asc nulls last` : desc(Score), asc(Biz.Name)];
 	const [Items, Counts, Featured] = await Promise.all([
 		Db.select(Row(From)).from(Biz).where(and(...Where)).orderBy(...Order, asc(Biz.Id)).limit(Size + 1).offset((Wanted.Page - 1) * Size),
 		Db.select({ Category: Biz.Category, Total: sql<number>`count(*)::int` }).from(Biz).where(and(...Open)).groupBy(Biz.Category),
@@ -158,8 +164,8 @@ export const GetBusiness = cache(async (Slug: string) => {
 		Db.select({ Id: Tables.BusinessServices.Id, Name: Tables.BusinessServices.Name, Description: Tables.BusinessServices.Description, PriceLabel: Tables.BusinessServices.PriceLabel }).from(Tables.BusinessServices).where(eq(Tables.BusinessServices.BusinessId, Found.Id)).orderBy(asc(Tables.BusinessServices.Position)).limit(Entitlements.Services),
 		Entitlements.Updates ? Db.select({ Id: Tables.BusinessUpdates.Id, Body: Tables.BusinessUpdates.Body, CreatedAt: Tables.BusinessUpdates.CreatedAt }).from(Tables.BusinessUpdates).where(eq(Tables.BusinessUpdates.BusinessId, Found.Id)).orderBy(desc(Tables.BusinessUpdates.CreatedAt)).limit(10) : [],
 	]);
-	const { RemovedAt: _Removed, AddedBy: _AddedBy, PlaceId: _PlaceId, VerifiedAt, ...Fields } = Found;
-	return { ...Fields, IsVerified: VerifiedAt !== null, Plan, Gallery, Services, Updates };
+	const { RemovedAt: _Removed, AddedBy: _AddedBy, PlaceId, VerifiedAt, ...Fields } = Found;
+	return { ...Fields, HasPlace: PlaceId !== null, IsVerified: VerifiedAt !== null, Plan, Gallery, Services, Updates };
 });
 export type BusinessProfile = NonNullable<Awaited<ReturnType<typeof GetBusiness>>>;
 
@@ -174,32 +180,33 @@ export async function ListMyBusinesses(Actor: Viewer) {
 	return { Owned, Claims };
 }
 
-async function FindHome(Actor: Viewer, PlaceId: string | null) {
-	const Wanted = PlaceId ?? Actor.PlaceId;
-	const [Place] = Wanted ? await Db.select({ Id: Tables.Places.Id, Name: Tables.Places.Name, Lat: Tables.Places.Lat, Lng: Tables.Places.Lng }).from(Tables.Places).where(eq(Tables.Places.Id, Wanted)) : [];
-	if (Place) return Place;
-	const Near = (await ListMyCommunities(Actor.Id)).find((Community) => Community.Lat !== null && Community.Lng !== null);
-	return Near ? { Id: Near.PlaceId, Name: Near.Name, Lat: Near.Lat!, Lng: Near.Lng! } : null;
-}
-
 export async function GetBusinessHome(Actor: Viewer, BusinessId: string) {
-	return FindHome(Actor, (await RequireOwner(Actor, BusinessId)).PlaceId);
+	const { PlaceId } = await RequireOwner(Actor, BusinessId);
+	return { Place: await GetPlace(PlaceId), Suggested: await SuggestPlace(Actor) };
 }
 
-async function ResolvePlace(Actor: Viewer, PlaceId: string | null, Point: { Lat: number | null; Lng: number | null }, IsConfirmed: boolean) {
-	const Home = await FindHome(Actor, PlaceId);
-	if (Point.Lat === null || Point.Lng === null) return Home?.Id ?? null;
-	const Away = Home ? DistanceKm(Home, { Lat: Point.Lat, Lng: Point.Lng }) : 0;
-	if (Home && Away <= 25) return Home.Id;
-	if (Home && !IsConfirmed) throw new AppError("This spot is about {n} km from {place}. People near {place} will no longer find the business in their directory.", "conflict", "Location", { n: Math.round(Away), place: Home.Name });
-	const [Nearest] = await Db.select({ Id: Tables.Places.Id }).from(Tables.Places).orderBy(Distance(Tables.Places.Lat, Tables.Places.Lng, { Lat: Point.Lat, Lng: Point.Lng })).limit(1);
-	return Nearest?.Id ?? null;
+export async function SuggestPlace(Actor: Viewer) {
+	return GetPlace(Actor.PlaceId ?? (await ListMyCommunities(Actor.Id)).find((Community) => Community.PlaceId !== null)?.PlaceId ?? null);
 }
 
-export async function SuggestBusiness(Actor: Viewer, Input: BusinessInput & { IsFarConfirmed?: boolean }) {
+async function CheckPlace(PlaceId: string | null, Point: { Lat: number | null; Lng: number | null }, IsConfirmed: boolean) {
+	const Place = await GetPlace(PlaceId);
+	if (PlaceId && !Place) throw new AppError("Choose a place from the list.", "invalid", "PlaceId");
+	if (Point.Lat === null || Point.Lng === null || IsConfirmed) return;
+	if (!Place) throw new AppError("Choose the town or neighborhood first, so we can check the pin.", "invalid", "PlaceId");
+	const Away = DistanceKm(Place, { Lat: Point.Lat, Lng: Point.Lng });
+	if (Away > 25) throw new AppError("This pin is about {n} km from {place}. The map and the distance will be wrong if it is a mistake. The business stays in the directory of {place}.", "conflict", "Location", { n: Math.round(Away), place: Place.Name });
+}
+
+type Placed = BusinessInput & { PlaceId?: string | null; IsFarConfirmed?: boolean };
+const PlaceChoice = z.uuid("Choose a place from the list.").nullable();
+
+export async function SuggestBusiness(Actor: Viewer, Input: Placed) {
 	RequireGoodStanding(Actor);
 	const Values = Basics.parse(Input);
-	const PlaceId = await ResolvePlace(Actor, null, Values, Input.IsFarConfirmed === true);
+	const PlaceId = PlaceChoice.parse(Input.PlaceId ?? (await SuggestPlace(Actor))?.Id ?? null);
+	if (!PlaceId) throw new AppError("Choose the town or neighborhood where people find the business.", "invalid", "PlaceId");
+	await CheckPlace(PlaceId, Values, Input.IsFarConfirmed === true);
 	await RateLimit(`business:${Actor.Id}`, 5, 86_400);
 	const Near = Values.Lat !== null && Values.Lng !== null ? sql`(${Biz.Lat} is null or ${Distance(Biz.Lat, Biz.Lng, { Lat: Values.Lat, Lng: Values.Lng })} < 15)` : undefined;
 	const [Same] = await Db.select({ Name: Biz.Name }).from(Biz).where(and(isNull(Biz.RemovedAt), sql`unaccent(lower(${Biz.Name})) = unaccent(lower(${Values.Name}))`, Near)).limit(1);
@@ -209,6 +216,7 @@ export async function SuggestBusiness(Actor: Viewer, Input: BusinessInput & { Is
 	const Slug = Taken || ["new", "claim"].includes(Base) ? `${Base}-${crypto.randomUUID().slice(0, 6)}` : Base;
 	const [Created] = await Db.insert(Biz).values({ ...Values, Slug, AddedBy: Actor.Id, PlaceId }).returning({ Id: Biz.Id, Slug: Biz.Slug });
 	await Audit(Actor.Id, "business.suggested", { TargetType: "business", TargetId: Created!.Id, Data: { Name: Values.Name, IsFlagged: SoundsOfficial(Values.Name) } });
+	await CheckBusinessClaim(Created!.Id, [Values.Description]);
 	return Created!;
 }
 
@@ -235,12 +243,12 @@ async function IsNameSuspicious(Name: string, BusinessId: string) {
 	return Found.rows.length > 0;
 }
 
-export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: BusinessInput & { Email?: string; IsFarConfirmed?: boolean }) {
+export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: Placed & { Email?: string }) {
 	const Before = await RequireEditor(Actor, BusinessId);
 	const { Name, Category: Kind, ...Values } = Basics.parse(Input);
 	const { Email } = z.object({ Email: z.literal("").or(z.email("Enter a valid email address.")) }).parse({ Email: Input.Email?.trim() ?? "" });
-	const IsMoved = Values.Lat !== Before.Lat || Values.Lng !== Before.Lng;
-	const PlaceId = IsMoved ? await ResolvePlace(Actor, Before.PlaceId, Values, Input.IsFarConfirmed === true) : Before.PlaceId;
+	const PlaceId = PlaceChoice.parse(Input.PlaceId ?? Before.PlaceId);
+	if (Values.Lat !== Before.Lat || Values.Lng !== Before.Lng || PlaceId !== Before.PlaceId) await CheckPlace(PlaceId, Values, Input.IsFarConfirmed === true);
 	const IsFlagged = await IsNameSuspicious(Name, BusinessId);
 	return Db.transaction(async (Change) => {
 		const [Current] = await Change.select().from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
@@ -251,7 +259,8 @@ export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: B
 		const [Waiting] = await Change.select().from(Tables.BusinessChanges).where(Pending);
 		const Identity = { OldName: Current!.Name, OldCategory: Current!.Category, Name, Category: Kind };
 		if (Fields.length > 0) await Change.update(Biz).set(Next).where(eq(Biz.Id, BusinessId));
-		if (Fields.length > 0) await Audit(Actor.Id, "business.updated", { TargetType: "business", TargetId: BusinessId, Data: { Fields, IsFlagged: Fields.includes("Description") && SoundsOfficial(Values.Description) } }, Change);
+		if (Fields.length > 0) await Audit(Actor.Id, "business.updated", { TargetType: "business", TargetId: BusinessId, Data: { Fields, IsFlagged: Fields.includes("Description") && ClaimsOfficial(Values.Description) } }, Change);
+		if (Fields.includes("Description")) await CheckBusinessClaim(BusinessId, [Values.Description], Change);
 		if (!HasNewIdentity) {
 			if (!Waiting) return { IsWaiting: false };
 			await Change.delete(Tables.BusinessChanges).where(Pending);
@@ -276,6 +285,22 @@ export async function GetLastChange(Actor: Viewer, BusinessId: string) {
 	await RequireOwner(Actor, BusinessId);
 	const [Found] = await Db.select({ Name: Tables.BusinessChanges.Name, Category: Tables.BusinessChanges.Category, Status: Tables.BusinessChanges.Status, DecisionNote: Tables.BusinessChanges.DecisionNote }).from(Tables.BusinessChanges).where(eq(Tables.BusinessChanges.BusinessId, BusinessId)).orderBy(desc(Tables.BusinessChanges.CreatedAt)).limit(1);
 	return Found ?? null;
+}
+
+export async function ListUnplaced(Actor: Viewer) {
+	RequirePlatform(Actor, "moderator");
+	return Db.select({ Id: Biz.Id, Slug: Biz.Slug, Name: Biz.Name, Address: Biz.Address, ServiceArea: Biz.ServiceArea, Owner: { Id: Tables.user.id, Name: Tables.user.name } }).from(Biz).leftJoin(Tables.user, eq(Tables.user.id, Biz.OwnerId)).where(and(isNull(Biz.PlaceId), isNull(Biz.RemovedAt))).orderBy(asc(Biz.CreatedAt)).limit(50);
+}
+
+export async function PlaceBusiness(Actor: Viewer, BusinessId: string, PlaceId: string) {
+	RequirePlatform(Actor, "moderator");
+	const Place = await GetPlace(PlaceId);
+	if (!Place) throw new AppError("Choose a place from the list.", "invalid", "PlaceId");
+	await Db.transaction(async (Change) => {
+		const [Placed] = await Change.update(Biz).set({ PlaceId: Place.Id }).where(and(eq(Biz.Id, z.uuid().parse(BusinessId)), isNull(Biz.PlaceId), isNull(Biz.RemovedAt))).returning({ Name: Biz.Name });
+		if (!Placed) throw new AppError("This business already has a place.", "conflict");
+		await Audit(Actor.Id, "business.placed", { TargetType: "business", TargetId: BusinessId, Data: { Name: Placed.Name, Place: Place.Name } }, Change);
+	});
 }
 
 export async function ListChanges(Actor: Viewer) {
@@ -351,6 +376,7 @@ export async function SaveServices(Actor: Viewer, BusinessId: string, Input: { N
 	await Db.transaction(async (Change) => {
 		await Change.delete(Tables.BusinessServices).where(eq(Tables.BusinessServices.BusinessId, BusinessId));
 		if (Services.length > 0) await Change.insert(Tables.BusinessServices).values(Services.map((Service, Position) => ({ ...Service, BusinessId, Position })));
+		await CheckBusinessClaim(BusinessId, Services.map((Service) => `${Service.Name}\n${Service.Description}`), Change);
 	});
 }
 
@@ -361,6 +387,7 @@ export async function AddUpdate(Actor: Viewer, BusinessId: string, Body: string)
 	const Content = z.string().trim().min(3, "Write a short update first.").max(600, "This text is too long. Shorten it a little.").parse(Body);
 	await RateLimit(`business-update:${BusinessId}`, 5, 86_400);
 	await Db.insert(Tables.BusinessUpdates).values({ BusinessId, Body: Content });
+	await CheckBusinessClaim(BusinessId, [Content]);
 }
 
 export async function DeleteUpdate(Actor: Viewer, BusinessId: string, UpdateId: string) {
@@ -377,7 +404,7 @@ export async function PickNews(Actor: Viewer, From: Origin) {
 			isNull(Biz.RemovedAt), isNotNull(Biz.VerifiedAt), isNotNull(Biz.OwnerId), ne(Biz.OwnerId, Actor.Id), NotBlocked(Actor.Id, Biz.OwnerId),
 			sql`${News.CreatedAt} > now() - interval '14 days'`,
 			sql`not exists (select 1 from business_updates newer where newer.business_id = ${Biz.Id} and newer.created_at > ${News.CreatedAt})`,
-			sql`${Distance(BaseLat, BaseLng, From)} < 15`,
+			sql`${Distance(PlaceLat, PlaceLng, From)} < 15`,
 			sql`not exists (select 1 from hidden_business_news h where h.business_id = ${Biz.Id} and h.user_id = ${Actor.Id})`,
 			sql`not exists (select 1 from rate_limits r where r.key = ${`news:${Actor.Id}`} and r.reset_at > now() and r.count >= 4)`,
 			sql`not exists (select 1 from rate_limits r where r.key = ${`news:${Actor.Id}:`} || ${News.Id}::text and r.reset_at > now() and r.count >= 2)`,
@@ -530,9 +557,9 @@ export async function DecideClaim(Actor: Viewer, ClaimId: string, Input: { IsApp
 			const Others = await Change.select().from(Tables.BusinessClaims).where(and(eq(Tables.BusinessClaims.BusinessId, Claim.BusinessId), eq(Tables.BusinessClaims.Status, "pending")));
 			Closed.push(...Others);
 			if (Others.length > 0) await Change.update(Tables.BusinessClaims).set({ ...Decision, Status: "rejected", DecisionNote: "Another person was confirmed as the owner." }).where(inArray(Tables.BusinessClaims.Id, Others.map((Item) => Item.Id)));
-			await Notify(Others.map((Item) => Item.UserId), { Kind: "business", Template: "Your request to manage {name} was not approved", Params: { name: Business!.Name }, Href: `/directory/${Business!.Slug}/claim` }, Change);
+			await Notify(Others.map((Item) => Item.UserId), { Kind: "business", Template: "Your request to manage {name} was not approved, because another person was confirmed as the owner", Params: { name: Business!.Name }, Href: `/directory/${Business!.Slug}/claim` }, Change);
 		}
-		await Notify([Claim.UserId], { Kind: "business", Template: Input.IsApproved ? "You now manage {name}" : "Your request to manage {name} was not approved", Params: { name: Business!.Name }, Href: `/directory/${Business!.Slug}/${Input.IsApproved ? "manage" : "claim"}` }, Change);
+		await Notify([Claim.UserId], { Kind: "business", Template: Input.IsApproved ? "You now manage {name}" : "Your request to manage {name} was not approved: {reason}", Params: { name: Business!.Name, reason: Note }, Href: `/directory/${Business!.Slug}/${Input.IsApproved ? "manage" : "claim"}` }, Change);
 		await Audit(Actor.Id, Input.IsApproved ? "business.claim_approved" : "business.claim_rejected", { TargetType: "business", TargetId: Claim.BusinessId, Data: { ClaimId, Note } }, Change);
 		const Ids = Closed.map((Item) => Item.DocumentId).filter((Id): Id is string => Id !== null);
 		return Ids.length > 0 ? Change.delete(Tables.Media).where(and(inArray(Tables.Media.Id, Ids), eq(Tables.Media.Scope, "private"))).returning({ Key: Tables.Media.Key }) : [];

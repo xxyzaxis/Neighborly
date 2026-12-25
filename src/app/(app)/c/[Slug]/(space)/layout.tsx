@@ -9,6 +9,7 @@ import { LoadCommunity } from "@/features/community/load";
 import { MemberMenu } from "@/features/community/member-menu";
 import { CommunityTabs } from "@/features/community/tabs";
 import { LeftBehind, RequestPanel } from "@/features/community/waiting";
+import { LangOf } from "@/features/feed/text";
 import { CommunityKinds } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { LinkButton } from "@/ui/button";
@@ -27,7 +28,7 @@ export default async function CommunityLayout(Props: { params: Promise<{ Slug: s
 					<span className="mb-4 flex size-14 items-center justify-center rounded-lg bg-brand-soft text-brand-ink"><KindIcon Kind={Card.Kind} className="size-6" /></span>
 					<h1 className="text-3xl wrap-anywhere">{Card.Name}{Card.IsOfficial && <> <VerifiedMark Label={T("Official community")} /></>}</h1>
 					<p className="mt-1.5 text-muted">{Facts}</p>
-					{Card.Description && <p className="mt-4 whitespace-pre-line">{Card.Description}</p>}
+					{Card.Description && <p lang={LangOf(Card.Description, T.Language)} className="mt-4 whitespace-pre-line">{Card.Description}</p>}
 				</div>
 				<div className="flex flex-wrap items-center justify-between gap-4 pt-5">
 					{Status === "banned" ? (
@@ -38,7 +39,7 @@ export default async function CommunityLayout(Props: { params: Promise<{ Slug: s
 						<>
 							{Past && (
 								<Notice className="w-full" Title={Past.Kind === "moved_out" ? T("Your membership ended because you moved out") : Past.Kind === "removed" ? T("You were removed from this community") : T("Your request was declined on {date}", { date: FormatDate(Past.EndedAt, T.Language) })} Action={Past.Kind === "removed" && <LinkButton Size="sm" href="/settings/appeals">{T("See the reason")}</LinkButton>}>
-									{Past.Reason && <p className="mb-1 whitespace-pre-line">{Past.Reason}</p>}
+									{Past.Reason && <p lang={LangOf(Past.Reason, T.Language)} className="mb-1 whitespace-pre-line">{Past.Reason}</p>}
 									<p>{Past.Kind === "moved_out" ? T("Thank you for being a neighbor. If this is a mistake, write to the administrators and ask to come back.") : T("If this is a mistake, write to the administrators and ask again. An administrator decides, also when you have a code.")}</p>
 								</Notice>
 							)}

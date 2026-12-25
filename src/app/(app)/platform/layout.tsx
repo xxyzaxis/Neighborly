@@ -14,7 +14,7 @@ export default async function PlatformLayout(Props: { children: ReactNode }) {
 	const { Viewer } = await OpenPlatform("support");
 	const Counts = await CountQueues(Viewer);
 	return (
-		<div className="xl:grid xl:grid-cols-[172px_minmax(0,1fr)] xl:gap-10">
+		<div className="lg:grid lg:grid-cols-[172px_minmax(0,1fr)] lg:gap-8 xl:gap-10">
 			<PlatformNav Role={Viewer.PlatformRole as "support" | "moderator" | "admin"} Counts={Counts} />
 			<div className="min-w-0">{Props.children}</div>
 		</div>

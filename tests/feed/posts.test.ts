@@ -1,5 +1,5 @@
 import { and, eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
 import { ListFeed, ListHighlights, LoadAround } from "@/server/services/feed";
@@ -26,6 +26,8 @@ beforeAll(async () => {
 	Other = await MakeMember(Community.Id);
 	Outsider = await MakeUser();
 });
+
+beforeEach(() => Db.delete(Tables.RateLimits));
 
 describe("writing posts", () => {
 	it("lets members post and keeps outsiders, pending, suspended, restricted, and unconfirmed people out", async () => {

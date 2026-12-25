@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { AppError } from "@/server/errors";
 import { GetScope } from "@/server/permissions";
+import { ListPostingLimits } from "@/server/services/posts";
 import { RequirePageViewer } from "@/server/session";
 
 export async function OrNotFound<Data>(Work: Promise<Data>) {
@@ -17,8 +18,9 @@ export async function OrNotFound<Data>(Work: Promise<Data>) {
 
 export async function LoadWriterScope(Wanted?: string | string[]) {
 	const Viewer = await RequirePageViewer();
-	const Scope = await GetScope(Viewer.Id);
-	return { Viewer, Communities: Scope.Communities.map(({ Id, Name }) => ({ Id, Name })), CommunityId: Scope.Communities.find((Item) => Item.Id === Wanted)?.Id ?? Scope.Active?.Id ?? Scope.Communities[0]?.Id ?? "" };
+	const [Scope, Limits] = await Promise.all([GetScope(Viewer.Id), ListPostingLimits(Viewer)]);
+	const Communities = Scope.Communities.map(({ Id, Name, Slug }) => ({ Id, Name, Slug, Limit: Limits.get(Id) ?? null }));
+	return { Viewer, Communities, CommunityId: Communities.find((Item) => Item.Id === Wanted)?.Id ?? Scope.Active?.Id ?? Communities.find((Item) => !Item.Limit)?.Id ?? Communities[0]?.Id ?? "" };
 }
 
 export function First(Value: string | string[] | undefined) {

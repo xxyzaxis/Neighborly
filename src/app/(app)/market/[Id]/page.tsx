@@ -61,7 +61,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 						</div>
 						{Listing.IsLeft ? (
 							<div className="space-y-4 border-y border-line py-4">
-								<Notice Title={T("You are no longer in {community}", { community: Listing.CommunityName })}>{T("Members still see this until you delete it.")}</Notice>
+								<Notice Title={T("You are no longer in {community}", { community: Listing.CommunityName })}>{Listing.Status === "expired" ? T("It ended when you left, so only you can see it. You can delete it.") : T("Members still see this until you delete it.")}</Notice>
 								<DeleteButton Work={DeleteListingAction.bind(null, Id)} Title={T("Delete this listing?")} Text={T("It disappears for everyone, together with the comments.")} Done={T("Listing deleted.")} BackHref="/market/mine" />
 							</div>
 						) : Listing.IsMine ? (

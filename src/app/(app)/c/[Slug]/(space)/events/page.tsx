@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LoadCommunity } from "@/features/community/load";
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { ListUpcoming } from "@/server/services/communities";
 import { LinkButton } from "@/ui/button";
@@ -29,9 +30,9 @@ export default async function CommunityEventsPage(Props: PageProps) {
 					<li key={Item.Id} className="relative flex gap-5 py-4">
 						<p className="w-14 shrink-0 text-center"><span className="block text-2xl leading-tight font-semibold">{FormatDate(Item.StartsAt, T.Language, { day: "numeric" }).replace(".", "")}</span><span className="block text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { month: "short" })}</span></p>
 						<div className="min-w-0">
-							<h2 className="text-base"><Link href={`/events/${Item.Id}`} className={Item.IsCancelled ? "line-through" : "hover:underline"}>{Item.Title}</Link></h2>
+							<h2 className="text-base"><Link lang={LangOf(Item.Title, T.Language)} href={`/events/${Item.Id}`} className={Item.IsCancelled ? "line-through" : "hover:underline"}>{Item.Title}</Link></h2>
 							<p className="text-sm text-muted">{[FormatDate(Item.StartsAt, T.Language, { weekday: "long", hour: "numeric", minute: "2-digit" }), Item.Venue].filter(Boolean).join(" · ")}</p>
-							<p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">{Item.IsCancelled && <Badge Tone="danger">{T("Cancelled")}</Badge>}{Item.IsOfficial && <Badge Tone="sky">{T("Official")}</Badge>}{Item.Mine === "going" && <Badge Tone="brand">{T("You are going")}</Badge>}{Item.Going > 0 && T.Count(Item.Going, "{n} going", "{n} are going")}</p>
+							<p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">{Item.IsCancelled && <Badge Tone="danger">{T("Cancelled")}</Badge>}{Item.IsOfficial && <Badge Tone="sky">{T("Official")}</Badge>}{Item.Mine === "going" && <span data-accent="green" className="contents"><Badge Tone="brand">{T("You are going")}</Badge></span>}{Item.Going > 0 && T.Count(Item.Going, "{n} going", "{n} are going")}</p>
 						</div>
 					</li>
 				))}

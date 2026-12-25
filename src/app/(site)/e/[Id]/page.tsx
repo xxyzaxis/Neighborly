@@ -8,6 +8,7 @@ import { CalendarMenu, LocalTime, ShareButton } from "@/features/events/event-me
 import { GoogleCalendarUrl } from "@/features/events/google";
 import { RichText } from "@/features/feed/rich-text";
 import { DayOf, FormatDay, FormatHours } from "@/features/events/when";
+import { LangOf } from "@/features/feed/text";
 import { EventCategories } from "@/lib/catalog";
 import { Env } from "@/server/env";
 import { GetT } from "@/server/i18n";
@@ -43,11 +44,11 @@ export default async function PublicEventPage(Props: { params: Promise<{ Id: str
 						<Badge>{T(EventCategories[Event.Category as keyof typeof EventCategories] ?? "Event")}</Badge>
 						{Event.NeedsVolunteers && !IsOver && <Badge Tone="clay"><HandHelping aria-hidden />{T("Volunteers needed")}</Badge>}
 					</p>
-					<h1 className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
+					<h1 lang={LangOf(Event.Title, T.Language)} className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
 					<p className="mt-1 text-muted">{T("Hosted by {community}", { community: Event.CommunityName })}</p>
 					<dl className="mt-5 space-y-3">
 						<div className="flex gap-3"><dt><CalendarClock className="mt-0.5 size-[18px] text-muted" aria-label={T("When")} /></dt><dd className="font-medium">{FormatHours(Event, T.Language)}<LocalTime StartsAt={Event.StartsAt.toISOString()} TimeZone={Event.TimeZone} /></dd></div>
-						<div className="flex gap-3"><dt><MapPin className="mt-0.5 size-[18px] text-muted" aria-label={T("Where")} /></dt><dd className="font-medium wrap-anywhere">{Event.Venue}</dd></div>
+						<div className="flex gap-3"><dt><MapPin className="mt-0.5 size-[18px] text-muted" aria-label={T("Where")} /></dt><dd lang={LangOf(Event.Venue, T.Language)} className="font-medium wrap-anywhere">{Event.Venue}</dd></div>
 						<div className="flex gap-3"><dt><Users className="mt-0.5 size-[18px] text-muted" aria-label={T("Attendance")} /></dt><dd>{T.Count(Event.Going, "{n} going", "{n} are going")}{Left !== null && `, ${Left > 0 ? T.Count(Left, "{n} place left", "{n} places left") : T("No places left")}`}</dd></div>
 					</dl>
 				</div>

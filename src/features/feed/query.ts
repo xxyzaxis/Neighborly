@@ -37,7 +37,7 @@ const Phrases: [RegExp, When | null, Intent | null][] = [
 
 const Concepts = `drill,vrtack | ladder,rebrik | plumber,plumbing,instalater,vodoinstalater | electrician,elektrikar | hairdresser,kadernic,kadernik | doctor,lekar,doktor | dentist,zubar | vet,veterinar
 	| babysitter,babysitting,nanny,childcare,opatrovatel,opatrovan,strazen | kids,kid,children,child,toddler,deti,detsk,dieta | handyman,majster | bike,bicycle,bicyk,kolo | dog,pes,psa,psy,psik | cat,macka,kocur | key,kluc | garden,zahrad
-	| playground,ihrisk | school,skol | kindergarten,skolk | elevator,lift,vytah | parking,parkovani | rubbish,trash,garbage,waste,odpad,smeti | cleaning,cleaner,upratova | painter,maliar | mover,moving,stahova | chair,stolick | table,stol
+	| playground,ihrisk | school,skol | kindergarten,skolk | elevator,lift,vytah | parking,parkovani | rubbish,trash,garbage,waste,recycling,bin,bins,odpad,smeti,vyvoz,vyvaza,zvoz,trieden,triedi,separovan,separac,recykl,kontajner,popolnic | cleaning,cleaner,upratova | painter,maliar | mover,moving,stahova | chair,stolick | table,stol
 	| sofa,couch,pohovk,gauc | washing machine,prack | fridge,chladnick | stroller,pram,kocik | coffee,cafe,kava,kaviar | restaurant,restaurac | bakery,pekar | pharmacy,lekarn | tutor,tutoring,doucova | math,matematik | running,runner,beh,behan
 	| yoga,joga | meeting,schodz | cleanup,brigad | market,trh | water,voda | hot,warm,tepl | outage,shutdown,odstavk,vypad | electricity,elektrin,prud | gas,plyn | heating,radiator,kureni | internet,wifi | tool,narad | lamp,lampa,osvetleni
 	| tree,strom | book,knih | toy,hrack | clothes,clothing,oblecen | furniture,nabyt`
@@ -108,7 +108,7 @@ export function ParseQuery(Raw: string): Parsed {
 }
 
 export function TypesFor(Parsed: Parsed): SearchType[] {
-	const All: SearchType[] = ["posts", "events", "listings", "help", "businesses", "communities", "people"];
+	const All: SearchType[] = ["posts", "events", "listings", "help", "businesses", "communities", "people", "pages"];
 	if (Parsed.MaxCents !== undefined) return ["listings"];
 	const IsAboutDates = Parsed.When !== null && !Parsed.When.startsWith("past");
 	if (Parsed.Terms.length === 0) {

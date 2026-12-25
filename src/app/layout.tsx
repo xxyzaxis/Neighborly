@@ -40,7 +40,7 @@ export default async function RootLayout(Props: { children: ReactNode }) {
 	return (
 		<html lang={Language} data-theme={Theme === "system" ? undefined : Theme} data-theme-choice={Theme} data-no-purchases={Incoming.get("user-agent")?.includes("NoPurchases") || undefined} suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
 			<head>
-				<script nonce={Incoming.get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `(function(){var R=document.documentElement,M=matchMedia("(prefers-color-scheme: dark)");function A(){if(R.dataset.themeChoice==="system")R.dataset.theme=M.matches?"dark":"light"}A();M.addEventListener("change",A);addEventListener("submit",function(E){var F=E.target;if(!F.hasAttribute("action")&&F.getAttribute("role")!=="search"&&!Object.keys(F).some(function(K){return K.indexOf("__reactProps")===0}))E.preventDefault()},true)})()` }} />
+				<script nonce={Incoming.get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `(function(){var R=document.documentElement,M=matchMedia("(prefers-color-scheme: dark)");function A(){if(R.dataset.themeChoice==="system")R.dataset.theme=M.matches?"dark":"light"}A();M.addEventListener("change",A);var W=new WeakMap(),P=new WeakSet();addEventListener("submit",function(E){var F=E.target,B=E.submitter,N=(W.get(F)||0)+1;if(E.defaultPrevented||F.hasAttribute("action")||F.method==="dialog")return;E.preventDefault();if(P.has(F)||N>80)return;W.set(F,N);P.add(F);setTimeout(function(){P.delete(F);if(F.isConnected)F.requestSubmit(B&&B.isConnected&&B.form===F?B:undefined)},150)})})()` }} />
 			</head>
 			<body>
 				<LanguageProvider Language={Language}>

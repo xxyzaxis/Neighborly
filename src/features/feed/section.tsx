@@ -37,7 +37,7 @@ export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string |
 	return (
 		<section aria-label={T("Posts")}>
 			<div className="flex items-end border-b border-line">
-				<Tabs className="min-w-0 flex-1 border-b-0" Label={T("Choose what to see")} Items={(Object.keys(Modes) as FeedMode[]).map((Mode) => ({ Label: Labels[Mode], Href: HrefOf(Mode), IsActive: Mode === Props.Mode }))} />
+				<Tabs className="mr-0! min-w-0 flex-1 border-b-0 pr-2!" Label={T("Choose what to see")} Items={(Object.keys(Modes) as FeedMode[]).map((Mode) => ({ Label: Labels[Mode], Href: HrefOf(Mode), IsActive: Mode === Props.Mode }))} />
 				<div className="shrink-0 pb-1"><CategoryFilter Base={Props.Base} Mode={Props.Mode} Category={Props.Category} /></div>
 			</div>
 			{Page.Items.length > 0 ? (

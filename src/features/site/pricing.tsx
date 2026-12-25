@@ -7,6 +7,7 @@ import { useT } from "@/i18n/client";
 import { BusinessPlans, CommunityPlans, type CommunityEntitlements, type CommunityPlan } from "@/lib/plans";
 import { LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
+import { MoveRadio } from "@/ui/form";
 import { FormatPrice } from "@/ui/time";
 
 const Shown: CommunityPlan[] = ["free", "pro", "plus", "organization", "municipal"];
@@ -37,8 +38,8 @@ export function Pricing(Props: { StartHref: string }) {
 		<>
 			<div className="flex flex-wrap items-center justify-between gap-4">
 				<h2 className="text-2xl tracking-tight sm:text-3xl">{T("For communities")}</h2>
-				<div role="radiogroup" aria-label={T("Billing period")} className="flex rounded-md border border-line bg-surface p-1">
-					{[[false, T("Monthly")], [true, T("Yearly, two months free")]].map(([Value, Label]) => <button key={String(Value)} type="button" role="radio" aria-checked={IsYearly === Value} onClick={() => SetIsYearly(Boolean(Value))} className={Cx("h-9 rounded-sm px-3 text-sm font-medium pointer-coarse:h-11", IsYearly === Value ? "bg-brand-soft text-brand-ink" : "text-muted hover:text-ink")}>{Label}</button>)}
+				<div role="radiogroup" onKeyDown={MoveRadio} aria-label={T("Billing period")} className="flex rounded-md border border-line bg-surface p-1">
+					{[[false, T("Monthly")], [true, T("Yearly, two months free")]].map(([Value, Label]) => <button key={String(Value)} type="button" role="radio" tabIndex={IsYearly === Value ? 0 : -1} aria-checked={IsYearly === Value} onClick={() => SetIsYearly(Boolean(Value))} className={Cx("h-9 rounded-sm px-3 text-sm font-medium pointer-coarse:h-11", IsYearly === Value ? "bg-brand-soft text-brand-ink" : "text-muted hover:text-ink")}>{Label}</button>)}
 				</div>
 			</div>
 			<ul className="mt-6 divide-y divide-line border-y border-line lg:hidden">

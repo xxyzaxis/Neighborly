@@ -41,13 +41,13 @@ export default async function SubscriptionsPage() {
 				</ul>
 			)}
 			{Rows.length === 0 && Free.length === 0 && <Empty Icon={<ReceiptText />} Title={T("Nothing to pay for")} Text={T("When you run a community or a business, its plan and invoices are here.")} Action={<LinkButton href="/pricing">{T("See plans")}</LinkButton>} />}
-			{Rows.length > 0 && <p className="mt-4 text-sm text-muted">{T("Charged by mistake, or missing an invoice?")} <Link href="/support?topic=billing" className="font-medium text-brand-ink underline underline-offset-2">{T("Write to us about a payment")}</Link></p>}
 			{Free.length > 0 && (
 				<section className={Rows.length > 0 ? "mt-9" : undefined}>
 					<h2 className="text-lg">{T("On the free plan")}</h2>
 					<ul className="mt-2 divide-y divide-line border-y border-line">{Free.map((Item) => <li key={Item.Href} className="flex min-h-14 items-center gap-4 py-2"><span className="min-w-0 flex-1 truncate font-medium">{Item.Name}</span><Link href={Item.Href} className="inline-flex min-h-9 shrink-0 items-center font-medium text-brand-ink underline underline-offset-2 pointer-coarse:min-h-11">{T("See plans")}</Link></li>)}</ul>
 				</section>
 			)}
+			<p className="mt-6 text-sm text-muted">{T("Charged by mistake, or missing an invoice?")} <Link href="/support?topic=billing" className="font-medium text-brand-ink underline underline-offset-2">{T("Write to us about a payment")}</Link></p>
 		</div>
 	);
 }

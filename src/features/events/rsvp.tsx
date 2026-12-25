@@ -43,7 +43,7 @@ export function RsvpPanel(Props: { EventId: string; Status: Status; Position: nu
 	return (
 		<>
 			<h2 className="mb-3 text-lg">{Status === "waitlist" && Props.Status === "waitlist" && Props.Position ? T("You are number {n} on the waitlist", { n: Props.Position }) : Say(Status)}</h2>
-			<div role="group" aria-label={T("Your answer")} aria-busy={IsWorking} className="flex flex-wrap gap-1.5">
+			<div role="group" data-accent="green" aria-label={T("Your answer")} aria-busy={IsWorking} className="flex flex-wrap gap-1.5">
 				{Options.map((Option) => (
 					<button key={Option.Value} type="button" aria-pressed={Option.IsOn} aria-disabled={IsWorking || undefined} onClick={() => Choose(Option.Value)} className={Cx("flex h-11 min-w-0 flex-auto items-center justify-center gap-1.5 rounded-md border px-2 text-sm font-medium transition-colors", !Option.IsOn ? "border-line-strong/55 bg-surface hover:bg-hover" : Option.Value === "declined" ? "border-line-strong bg-sunken" : Status === "going" ? "border-brand bg-brand text-on-brand" : "border-brand bg-brand-soft text-brand-ink")}>
 						{Option.IsOn && <Option.Icon className="size-4 shrink-0" aria-hidden />}

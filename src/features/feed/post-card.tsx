@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, BellOff, BellRing, CalendarClock, CircleHelp, EyeOff, Flag, Landmark, Languages, Link2, Lock, LockOpen, MapPin, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Share2, ShieldX, SquareArrowOutUpRight, Trash2, UserMinus, UserPlus, VolumeX } from "lucide-react";
+import { Ban, BellOff, BellRing, CalendarClock, CircleHelp, EyeOff, Flag, Info, Landmark, Languages, Link2, Lock, LockOpen, MapPin, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Share2, ShieldX, SquareArrowOutUpRight, Trash2, UserMinus, UserPlus, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -141,6 +141,7 @@ export function PostCard(Props: PostCardProps) {
 					<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 leading-snug">
 						{Post.IsOfficial ? <Link href={`/c/${Post.Community.Slug}`} className="inline-flex min-h-6 items-center font-semibold hover:underline">{Post.Community.Name}</Link> : Author ? <Link href={`/u/${Author.Id}`} className="inline-flex min-h-6 items-center font-semibold hover:underline">{Name}</Link> : <span className="font-semibold text-muted">{Name}</span>}
 						{Post.IsOfficial && <Badge Tone="brand">{T("Official")}</Badge>}
+						{Post.IsClaimingOfficial && <Badge><Info aria-hidden />{T("Not an official notice")}</Badge>}
 						{Post.IsPinned && <span className="inline-flex items-center gap-1 text-xs font-medium text-muted"><Pin className="size-3" aria-hidden />{T("Pinned")}</span>}
 						{Post.IsLocked && <span className="inline-flex items-center gap-1 text-xs font-medium text-muted"><Lock className="size-3" aria-hidden />{T("Locked")}</span>}
 					</p>
@@ -197,7 +198,7 @@ export function PostCard(Props: PostCardProps) {
 				<>
 					<ShareDialog Post={Post} Communities={Props.Communities} IsOpen={Open === "share"} OnClose={() => SetOpen(null)} />
 					<WhyDialog Post={Post} IsOpen={Open === "why"} OnClose={() => SetOpen(null)} />
-					<ReportDialog Target={{ PostId: Post.Id }} CommunityId={Post.Community.Id} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
+					<ReportDialog Target={{ PostId: Post.Id }} Person={IsOther ? { Id: Author.Id, Name } : null} CommunityId={Post.Community.Id} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 					<RemoveDialog Target={{ PostId: Post.Id }} IsOpen={Open === "remove"} OnClose={() => SetOpen(null)} OnDone={Leave} />
 					{IsOther && <ConfirmDialog IsOpen={Open === "block"} OnClose={() => SetOpen(null)} Title={T("Block {name}?", { name: Name })} Description={T("You will not see each other's posts and comments, and you cannot message each other. They are not told. You can undo this in Settings.")} ConfirmLabel={T("Block")} IsDangerous OnConfirm={async () => {
 						const Outcome = await Run(() => ToggleBlock(Author.Id, true), { Success: T("Blocked {name}", { name: Name }) });
@@ -218,6 +219,7 @@ function SharedCard(Props: { Shared: NonNullable<PostView["Shared"]> }) {
 	return (
 		<Link href={Shared.Href ?? `/c/${Shared.CommunitySlug}`} className="block rounded-lg border border-line bg-surface px-4 py-3 transition-colors hover:border-line-strong/60 hover:bg-hover">
 			<span className="block text-sm text-muted">{T("{name} in {community}", { name: Shared.AuthorName || T("Former member"), community: Shared.CommunityName })}</span>
+			{Shared.IsClaimingOfficial && <Badge className="mt-1"><Info aria-hidden />{T("Not an official notice")}</Badge>}
 			{Shared.Title && <span lang={LangOf(Shared.Title, T.Language)} className="mt-1 block font-semibold wrap-anywhere">{Shared.Title}</span>}
 			{Shared.Excerpt && <span lang={LangOf(Shared.Excerpt, T.Language)} className="mt-1 line-clamp-4 whitespace-pre-line wrap-anywhere">{Shared.Excerpt}</span>}
 			{!Shared.Href && <span className="mt-2 block text-sm font-medium text-brand-ink">{T("Join {community} to read the discussion", { community: Shared.CommunityName })}</span>}

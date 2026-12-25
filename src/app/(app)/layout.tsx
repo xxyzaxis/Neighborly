@@ -26,7 +26,7 @@ export default async function AppLayout(Props: { children: ReactNode }) {
 			<Pwa />
 			<Opened />
 			<ShellProvider Communities={Communities} ActiveId={Active}>
-				<div data-accent={Scope.Active?.Accent} className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
+				<div data-accent={Scope.Active?.Accent} className="min-h-dvh lg:grid lg:grid-cols-[clamp(248px,15.5rem,32vw)_minmax(0,1fr)]">
 					<a href="#content" className="sr-only z-50 rounded-md bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{T("Skip to content")}</a>
 					<SideBar Person={Person} />
 					<div className="flex min-w-0 flex-col">

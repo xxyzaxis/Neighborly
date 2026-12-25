@@ -33,7 +33,7 @@ export function ShellProvider(Props: { Communities: ShellCommunity[]; ActiveId: 
 			return;
 		}
 		SetNext(Id);
-		Announce(T("Now showing {name}", { name: Find(Id)?.Name ?? T("All my communities") }));
+		Announce(T("Now showing {name}", { name: Find(Id)?.Name ?? T("All communities") }));
 		Start(async () => {
 			await SwitchCommunity(Id);
 			startTransition(() => (Page || Slug ? Router.push("/home") : Router.refresh()));

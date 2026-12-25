@@ -25,7 +25,7 @@ export default async function InvitationPage(Props: { params: Promise<{ Code: st
 		if (Caught instanceof AppError && Caught.Code === "rate_limited") return "busy" as const;
 		throw Caught;
 	});
-	if (Found === "busy" || !Found || (Found.State !== "active" && Found.Status !== "active")) {
+	if (Found === "busy" || !Found || (Found.State !== "active" && Found.Status !== "active" && Found.Status !== "pending")) {
 		return (
 			<div className="mx-auto w-full max-w-[420px] px-5 py-14 sm:py-20">
 				<h1 className="text-3xl">{Found === "busy" ? T("Too many tries") : Found ? T("This invitation no longer works") : T("We do not know this code")}</h1>

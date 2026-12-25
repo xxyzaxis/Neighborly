@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import { Button, IconButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
@@ -32,7 +33,7 @@ function Pin(Props: { Map: LibreMap; Lat: number; Lng: number; Anchor?: "center"
 function Fit(Map: LibreMap, Points: { Lat: number; Lng: number }[], IsInstant: boolean) {
 	if (Points.length === 0) return;
 	const Bounds = Points.reduce((All, Point) => All.extend([Point.Lng, Point.Lat]), new LngLatBounds());
-	Map.fitBounds(Bounds, { padding: { top: 56, right: 72, bottom: 56, left: 48 }, maxZoom: 16, animate: !IsInstant });
+	Map.fitBounds(Bounds, { padding: { top: 56, right: 96, bottom: 56, left: 48 }, maxZoom: 16, animate: !IsInstant });
 }
 
 export default function MapCanvas(Props: MapViewProps) {
@@ -187,7 +188,7 @@ export default function MapCanvas(Props: MapViewProps) {
 							<li key={Point.Id}>
 								<Link href={Point.Href} className={Cx("flex items-center gap-3 p-3 hover:bg-hover", Position === 0 && "pr-12")}>
 									{Point.MediaId ? <img src={MediaUrl(Point.MediaId, 160)} alt="" className="size-14 shrink-0 rounded-md bg-sunken object-cover" /> : <KindIcon Kind={Point.Kind} />}
-									<span className="min-w-0"><span className="line-clamp-2 font-medium">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle || T(KindLabels[Point.Kind])}</span></span>
+									<span className="min-w-0"><span lang={LangOf(Point.Title, T.Language)} className="line-clamp-2 font-medium">{Point.Title}</span><span className="block truncate text-sm text-muted">{Point.Subtitle || T(KindLabels[Point.Kind])}</span></span>
 								</Link>
 							</li>
 						))}

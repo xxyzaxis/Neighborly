@@ -2,6 +2,7 @@ import { Clock, HandHeart, MapPin, MessageCircle, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { Chips } from "@/features/market/chips";
 import { SearchBox } from "@/features/market/filters";
 import { HelpIcons } from "@/features/market/icons";
@@ -28,12 +29,12 @@ function Ask(Props: { T: Translate; Item: HelpCard; ShowCommunity: boolean }) {
 		<li className="group relative flex gap-3.5 py-5 sm:gap-4">
 			<Avatar Name={Item.AuthorName} Image={Item.AuthorImage} Size="md" className="sm:size-11" />
 			<div className="min-w-0 flex-1">
-				<p className="text-sm text-muted"><span className="font-medium text-ink">{Item.AuthorName}</span> {Item.Direction === "offer" ? T("is happy to help") : T("could use a hand")} · <Ago Value={Item.CreatedAt} Language={T.Language} />{Props.ShowCommunity && <> · {Item.CommunityName}</>}</p>
-				<h2 className="mt-0.5 text-lg"><Link href={`/help/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">{Item.Title}</Link></h2>
-				{Item.Description && <p className="mt-1 line-clamp-2 max-w-prose break-words text-ink/85">{Item.Description}</p>}
+				<p className="text-sm text-muted"><span className="font-medium text-ink">{Item.AuthorName}</span> {Item.Direction === "offer" ? T("offers help") : T("needs help")} · <Ago Value={Item.CreatedAt} Language={T.Language} />{Props.ShowCommunity && <> · {Item.CommunityName}</>}</p>
+				<h2 className="mt-0.5 text-lg"><Link lang={LangOf(Item.Title, T.Language)} href={`/help/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">{Item.Title}</Link></h2>
+				{Item.Description && <p lang={LangOf(Item.Description, T.Language)} className="mt-1 line-clamp-2 max-w-prose break-words text-ink/85">{Item.Description}</p>}
 				<p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted [&_svg]:size-3.5">
-					{Item.Timing && <span className="inline-flex items-center gap-1.5"><Clock aria-hidden />{Item.Timing}</span>}
-					{Item.Area && <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden />{Item.Area}</span>}
+					{Item.Timing && <span className="inline-flex items-center gap-1.5"><Clock aria-hidden /><span lang={LangOf(Item.Timing, T.Language)}>{Item.Timing}</span></span>}
+					{Item.Area && <span className="inline-flex items-center gap-1.5"><MapPin aria-hidden /><span lang={LangOf(Item.Area, T.Language)}>{Item.Area}</span></span>}
 					{IsBusy ? <Badge Tone="brand">{T("Someone is on it")}</Badge> : Item.ResponseCount > 0 ? <span className="inline-flex items-center gap-1.5 text-brand-ink"><MessageCircle aria-hidden />{T.Count(Item.ResponseCount, "{n} neighbor answered", "{n} neighbors answered")}</span> : <span>{Item.Direction === "offer" ? T("Nobody has asked yet") : T("Be the first to answer")}</span>}
 				</p>
 			</div>
@@ -54,15 +55,15 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 		<div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_290px]">
 			<div className="min-w-0">
 				<header>
-					<h1 className="max-w-lg text-2xl sm:text-3xl">{T("Neighbors helping neighbors")}</h1>
-					<p className="mt-2 max-w-prose text-muted">{T("Ask for a hand or offer one. No fees, no ratings, just people who live nearby.")}</p>
+					<h1 className="max-w-lg text-2xl">{T("Neighbors helping neighbors")}</h1>
+					<p className="mt-2 max-w-prose text-muted">{T("Ask for help or offer it. No fees, no ratings, just people who live nearby.")}</p>
 					<div className="mt-4 flex flex-wrap gap-2">
 						<LinkButton href="/help/new" Kind="primary" Icon={<Plus />}>{T("Ask for help")}</LinkButton>
 						<LinkButton href="/help/new?kind=offer" Icon={<HandHeart />}>{T("Offer help")}</LinkButton>
 					</div>
 				</header>
 				<div className="mt-7 flex flex-col-reverse gap-x-6 gap-y-2 xl:flex-row xl:items-end">
-					<Tabs Label={T("Requests and offers")} className="min-w-0 flex-1" Items={[{ Label: T("Could use a hand"), Href: At({ show: undefined }), IsActive: Direction === "request" }, { Label: T("Happy to help"), Href: At({ show: "offers" }), IsActive: Direction === "offer" }]} />
+					<Tabs Label={T("Requests and offers")} className="min-w-0 flex-1" Items={[{ Label: T("Needs help"), Href: At({ show: undefined }), IsActive: Direction === "request" }, { Label: T("Offers help"), Href: At({ show: "offers" }), IsActive: Direction === "offer" }]} />
 					<SearchBox Label={Direction === "offer" ? T("Search offers") : T("Search requests")} className="sm:max-w-xs xl:mb-1.5 xl:w-56" />
 				</div>
 				<Chips Label={T("Kind of help")} className="mt-3" Items={[{ Label: T("Everything"), Href: At({ category: undefined }), IsOn: !Query.category }, ...Object.entries(HelpCategories).map(([Key, Label]) => {
@@ -80,7 +81,7 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 				{Mine.length > 0 && (
 					<section>
 						<h2 className="text-base">{T("You are part of")}</h2>
-						<ul className="mt-2 divide-y divide-line border-y border-line">{Mine.map((Item) => <li key={Item.Id}><Link href={`/help/${Item.Id}`} className="group block py-3"><span className="block font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span><span className="text-sm text-muted">{Item.IsMine ? T("Yours") : Item.HelperId === Viewer.Id ? T("You are helping") : T("You answered")} · {T(HelpStatuses[Item.Status])}</span></Link></li>)}</ul>
+						<ul className="mt-2 divide-y divide-line border-y border-line">{Mine.map((Item) => <li key={Item.Id}><Link href={`/help/${Item.Id}`} className="group block py-3"><span lang={LangOf(Item.Title, T.Language)} className="block font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span><span className="text-sm text-muted">{Item.IsMine ? T("Yours") : Item.HelperId === Viewer.Id ? T("You are helping") : T("You answered")} · {T(HelpStatuses[Item.Status])}</span></Link></li>)}</ul>
 					</section>
 				)}
 				{Thanks.Notes.length > 0 && (
@@ -91,7 +92,7 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 							{Thanks.Notes.map((Note) => (
 								<li key={Note.Id}>
 									<Link href={`/help/${Note.Id}`} className="group block">
-										<blockquote className="line-clamp-4 border-l-2 border-clay pl-3 leading-relaxed break-words">{Note.Note}</blockquote>
+										<blockquote lang={LangOf(Note.Note, T.Language)} className="line-clamp-4 border-l-2 border-clay pl-3 leading-relaxed break-words">{Note.Note}</blockquote>
 										<p className="mt-1.5 pl-3.5 text-sm text-muted group-hover:text-ink">{T("{author} to {helper}", { author: Note.AuthorName.split(" ")[0]!, helper: Note.HelperName })}</p>
 									</Link>
 								</li>

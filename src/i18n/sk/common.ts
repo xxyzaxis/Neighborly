@@ -60,7 +60,6 @@ export const Common: Record<string, string> = {
 	Search: "Hľadať",
 	Create: "Vytvoriť",
 	Main: "Hlavná navigácia",
-	"All my communities": "Všetky moje komunity",
 	"About {name}": "O komunite {name}",
 	"Manage community": "Spravovať komunitu",
 	"Find or start a community": "Nájsť alebo založiť komunitu",
@@ -228,4 +227,6 @@ export const Common: Record<string, string> = {
 	"Business listing": "Záznam podniku",
 	Municipal: "Mesto a obec",
 	Organization: "Organizácia",
+	"Main menu": "Hlavná ponuka",
+	"{name}. Your account": "{name}. Váš účet",
 };

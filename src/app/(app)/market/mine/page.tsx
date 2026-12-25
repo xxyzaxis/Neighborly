@@ -2,10 +2,12 @@ import { Tag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { StatusText } from "@/features/market/labels";
 import { RenewButton } from "@/features/market/listing-controls";
 import { ListingTypes } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
+import { ListMyCommunities } from "@/server/permissions";
 import { ListMyListings, type ListingCard } from "@/server/services/listings";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
@@ -20,7 +22,8 @@ export default async function MyListingsPage() {
 	const [Viewer, T] = await Promise.all([RequirePageViewer(), GetT()]);
 	const Listings = await ListMyListings(Viewer);
 	const Short = (Value: Date) => FormatDate(Value, T.Language, { day: "numeric", month: "short" });
-	const NeedsRenewal = (Item: ListingCard) => Item.Status === "expired" || (["available", "reserved"].includes(Item.Status) && Item.ExpiresAt.getTime() < Date.now() + 5 * 86_400_000);
+	const Mine = new Set((await ListMyCommunities(Viewer.Id)).map((Community) => Community.Id));
+	const NeedsRenewal = (Item: ListingCard) => Mine.has(Item.CommunityId) && (Item.Status === "expired" || (["available", "reserved"].includes(Item.Status) && Item.ExpiresAt.getTime() < Date.now() + 5 * 86_400_000));
 	const Groups = [
 		{ Heading: T("Active"), Items: Listings.filter((Item) => ["available", "reserved"].includes(Item.Status)) },
 		{ Heading: T("Ended"), Items: Listings.filter((Item) => Item.Status === "expired") },
@@ -38,10 +41,11 @@ export default async function MyListingsPage() {
 							<li key={Item.Id} className="flex items-center gap-4 py-3">
 								{Item.CoverId ? <img src={MediaUrl(Item.CoverId, 160)} alt="" loading="lazy" className="size-14 rounded-md bg-sunken object-cover" /> : <span aria-hidden className="size-14 shrink-0 rounded-md bg-sunken" />}
 								<div className="min-w-0 flex-1">
-									<h3 className="truncate text-base font-medium tracking-normal"><Link href={`/market/${Item.Id}`} className="hover:underline hover:underline-offset-2">{Item.Title}</Link></h3>
+									<h3 className="truncate text-base font-medium tracking-normal"><Link lang={LangOf(Item.Title, T.Language)} href={`/market/${Item.Id}`} className="hover:underline hover:underline-offset-2">{Item.Title}</Link></h3>
 									<p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
 										<Badge Tone={Item.Status === "available" ? "brand" : Item.Status === "reserved" ? "amber" : "neutral"}>{StatusText(T, Item.Type, Item.Status)}</Badge>
 										<span>{T(ListingTypes[Item.Type])}</span>
+										{!Mine.has(Item.CommunityId) && <span>{T("You are no longer in {community}", { community: Item.CommunityName })}</span>}
 										{["available", "reserved"].includes(Item.Status) && <span>{T("Ends {date}", { date: Short(Item.ExpiresAt) })}</span>}
 									</p>
 								</div>

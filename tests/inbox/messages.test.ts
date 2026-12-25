@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
+import type { AppError } from "@/server/errors";
 import { ReadMedia } from "@/server/media";
 import { AnswerRequest, ClearThread, DeleteMessage, ListConversations, MarkThreadRead, MuteThread, PurgeClearedMessages, ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
 import type { Viewer } from "@/server/session";
@@ -67,25 +68,83 @@ describe("who may write to whom", () => {
 		await expect(Start(await MakeUser(), Cal, { Context: { ListingId: await MakeListing(Cal) } })).rejects.toMatchObject({ Code: "not_found" });
 	});
 
-	it("keeps a declined request closed for the sender", async () => {
-		const Stranger = await MakeUser();
-		const { ConversationId } = await Start(Stranger, Ben);
-		await AnswerRequest(Ben, ConversationId, false);
-		await expect(Send(Stranger, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
-		await expect(Start(Stranger, Ben)).rejects.toMatchObject({ Code: "forbidden" });
-		expect((await ListConversations(Ben, "requests")).Items).toHaveLength(0);
-		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
+	const Attempt = (Work: Promise<unknown>) => Work.then(() => "ok", (Caught: AppError) => [Caught.Code, Caught.message]);
+	const Shown = ({ Id: _Id, Messages, ...View }: Awaited<ReturnType<typeof ReadThread>>, Partner: Viewer) => ({ ...View, Person: View.Person?.Id === Partner.Id, Messages: Messages.map(({ Id: _Unused, CreatedAt: _At, ...Item }) => Item) });
+
+	it("shows the sender of a declined request exactly what a waiting sender sees", async () => {
+		const Story = async (IsDeclined: boolean) => {
+			const [Stranger, Receiver] = [await MakeUser(), await MakeMember(Home)];
+			const { ConversationId } = await Start(Stranger, Receiver);
+			if (IsDeclined) await AnswerRequest(Receiver, ConversationId, false);
+			const Photo = await MakePhoto(Stranger);
+			const Steps = [
+				Shown(await ReadThread(Stranger, ConversationId), Receiver),
+				await Attempt(Send(Stranger, ConversationId, "Hello?")),
+				await Attempt(SendMessage(Stranger, { ConversationId, Id: crypto.randomUUID(), Body: "", MediaId: Photo })),
+				(await Start(Stranger, Receiver, { Body: "Again" })).ConversationId === ConversationId,
+				await Attempt(Send(Stranger, ConversationId, "One too many")),
+				await Attempt(Start(Stranger, Receiver)),
+				Shown(await ReadThread(Stranger, ConversationId), Receiver),
+				(await ListConversations(Stranger)).Items.map((Item) => [Item.PersonId === Receiver.Id, Item.Preview, Item.IsMine]),
+				await Db.$count(Tables.Notifications, eq(Tables.Notifications.UserId, Stranger.Id)),
+			];
+			return { Steps, Receiver, ConversationId };
+		};
+		const [Waiting, Declined] = [await Story(false), await Story(true)];
+		expect(Declined.Steps).toEqual(Waiting.Steps);
+		expect((await ListConversations(Declined.Receiver, "requests")).Items).toHaveLength(0);
+		expect((await CountUnread(Declined.Receiver.Id)).Messages).toBe(0);
+		expect((await ReadThread(Declined.Receiver, Declined.ConversationId)).Messages.map((Item) => Item.Body)).toEqual(["Hello"]);
+		expect(await Db.$count(Tables.Notifications, eq(Tables.Notifications.UserId, Declined.Receiver.Id))).toBe(1);
+	});
+
+	it("never delivers what was written while blocked, and does not tell the sender", async () => {
+		const Story = async (IsBlocked: boolean) => {
+			const [Sender, Receiver] = [await MakeMember(Home), await MakeMember(Home)];
+			const { ConversationId } = await Start(Sender, Receiver);
+			await Send(Receiver, ConversationId, "Hi");
+			if (IsBlocked) await Db.insert(Tables.Blocks).values({ BlockerId: Receiver.Id, BlockedId: Sender.Id });
+			const Steps = [
+				(await CountUnread(Sender.Id)).Messages,
+				await Attempt(Send(Sender, ConversationId, "Are you there?")),
+				(await Start(Sender, Receiver, { Body: "Answer me" })).ConversationId === ConversationId,
+				(await Start(Sender, Receiver, { Body: "Lamp?", Context: { ListingId: await MakeListing(Sender) } })).ConversationId === ConversationId,
+				Shown(await ReadThread(Sender, ConversationId), Receiver),
+				(await ListConversations(Sender)).Items.map((Item) => [Item.Preview, Item.Image, Item.IsMine]),
+			];
+			return { Steps, Sender, Receiver, ConversationId };
+		};
+		const [Free, Blocked] = [await Story(false), await Story(true)];
+		expect(Blocked.Steps).toEqual(Free.Steps);
+		expect((await ListConversations(Blocked.Receiver)).Items).toHaveLength(0);
+		await Db.delete(Tables.Blocks).where(eq(Tables.Blocks.BlockerId, Blocked.Receiver.Id));
+		expect((await ListConversations(Blocked.Receiver)).Items.map((Item) => Item.Preview)).toEqual(["Hi"]);
+		expect((await CountUnread(Blocked.Receiver.Id)).Messages).toBe(0);
+		await Send(Blocked.Receiver, Blocked.ConversationId, "Back again");
+		expect((await ReadThread(Blocked.Receiver, Blocked.ConversationId)).Messages.map((Item) => Item.Body)).toEqual(["Hello", "Hi", "Back again"]);
+		expect((await ReadThread(Blocked.Sender, Blocked.ConversationId)).Messages.filter((Item) => Item.IsSeen).map((Item) => Item.Body)).toEqual(["Hello"]);
+	});
+
+	it("keeps an old conversation usable after a request about something else was declined", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		await Send(Ben, ConversationId, "Hi");
+		await Allow(Ben, "requests");
+		const [Room] = await Db.insert(Tables.Conversations).values({ PairKey: crypto.randomUUID() }).returning();
+		await Db.insert(Tables.ConversationMembers).values([{ ConversationId: Room!.Id, UserId: Ana.Id }, { ConversationId: Room!.Id, UserId: Ben.Id, State: "declined" }]);
+		await Start(Ana, Ben, { Body: "Still here" });
+		expect((await ReadThread(Ben, ConversationId)).Messages.map((Item) => Item.Body)).toEqual(["Hello", "Hi", "Still here"]);
 	});
 
 	it("separates blocked people in both directions", async () => {
 		const { ConversationId } = await Start(Ana, Ben);
 		await Db.insert(Tables.Blocks).values({ BlockerId: Ben.Id, BlockedId: Ana.Id });
-		await expect(Send(Ana, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
+		await Send(Ana, ConversationId, "Into silence");
 		await expect(Send(Ben, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
 		await expect(Start(Ben, Ana)).rejects.toMatchObject({ Code: "forbidden" });
 		expect((await ListConversations(Ben)).Items).toHaveLength(0);
 		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
-		expect((await ReadThread(Ana, ConversationId)).Closed).toBe("closed");
+		expect((await ReadThread(Ana, ConversationId)).Closed).toBeNull();
+		expect((await ReadThread(Ben, ConversationId)).Messages.map((Item) => Item.Body)).toEqual(["Hello"]);
 		expect((await ReadThread(Ben, ConversationId)).Closed).toBe("blocked");
 	});
 
@@ -132,8 +191,19 @@ describe("one conversation per pair and subject", () => {
 		await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } });
 		await expect(Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } })).rejects.toThrow("accept your request");
 		await AnswerRequest(Ben, First.ConversationId, false);
-		await expect(Start(Ana, Ben)).rejects.toMatchObject({ Code: "forbidden" });
-		await expect(Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } })).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start(Ana, Ben)).rejects.toThrow("accept your request");
+		await expect(Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } })).rejects.toThrow("accept your request");
+	});
+
+	it("puts a new subject after a refusal into silence", async () => {
+		await Allow(Ben, "requests");
+		await AnswerRequest(Ben, (await Start(Ana, Ben)).ConversationId, false);
+		const Other = await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } });
+		expect((await ReadThread(Ana, Other.ConversationId)).IsPending).toBe(true);
+		expect((await ReadThread(Ben, Other.ConversationId)).Messages).toEqual([]);
+		expect((await ListConversations(Ben, "requests")).Items).toEqual([]);
+		const Invited = await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ben) } });
+		expect((await ListConversations(Ben, "requests")).Items.map((Item) => Item.Id)).toEqual([Invited.ConversationId]);
 	});
 
 	it("lets someone who wrote back be reached about something else", async () => {

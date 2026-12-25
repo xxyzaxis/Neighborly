@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LoadCommunity } from "@/features/community/load";
 import { PostCard } from "@/features/feed/post-card";
 import { QuickCompose } from "@/features/feed/quick-compose";
+import { LangOf } from "@/features/feed/text";
 import { GetT } from "@/server/i18n";
 import { ListMyCommunities } from "@/server/permissions";
 import { ListUpcoming } from "@/server/services/communities";
@@ -31,7 +32,7 @@ export default async function CommunityPage(Props: PageProps) {
 	return (
 		<div className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_264px]">
 			<div className="min-w-0">
-				{IsNew && Member.WelcomeMessage && !After && <Notice Tone="brand" className="mb-4" Action={Member.Rules ? <LinkButton Size="sm" href={`/c/${Slug}/about`}>{T("Read the rules")}</LinkButton> : undefined}><span className="whitespace-pre-line">{Member.WelcomeMessage}</span></Notice>}
+				{IsNew && Member.WelcomeMessage && !After && <Notice Tone="brand" className="mb-4" Action={Member.Rules ? <LinkButton Size="sm" href={`/c/${Slug}/about`}>{T("Read the rules")}</LinkButton> : undefined}><span lang={LangOf(Member.WelcomeMessage, T.Language)} className="whitespace-pre-line">{Member.WelcomeMessage}</span></Notice>}
 				{!After && <QuickCompose Person={Viewer} Community={Card} className="mb-2" />}
 				{Posts.length > 0 ? (
 					<div className="divide-y divide-line">{Posts.map((Post) => <PostCard key={Post.Id} Post={Post} Communities={Options} />)}</div>
@@ -50,13 +51,13 @@ export default async function CommunityPage(Props: PageProps) {
 				{Events.length > 0 && (
 					<section>
 						<h2 className="text-sm font-semibold">{T("Coming up")}</h2>
-						<ul className="mt-2 space-y-3">{Events.map((Item) => <li key={Item.Id}><Link href={`/events/${Item.Id}`} className="group block"><span className="block text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span><span className={Item.IsCancelled ? "text-muted line-through" : "font-medium group-hover:underline"}>{Item.Title}</span>{Item.IsCancelled && <span className="block text-sm font-medium text-danger">{T("Cancelled")}</span>}</Link></li>)}</ul>
+						<ul className="mt-2 space-y-3">{Events.map((Item) => <li key={Item.Id}><Link href={`/events/${Item.Id}`} className="group block"><span className="block text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span><span lang={LangOf(Item.Title, T.Language)} className={Item.IsCancelled ? "text-muted line-through" : "font-medium group-hover:underline"}>{Item.Title}</span>{Item.IsCancelled && <span className="block text-sm font-medium text-danger">{T("Cancelled")}</span>}</Link></li>)}</ul>
 					</section>
 				)}
 				{Card.Description && (
 					<section>
 						<h2 className="text-sm font-semibold">{T("About")}</h2>
-						<p className="mt-1.5 line-clamp-6 text-sm whitespace-pre-line text-muted">{Card.Description}</p>
+						<p lang={LangOf(Card.Description, T.Language)} className="mt-1.5 line-clamp-6 text-sm whitespace-pre-line text-muted">{Card.Description}</p>
 						<Link href={`/c/${Slug}/about`} className="mt-1 inline-flex min-h-9 items-center text-sm font-medium text-brand-ink hover:underline">{T("About and rules")}</Link>
 					</section>
 				)}

@@ -5,8 +5,10 @@ import type { ReactNode } from "react";
 
 import { BusinessImage, CategoryLabel, FormatDistance, OpenText, RatingText } from "@/features/business/parts";
 import { NewsSlot, SponsoredSlot } from "@/features/business/sponsored-slot";
+import { LangOf } from "@/features/feed/text";
+import { ListingIcons } from "@/features/market/icons";
 import { PriceText } from "@/features/market/labels";
-import { CommunityKinds } from "@/lib/catalog";
+import { CommunityKinds, ListingTypes } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { GetOrigin } from "@/server/services/businesses";
@@ -32,6 +34,11 @@ function Section(Props: { Title: string; Href?: string; Label?: string; children
 	);
 }
 
+function NoPhoto(Props: { Category: string; Label: string }) {
+	const Icon = ListingIcons[Props.Category as keyof typeof ListingIcons] ?? ListingIcons.other;
+	return <span aria-hidden className="flex aspect-[4/3] flex-col items-center justify-center gap-1.5 rounded-md bg-sunken text-line-strong"><Icon className="size-7 stroke-[1.3]" /><span className="text-sm font-medium text-muted">{Props.Label}</span></span>;
+}
+
 export default async function DiscoverPage() {
 	const [Viewer, T] = await Promise.all([RequirePageViewer(), GetT()]);
 	const Scope = await GetScope(Viewer.Id);
@@ -40,7 +47,7 @@ export default async function DiscoverPage() {
 	const { Counts } = Found;
 	const Sections = [
 		{ Label: T("Marketplace"), Hint: Counts.Listings > 0 ? T.Count(Counts.Listings, "{n} thing available", "{n} things available") : T("Sell, give, or lend"), Href: "/market", Icon: Tag },
-		{ Label: T("Help"), Hint: Counts.Help > 0 ? T.Count(Counts.Help, "{n} open request", "{n} open requests") : T("Ask or lend a hand"), Href: "/help", Icon: HandHeart },
+		{ Label: T("Help"), Hint: Counts.Help > 0 ? T.Count(Counts.Help, "{n} open request", "{n} open requests") : T("Ask for or offer help"), Href: "/help", Icon: HandHeart },
 		{ Label: T("Events"), Hint: Found.Upcoming[0] ? T("Next: {date}", { date: FormatDate(Found.Upcoming[0].StartsAt, T.Language, { weekday: "short", day: "numeric", month: "short" }) }) : T("See what is planned"), Href: "/events", Icon: CalendarDays },
 		{ Label: T("Directory"), Hint: T("Shops and services"), Href: "/directory", Icon: Store },
 		{ Label: T("Communities"), Hint: T("Find or start one"), Href: "/communities", Icon: Users },
@@ -57,7 +64,7 @@ export default async function DiscoverPage() {
 						<li key={Item.Href}>
 							<Link href={Item.Href} className="-mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 py-1.5 hover:bg-hover">
 								<Item.Icon className="size-5 shrink-0 text-brand" strokeWidth={1.75} aria-hidden />
-								<span className="min-w-0"><span className="block truncate font-medium">{Item.Label}</span><span className="block truncate text-sm text-muted">{Item.Hint}</span></span>
+								<span className="min-w-0"><span className="line-clamp-2 font-medium">{Item.Label}</span><span className="line-clamp-2 text-sm text-muted">{Item.Hint}</span></span>
 							</Link>
 						</li>
 					))}
@@ -75,7 +82,7 @@ export default async function DiscoverPage() {
 										<Link href={`/events/${Item.Id}`} className="group flex items-center gap-4 py-3">
 											<span className="w-11 shrink-0 text-center"><span className="block text-xs font-medium text-clay uppercase">{FormatDate(Item.StartsAt, T.Language, { month: "short" })}</span><span className="block text-xl leading-tight font-semibold tabular-nums">{FormatDate(Item.StartsAt, T.Language, { day: "numeric" }).replace(".", "")}</span></span>
 											<span className="min-w-0 flex-1">
-												<span className="line-clamp-2 font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span>
+												<span lang={LangOf(Item.Title, T.Language)} className="line-clamp-2 font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span>
 												<span className="block truncate text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "long", hour: "numeric", minute: "2-digit" })}{Item.Venue && `, ${Item.Venue}`}</span>
 												<span className="block truncate text-sm text-muted">{Item.CommunityName}{Item.Going > 0 && `, ${T.Count(Item.Going, "{n} going", "{n} going")}`}</span>
 											</span>
@@ -92,9 +99,9 @@ export default async function DiscoverPage() {
 								{Found.Market.map((Item) => (
 									<li key={Item.Id} className="min-w-0">
 										<Link href={`/market/${Item.Id}`} className="group block">
-											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-[4/3] w-full rounded-md bg-sunken object-cover" /> : <span aria-hidden className="flex aspect-[4/3] items-center justify-center rounded-md bg-sunken text-muted"><Tag className="size-6" strokeWidth={1.5} /></span>}
-											<span className="mt-1.5 block truncate text-sm font-medium group-hover:underline">{Item.Title}</span>
-											<span className="block truncate text-sm text-muted">{PriceText(T, Item)}</span>
+											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-[4/3] w-full rounded-md bg-sunken object-cover" /> : <NoPhoto Category={Item.Category} Label={T(ListingTypes[Item.Type])} />}
+											<span lang={LangOf(Item.Title, T.Language)} className="mt-1.5 block truncate text-sm font-medium group-hover:underline">{Item.Title}</span>
+											<span className="block truncate text-sm text-muted">{Item.Type === "wanted" && Item.PriceCents !== null && `${T("Wanted")}. `}{PriceText(T, Item)}</span>
 										</Link>
 									</li>
 								))}
@@ -135,7 +142,7 @@ export default async function DiscoverPage() {
 											<span className="min-w-0">
 												<span className="block font-medium group-hover:underline group-hover:underline-offset-2">{Item.Name}{Item.IsVerified && <> <VerifiedMark Label={T("Official organization")} /></>}</span>
 												<span className="block text-sm text-muted">{T(CommunityKinds[Item.Kind])}, {T.Count(Item.Members, "{n} member", "{n} members")}</span>
-												{Item.Description && <span className="mt-0.5 line-clamp-2 text-sm">{Item.Description}</span>}
+												{Item.Description && <span lang={LangOf(Item.Description, T.Language)} className="mt-0.5 line-clamp-2 text-sm">{Item.Description}</span>}
 											</span>
 										</Link>
 									</li>
@@ -147,7 +154,7 @@ export default async function DiscoverPage() {
 					{Found.Help.length > 0 && (
 						<Section Title={T("Neighbors and help")} Href="/help" Label={T("See all")}>
 							<ul className="divide-y divide-line border-t border-line">
-								{Found.Help.map((Item) => <li key={Item.Id}><Link href={`/help/${Item.Id}`} className="group flex items-center gap-3 py-3"><HandHeart className="size-[18px] shrink-0 text-brand" aria-hidden /><span className="min-w-0 flex-1"><span className="line-clamp-2 font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span><span className="block truncate text-sm text-muted">{[Item.Direction === "offer" ? T("Offers help") : T("Needs help"), Item.Timing].filter(Boolean).join(", ")}</span></span></Link></li>)}
+								{Found.Help.map((Item) => <li key={Item.Id}><Link href={`/help/${Item.Id}`} className="group flex items-center gap-3 py-3"><HandHeart className="size-[18px] shrink-0 text-brand" aria-hidden /><span className="min-w-0 flex-1"><span lang={LangOf(Item.Title, T.Language)} className="line-clamp-2 font-medium group-hover:underline group-hover:underline-offset-2">{Item.Title}</span><span className="block truncate text-sm text-muted">{[Item.Direction === "offer" ? T("Offers help") : T("Needs help"), Item.Timing].filter(Boolean).join(", ")}</span></span></Link></li>)}
 							</ul>
 						</Section>
 					)}

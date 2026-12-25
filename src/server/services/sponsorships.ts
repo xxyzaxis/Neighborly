@@ -12,7 +12,7 @@ import { RequireGoodStanding, RequirePlatform } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
-import { BaseLat, BaseLng, RequireOwner } from "./businesses";
+import { PlaceLat, PlaceLng, RequireOwner } from "./businesses";
 
 const Ads = Tables.Sponsorships;
 const Picture = sql<string | null>`coalesce(${Tables.Businesses.LogoId}, ${Tables.Businesses.CoverId})`;
@@ -22,6 +22,8 @@ const Fields = {
 	Title: Ads.Title,
 	Body: Ads.Body,
 	Status: Ads.Status,
+	PriceCents: Ads.PriceCents,
+	PaidCents: Ads.PaidCents,
 	PaidAt: Ads.PaidAt,
 	StartsAt: Ads.StartsAt,
 	EndsAt: Ads.EndsAt,
@@ -35,7 +37,7 @@ const Fields = {
 
 export async function ListSponsorable(Actor: Viewer, BusinessId: string) {
 	await RequireOwner(Actor, BusinessId);
-	const [Business] = await Db.select({ Lat: BaseLat, Lng: BaseLng }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId));
+	const [Business] = await Db.select({ Lat: PlaceLat, Lng: PlaceLng }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId));
 	return Db.select({ Id: Tables.Communities.Id, Name: Tables.Communities.Name, Members: sql<number>`(select count(*)::int from memberships m where m.community_id = "communities"."id" and m.status = 'active')` })
 		.from(Tables.Communities)
 		.where(and(isNull(Tables.Communities.DeletedAt), eq(Tables.Communities.Privacy, "public"), inArray(Tables.Communities.Kind, ["neighborhood", "group"]), Business && Business.Lat !== null && Business.Lng !== null ? or(isNull(Tables.Communities.Lat), and(sql`abs(${Tables.Communities.Lat} - ${Business.Lat}::float8) < 0.3`, sql`abs(${Tables.Communities.Lng} - ${Business.Lng}::float8) < 0.45`)) : undefined))
@@ -103,8 +105,12 @@ async function LoadForStaff(SponsorshipId: string) {
 	return Found;
 }
 
-export async function DecideSponsorship(Actor: Viewer, SponsorshipId: string, Input: { IsApproved: boolean; Note?: string }) {
+const Price = z.number("Enter the price you agreed on, for example 40.").int().min(100, "Enter a price of at least 1 euro.").max(10_000_000, "Enter a price of at most 100,000 euros.");
+const InEuros = (Cents: number) => `€${(Cents / 100).toLocaleString("en-US", { minimumFractionDigits: Cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+export async function DecideSponsorship(Actor: Viewer, SponsorshipId: string, Input: { IsApproved: boolean; Note?: string; PriceCents?: number | null }) {
 	RequirePlatform(Actor, "moderator");
+	const Agreed = Price.nullish().parse(Input.PriceCents) ?? null;
 	const Note = z.string().trim().max(500, "This text is too long. Shorten it a little.").parse(Input.Note ?? "");
 	if (!Input.IsApproved && !Note) throw new AppError("Give the person a reason.", "invalid", "Note");
 	const { Ad, Business: { Id: BusinessId } } = await LoadForStaff(SponsorshipId);
@@ -112,25 +118,29 @@ export async function DecideSponsorship(Actor: Viewer, SponsorshipId: string, In
 		const [Locked] = await Change.select().from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId)).for("update");
 		const Business = Locked!;
 		if (Business.OwnerId === Actor.Id) throw new AppError("You cannot decide your own request.", "forbidden");
+		const [Current] = await Change.select({ PriceCents: Ads.PriceCents, PaidAt: Ads.PaidAt }).from(Ads).where(eq(Ads.Id, SponsorshipId)).for("update");
+		const PriceCents = Current?.PaidAt ? Current.PriceCents : (Agreed ?? Current?.PriceCents ?? null);
+		if (Input.IsApproved && PriceCents === null && !Current?.PaidAt) throw new AppError("Enter the price you agreed on, for example 40.", "invalid", "PriceCents");
 		const Waited = sql`case when ${Ads.PaidAt} is null or ${Ads.PausedAt} is null then interval '0' else greatest(interval '0', now() - greatest(${Ads.PausedAt}, ${Ads.StartsAt})) end`;
-		const Shown = { ShownName: Business.Name, ShownCategory: Business.Category, ShownMediaId: Business.LogoId ?? Business.CoverId, EndsAt: sql`${Ads.EndsAt} + ${Waited}` };
+		const Shown = { PriceCents, ShownName: Business.Name, ShownCategory: Business.Category, ShownMediaId: Business.LogoId ?? Business.CoverId, EndsAt: sql`${Ads.EndsAt} + ${Waited}` };
 		const Changed = await Change.update(Ads).set({ Status: Input.IsApproved ? "approved" : "rejected", PausedAt: null, ...(Input.IsApproved ? Shown : {}) }).where(and(eq(Ads.Id, SponsorshipId), IsWaiting)).returning({ Id: Ads.Id });
 		if (Changed.length === 0) throw new AppError("Someone already decided this.", "conflict");
-		if (Business.OwnerId) await Notify([Business.OwnerId], { Kind: "business", Template: Input.IsApproved ? "Your sponsorship \"{title}\" was approved" : "Your sponsorship \"{title}\" was not approved: {reason}", Params: { title: Ad.Title, reason: Note }, Href: `/directory/${Business.Slug}/manage/sponsorships` }, Change);
-		await Audit(Actor.Id, Input.IsApproved ? "sponsorship.approved" : "sponsorship.rejected", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId, Data: { Note } }, Change);
+		if (Business.OwnerId) await Notify([Business.OwnerId], { Kind: "business", Template: Input.IsApproved ? (PriceCents === null || Current?.PaidAt ? "Your sponsorship \"{title}\" was approved" : "Your sponsorship \"{title}\" was approved for {price}. It starts after we receive the payment.") : "Your sponsorship \"{title}\" was not approved: {reason}", Params: { title: Ad.Title, reason: Note, price: InEuros(PriceCents ?? 0) }, Href: `/directory/${Business.Slug}/manage/sponsorships` }, Change);
+		await Audit(Actor.Id, Input.IsApproved ? "sponsorship.approved" : "sponsorship.rejected", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId, Data: { Title: Ad.Title, Note, ...(Input.IsApproved ? { PriceCents } : {}) } }, Change);
 	});
 }
 
-export async function RecordSponsorshipPayment(Actor: Viewer, SponsorshipId: string) {
+export async function RecordSponsorshipPayment(Actor: Viewer, SponsorshipId: string, Received?: number | null) {
 	RequirePlatform(Actor, "admin");
 	const { Ad } = await LoadForStaff(SponsorshipId);
 	if (Ad.StoppedAt) throw new AppError("This sponsorship is no longer running.", "conflict");
 	if (Ad.Status !== "approved" || Ad.PausedAt) throw new AppError("Approve the sponsorship before recording a payment.", "conflict");
+	const PaidCents = Price.parse(Received ?? Ad.PriceCents);
 	const Delay = Math.max(0, Date.now() - Ad.StartsAt.getTime());
 	await Db.transaction(async (Change) => {
-		const Changed = await Change.update(Ads).set({ PaidAt: new Date(), StartsAt: new Date(Ad.StartsAt.getTime() + Delay), EndsAt: new Date(Ad.EndsAt.getTime() + Delay) }).where(and(eq(Ads.Id, SponsorshipId), isNull(Ads.PaidAt))).returning({ Id: Ads.Id });
+		const Changed = await Change.update(Ads).set({ PaidAt: new Date(), PaidCents, PriceCents: Ad.PriceCents ?? PaidCents, StartsAt: new Date(Ad.StartsAt.getTime() + Delay), EndsAt: new Date(Ad.EndsAt.getTime() + Delay) }).where(and(eq(Ads.Id, SponsorshipId), isNull(Ads.PaidAt))).returning({ Id: Ads.Id });
 		if (Changed.length === 0) throw new AppError("This is already marked as paid.", "conflict");
-		await Audit(Actor.Id, "sponsorship.paid", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId }, Change);
+		await Audit(Actor.Id, "sponsorship.paid", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId, Data: { Title: Ad.Title, PaidCents } }, Change);
 	});
 }
 

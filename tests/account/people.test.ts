@@ -1,9 +1,11 @@
 import { and, eq } from "drizzle-orm";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
+import { ReadMedia, StoreImage } from "@/server/media";
 import { LoadViewer } from "@/server/session";
-import { ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
+import { AnswerRequest, ListConversationsWith, ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
 import { CreateReport } from "@/server/services/moderation";
 import { ListPriorityUserIds, CreateTicket, ListMyTickets } from "@/server/services/support";
 import { GetProfile, ListIgnored, ListMorePosts, SetBlock, SetFollow, SetMute, UpdatePrivacy, UpdateProfile } from "@/server/services/profiles";
@@ -34,6 +36,32 @@ describe("messages from the profile", () => {
 		await SetBlock(Lucia, Martin.Id, true);
 		expect((await ListIgnored(Lucia)).Blocked).toMatchObject([{ Id: Martin.Id, ConversationId }]);
 		expect(await GetProfile(Lucia, Martin.Id)).toMatchObject({ IsBlocked: true, CanMessage: false, ConversationId });
+	});
+
+	it("lists every conversation with someone you blocked, and takes messages from any of them as evidence", async () => {
+		const { Community, Lucia, Martin } = await Neighbors();
+		await StartConversation(Martin, { UserId: Lucia.Id, Body: "I know where you live" });
+		const [Listing] = await Db.insert(Tables.Listings).values({ CommunityId: Community.Id, SellerId: Martin.Id, Type: "sale", Title: "Bike", Category: "vehicles", ExpiresAt: new Date(Date.now() + 86_400_000) }).returning();
+		const Bike = await StartConversation(Lucia, { UserId: Martin.Id, Body: "Is it for sale?", Context: { ListingId: Listing!.Id } });
+		await SetBlock(Lucia, Martin.Id, true);
+		const { Items } = await ListConversationsWith(Lucia, Martin.Id);
+		expect(Items.map((Item) => [Item.Subject, Item.Said.map((Message) => Message.Body)])).toEqual([["Bike", []], [null, ["I know where you live"]]]);
+		await SendMessage(Martin, { ConversationId: Bike.ConversationId, Id: crypto.randomUUID(), Body: "Unseen" });
+		expect(JSON.stringify(await ListConversationsWith(Lucia, Martin.Id))).not.toContain("Unseen");
+		const { Id } = await CreateReport(Lucia, { Target: { UserId: Martin.Id }, Reason: "harassment", MessageIds: [Items[1]!.Said[0]!.Id] });
+		const [Report] = await Db.select().from(Tables.Reports).where(eq(Tables.Reports.Id, Id));
+		expect(Report!.Snapshot.Body).toContain("I know where you live");
+		expect((await ListConversationsWith(await MakeUser(), Martin.Id)).Items).toEqual([]);
+	});
+
+	it("keeps a declined threat reachable after blocking", async () => {
+		const [Stranger, Person] = [await MakeUser(), await MakeUser()];
+		const { ConversationId } = await StartConversation(Stranger, { UserId: Person.Id, Body: "You will regret this" });
+		await AnswerRequest(Person, ConversationId, false);
+		expect((await GetProfile(Person, Stranger.Id)).ConversationId).toBeNull();
+		await SetBlock(Person, Stranger.Id, true);
+		expect((await GetProfile(Person, Stranger.Id)).ConversationId).toBe(ConversationId);
+		expect((await ListConversationsWith(Person, Stranger.Id)).Items[0]!.Said).toMatchObject([{ Body: "You will regret this" }]);
 	});
 
 	it("attaches only the chosen messages of the reported person", async () => {
@@ -132,6 +160,49 @@ describe("profile visibility", () => {
 	it("lets nobody block, mute, or follow themselves", async () => {
 		const Person = await MakeUser();
 		for (const Work of [SetBlock, SetMute, SetFollow]) await expect(Work(Person, Person.Id, true)).rejects.toThrow();
+	});
+});
+
+describe("profile photos", () => {
+	const Photograph = async (Person: Awaited<ReturnType<typeof MakeUser>>) => {
+		const { Id } = await StoreImage(Person, new File([await sharp({ create: { width: 8, height: 8, channels: 3, background: "#1f6b52" } }).png().toBuffer()], "me.png"));
+		await UpdateProfile(Person, { PhotoId: Id });
+		return Id;
+	};
+	const Sees = async (Reader: Awaited<ReturnType<typeof MakeUser>> | null, Id: string) => (await ReadMedia(Id, Reader, null)) !== null;
+
+	it("are served to neighbors and to people you write with, and to nobody else", async () => {
+		const { Community, Lucia, Martin } = await Neighbors();
+		const Photo = await Photograph(Martin);
+		const [Stranger, Pending, Writer] = [await MakeUser(), await MakeMember(Community.Id, "member", { Status: "pending" }), await MakeUser()];
+		expect([await Sees(null, Photo), await Sees(Stranger, Photo), await Sees(Pending, Photo), await Sees(Writer, Photo)]).toEqual([false, false, false, false]);
+		expect([await Sees(Martin, Photo), await Sees(Lucia, Photo)]).toEqual([true, true]);
+		await StartConversation(Writer, { UserId: Martin.Id, Body: "Hello" });
+		expect(await Sees(Writer, Photo)).toBe(true);
+	});
+
+	it("show people who ask to join to the staff only", async () => {
+		const Community = await MakeCommunity();
+		const [Admin, Member, Asking] = [await MakeMember(Community.Id, "admin"), await MakeMember(Community.Id), await MakeMember(Community.Id, "member", { Status: "pending" })];
+		const Photo = await Photograph(Asking);
+		expect([await Sees(Admin, Photo), await Sees(Member, Photo)]).toEqual([true, false]);
+	});
+
+	it("are visible where the person appears in public, unless one blocked the other", async () => {
+		const { Community, Martin } = await Neighbors();
+		const Stranger = await MakeUser();
+		const Photo = await Photograph(Martin);
+		const Moment = { StartsAt: new Date(), EndsAt: new Date(Date.now() + 3_600_000) };
+		const [Event] = await Db.insert(Tables.Events).values({ CommunityId: Community.Id, OrganizerId: Martin.Id, Title: "Coffee", Category: "gathering", ...Moment }).returning();
+		expect(await Sees(Stranger, Photo)).toBe(false);
+		await Db.update(Tables.Events).set({ Visibility: "public" }).where(eq(Tables.Events.Id, Event!.Id));
+		expect(await Sees(Stranger, Photo)).toBe(true);
+		await SetBlock(Martin, Stranger.Id, true);
+		expect(await Sees(Stranger, Photo)).toBe(false);
+		const Shop = (await Db.insert(Tables.Businesses).values({ Slug: `shop-${Martin.Id}`, Name: "Bakery", Category: "food" }).returning())[0]!;
+		await Db.delete(Tables.Events).where(eq(Tables.Events.Id, Event!.Id));
+		await Db.insert(Tables.BusinessReviews).values({ BusinessId: Shop.Id, AuthorId: Martin.Id, Rating: 5, Body: "Good bread" });
+		expect([await Sees(Stranger, Photo), await Sees(await MakeUser(), Photo)]).toEqual([false, true]);
 	});
 });
 

@@ -18,6 +18,8 @@ const ByPlatform = sql`(${Tables.ModerationActions.CommunityId} is null or exist
 const HasReported = (UserColumn: SQL) => sql`exists (select 1 from reports r left join reports lead on lead.id = ${Tables.ModerationActions.ReportId} where r.reporter_id = ${UserColumn} and (r.id = lead.id or r.post_id = coalesce(${Tables.ModerationActions.PostId}, lead.post_id) or r.comment_id = coalesce(${Tables.ModerationActions.CommentId}, lead.comment_id) or r.message_id = lead.message_id or r.review_id = lead.review_id or r.business_id = lead.business_id or (r.target_user_id = ${Tables.ModerationActions.TargetUserId} and r.resolved_at = lead.resolved_at)))`;
 const CommunityCanDecide = sql`exists (select 1 from memberships d join profiles q on q.user_id = d.user_id where d.community_id = ${Tables.ModerationActions.CommunityId} and d.status = 'active' and d.role in ('admin', 'owner') and d.user_id is distinct from ${Tables.ModerationActions.ModeratorId} and d.user_id <> ${Tables.Appeals.UserId} and not ${HasReported(sql`d.user_id`)} and (q.suspended_until is null or q.suspended_until < now()))`;
 
+const HasOtherAdmin = sql<boolean>`(select count(*) >= 2 from memberships d where d.community_id = ${Tables.ModerationActions.CommunityId} and d.status = 'active' and d.role in ('admin', 'owner') and d.user_id <> ${Tables.ModerationActions.TargetUserId})`;
+
 export async function ListMyDecisions(Actor: Viewer) {
 	const Rows = await Db.select({ Action: Tables.ModerationActions, Appeal: Tables.Appeals, Community: { Name: Tables.Communities.Name, Rules: Tables.Communities.Rules }, Snapshot: Tables.Reports.Snapshot, HasReport: Tables.Reports.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Comment: Tables.Comments.Body, IsPlatform: ByPlatform })
 		.from(Tables.ModerationActions)
@@ -70,7 +72,8 @@ export async function CreateAppeal(Actor: Viewer, ActionId: string, Body: string
 	const IsLocal = Row.CommunityId !== null && !(await IsPlatformAction(Row));
 	const Deciders = IsLocal ? await ListDeciders(Row.Id) : [];
 	const [Community] = Row.CommunityId ? await Db.select({ Slug: Tables.Communities.Slug, Name: Tables.Communities.Name }).from(Tables.Communities).where(eq(Tables.Communities.Id, Row.CommunityId)) : [];
-	if (IsLocal && Deciders.length === 0) await Notify((await ListMemberIds(Row.CommunityId!, "admin")).filter((Id) => Id !== Actor.Id), { Kind: "moderation", CommunityId: Row.CommunityId!, Template: "Neighborly will decide an appeal in {community}, because nobody else there can. Appoint a second administrator so you can decide the next one yourselves.", Params: { community: Community!.Name }, Href: `/c/${Community!.Slug}/manage/members`, GroupKey: `appeals-elsewhere:${Row.CommunityId}` });
+	const Others = IsLocal && Deciders.length === 0 ? (await ListMemberIds(Row.CommunityId!, "admin")).filter((Id) => Id !== Actor.Id) : [];
+	if (Others.length > 0) await Notify(Others, { Kind: "moderation", CommunityId: Row.CommunityId!, ...(Others.length > 1 ? { Template: "Neighborly will decide an appeal in {community}, because every administrator there made the decision or reported it." } : { Template: "Neighborly will decide an appeal in {community}, because nobody else there can. Appoint a second administrator so you can decide the next one yourselves." }), Params: { community: Community!.Name }, Href: `/c/${Community!.Slug}/manage/members`, GroupKey: `appeals-elsewhere:${Row.CommunityId}` });
 	if (Deciders.length > 0) {
 		await Notify(Deciders, { Kind: "moderation", CommunityId: Row.CommunityId!, Template: "Someone appealed a decision in {community}.", Params: { community: Community!.Name }, Href: `/c/${Community!.Slug}/manage/moderation?view=appeals`, GroupKey: `appeals:${Row.CommunityId}` });
 	} else {
@@ -85,7 +88,7 @@ export async function ListAppeals(Actor: Viewer, Options: { CommunityId?: string
 	else RequirePlatform(Actor, "moderator");
 	const Size = 20;
 	const Where = Options.CommunityId ? and(eq(Tables.ModerationActions.CommunityId, Options.CommunityId), sql`not ${ByPlatform}`) : sql`(${ByPlatform} or not ${CommunityCanDecide} or ${Tables.Appeals.CreatedAt} < now() - interval '7 days')`;
-	const Rows = await Db.select({ Appeal: Tables.Appeals, Action: Tables.ModerationActions, Person: { Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image }, Community: { Name: Tables.Communities.Name, Slug: Tables.Communities.Slug }, Snapshot: Tables.Reports.Snapshot, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Comment: Tables.Comments.Body, IsPlatformsTurn: sql<boolean>`(${ByPlatform} or not ${CommunityCanDecide})`, HasReported: HasReported(sql`${Actor.Id}`) })
+	const Rows = await Db.select({ Appeal: Tables.Appeals, Action: Tables.ModerationActions, Person: { Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image }, Community: { Name: Tables.Communities.Name, Slug: Tables.Communities.Slug }, Snapshot: Tables.Reports.Snapshot, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Comment: Tables.Comments.Body, IsPlatformsTurn: sql<boolean>`(${ByPlatform} or not ${CommunityCanDecide})`, IsEveryoneInvolved: HasOtherAdmin, HasReported: HasReported(sql`${Actor.Id}`) })
 		.from(Tables.Appeals)
 		.innerJoin(Tables.ModerationActions, eq(Tables.ModerationActions.Id, Tables.Appeals.ActionId))
 		.innerJoin(Tables.user, eq(Tables.user.id, Tables.Appeals.UserId))
@@ -112,6 +115,7 @@ export async function ListAppeals(Actor: Viewer, Options: { CommunityId?: string
 			IsOwnDecision: Row.Action.ModeratorId === Actor.Id,
 			IsOwnReport: Boolean(Row.HasReported),
 			IsWithPlatform: Boolean(Row.IsPlatformsTurn),
+			IsEveryoneInvolved: Boolean(Row.IsEveryoneInvolved),
 		})),
 	};
 }
@@ -148,7 +152,8 @@ export async function CountOpenAppeals(Actor: Viewer, CommunityId: string) {
 
 export async function CountAppeals(Actor: Viewer, CommunityId: string) {
 	const Seat = await RequireMember(Actor, CommunityId, "moderator");
-	if (!HasRole(Seat.Membership.Role, "admin")) return { Mine: 0, Elsewhere: 0 };
+	if (!HasRole(Seat.Membership.Role, "admin")) return { Mine: 0, Elsewhere: 0, HasOthers: false };
+	const HasOthers = (await ListMemberIds(CommunityId, "admin")).length > 1;
 	const [Row] = await Db.select({ Mine: sql<number>`(count(*) filter (where ${Tables.ModerationActions.ModeratorId} is distinct from ${Actor.Id} and not ${HasReported(sql`${Actor.Id}`)}))::int`, Elsewhere: sql<number>`(count(*) filter (where not ${CommunityCanDecide}))::int` }).from(Tables.Appeals).innerJoin(Tables.ModerationActions, eq(Tables.ModerationActions.Id, Tables.Appeals.ActionId)).where(and(eq(Tables.ModerationActions.CommunityId, CommunityId), eq(Tables.Appeals.Status, "open"), sql`not ${ByPlatform}`, sql`${Tables.Appeals.UserId} <> ${Actor.Id}`));
-	return Row!;
+	return { ...Row!, HasOthers };
 }

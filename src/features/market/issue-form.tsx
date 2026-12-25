@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { CreateIssueAction, FindSimilarAction } from "@/app/(app)/issues/actions";
 import { MapView } from "@/features/discover/map-view";
+import { LangOf } from "@/features/feed/text";
 import { useT } from "@/i18n/client";
 import { IssueCategories, IssueStatuses } from "@/lib/catalog";
 import type { IssueInput } from "@/server/services/issues";
@@ -16,12 +17,12 @@ import { Choices, Field, Input, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
-import { CommunityField } from "./community-field";
+import { CommunityField, HasLimit, type WriterCommunity } from "./community-field";
 import { IssueIcons } from "./icons";
 
 type Similar = { Id: string; Title: string; Location: string; Status: keyof typeof IssueStatuses };
 
-export function IssueForm(Props: { Communities: { Id: string; Name: string }[]; CommunityId: string; Centers: Record<string, { Lat: number; Lng: number }> }) {
+export function IssueForm(Props: { Communities: WriterCommunity[]; CommunityId: string; Centers: Record<string, { Lat: number; Lng: number }> }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
@@ -69,7 +70,7 @@ export function IssueForm(Props: { Communities: { Id: string; Name: string }[]; 
 				{Matches.length > 0 && (
 					<Notice Tone="amber" Title={T("Is it one of these?")}>
 						<p>{T("Already reported nearby. Adding a comment there helps more than a second report.")}</p>
-						<ul className="mt-2 divide-y divide-ink/10">{Matches.map((Row) => <li key={Row.Id}><Link href={`/issues/${Row.Id}`} target="_blank" className="block py-2 hover:underline"><span className="font-medium">{Row.Title}</span><span className="block text-muted">{Row.Location} · {T(IssueStatuses[Row.Status])}</span></Link></li>)}</ul>
+						<ul className="mt-2 divide-y divide-ink/10">{Matches.map((Row) => <li key={Row.Id}><Link href={`/issues/${Row.Id}`} target="_blank" className="block py-2 hover:underline"><span lang={LangOf(Row.Title, T.Language)} className="font-medium">{Row.Title}</span><span lang={LangOf(Row.Location, T.Language)} className="block text-muted">{Row.Location} · {T(IssueStatuses[Row.Status])}</span></Link></li>)}</ul>
 					</Notice>
 				)}
 				<Field Label={T("More about it")} IsOptional={T("optional")} Error={ErrorFor("Description")}><Textarea name="Description" maxLength={3000} placeholder={T("Since when, how serious it is, a lamp or container number")} /></Field>
@@ -83,7 +84,7 @@ export function IssueForm(Props: { Communities: { Id: string; Name: string }[]; 
 			</div>
 			<div className="space-y-3 lg:col-span-2">
 				{Failure && Failure.Field !== "Category" && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
-				<Button type="submit" Kind="primary" Size="lg" IsLoading={IsWorking || IsLeaving}>{T("Send report")}</Button>
+				<Button type="submit" Kind="primary" Size="lg" disabled={HasLimit(Props.Communities, CommunityId)} IsLoading={IsWorking || IsLeaving}>{T("Send report")}</Button>
 			</div>
 		</form>
 	);

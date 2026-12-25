@@ -11,7 +11,7 @@ export function CommunityTabs(Props: { Slug: string; HasNotices: boolean }) {
 	const Root = `/c/${Props.Slug}`;
 	const Items = [
 		{ Label: T("Posts"), Href: Root },
-		...(Props.HasNotices ? [{ Label: T("Notice board"), Href: `${Root}/notices` }] : []),
+		...(Props.HasNotices ? [{ Label: T("Notice board"), Href: `${Root}/notices` }, { Label: T("Documents"), Href: `${Root}/documents` }] : []),
 		{ Label: T("Events"), Href: `${Root}/events` },
 		{ Label: T("Members"), Href: `${Root}/members` },
 		{ Label: T("About and rules"), Href: `${Root}/about` },

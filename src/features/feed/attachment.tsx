@@ -49,7 +49,7 @@ export function AttachmentCard(Props: { Item: Exclude<Attachment, { Kind: "poll"
 		State = Item.Status === "available" ? (Item.Type === "service" ? <Badge Tone="clay">{T(ListingTypes[Item.Type])}</Badge> : null) : <Badge>{T(ListingStatuses[Item.Status])}</Badge>;
 	} else if (Item.Kind === "help") {
 		Lead = IconBox(HandHeart, "bg-plum-soft text-plum");
-		Facts = [Item.Direction === "offer" ? T("Offering help") : T("Needs help"), T(HelpCategories[Item.Category] ?? HelpCategories.other), Item.Timing].filter(Boolean).join(" · ");
+		Facts = [Item.Direction === "offer" ? T("Offers help") : T("Needs help"), T(HelpCategories[Item.Category] ?? HelpCategories.other), Item.Timing].filter(Boolean).join(" · ");
 		State = <Badge Tone={Item.Status === "open" || Item.Status === "responses" ? "plum" : "neutral"}>{T(HelpStatuses[Item.Status])}</Badge>;
 	} else if (Item.Kind === "issue") {
 		Lead = IconBox(TriangleAlert, "bg-amber-soft text-amber");

@@ -16,8 +16,12 @@ export function Avatar(Props: { Name: string; Image?: string | null; Size?: "xs"
 	const Tones = ["bg-brand-soft text-brand-ink", "bg-clay-soft text-clay", "bg-sky-soft text-sky", "bg-plum-soft text-plum", "bg-amber-soft text-amber"];
 	const Tone = Tones[[...Props.Name].reduce((Sum, Letter) => Sum + Letter.charCodeAt(0), 0) % Tones.length];
 	const Shape = Cx(Props.IsSquare ? "rounded-md" : "rounded-full", Props.Size === "xs" ? "size-6 text-[10px]" : Props.Size === "sm" ? "size-8 text-xs" : Props.Size === "lg" ? "size-14 text-lg" : Props.Size === "xl" ? "size-20 text-2xl" : "size-10 text-sm", "shrink-0", Props.className);
-	if (Props.Image) return <img src={Props.Image.includes("/") ? Props.Image : MediaUrl(Props.Image, 160)} alt="" className={Cx(Shape, "bg-sunken object-cover")} />;
-	return <span aria-hidden className={Cx(Shape, Tone, "inline-flex items-center justify-center font-semibold uppercase")}>{Props.Name.split(/\s+/).slice(0, 2).map((Word) => [...Word][0]).join("")}</span>;
+	if (Props.Image && Props.IsSquare) return <img src={MediaUrl(Props.Image, 160)} alt="" className={Cx(Shape, "bg-sunken object-cover")} />;
+	return (
+		<span aria-hidden data-initials={Props.Name.split(/\s+/).slice(0, 2).map((Word) => [...Word][0]).join("")} className={Cx(Shape, Tone, "relative inline-flex items-center justify-center overflow-hidden font-semibold uppercase before:content-[attr(data-initials)]")}>
+			{Props.Image && <img src={Props.Image.includes("/") ? Props.Image : MediaUrl(Props.Image, 160)} alt="" className="absolute inset-0 size-full object-cover" />}
+		</span>
+	);
 }
 
 export function Badge(Props: { Tone?: "neutral" | "brand" | "clay" | "amber" | "danger" | "sky" | "plum"; children: ReactNode; className?: string }) {

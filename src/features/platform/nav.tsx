@@ -43,13 +43,13 @@ export function PlatformNav(Props: { Role: "support" | "moderator" | "admin"; Co
 	const Current = Groups.flatMap((Group) => Group.Items).find((Item) => IsActive(Item.Href));
 	return (
 		<>
-			<Select aria-label={T("Platform section")} className="mb-5 xl:hidden" value={Current?.Href ?? "/platform"} onChange={(Event) => Router.push(Event.target.value)}>
+			<Select aria-label={T("Platform section")} className="mb-5 lg:hidden" value={Current?.Href ?? "/platform"} onChange={(Event) => Router.push(Event.target.value)}>
 				{Groups.map((Group) => {
 					const Options = Group.Items.map((Item) => <option key={Item.Href} value={Item.Href}>{Item.Count > 0 ? `${Item.Label} (${Item.Count})` : Item.Label}</option>);
 					return Group.Label ? <optgroup key={Group.Label} label={Group.Label}>{Options}</optgroup> : Options;
 				})}
 			</Select>
-			<nav aria-label={T("Platform administration")} className="hidden xl:block">
+			<nav aria-label={T("Platform administration")} className="hidden lg:block">
 				<div className="sticky top-8 space-y-4">
 					{Groups.map((Group) => (
 						<div key={Group.Label}>

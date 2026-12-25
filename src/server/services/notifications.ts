@@ -29,6 +29,8 @@ export function IsNotificationFilter(Value: unknown): Value is NotificationFilte
 	return typeof Value === "string" && Object.hasOwn(Groups, Value);
 }
 
+export const LeadsSomewhere = sql`(${Tables.Notifications.Kind} = 'moderation' or ${Tables.Notifications.Href} !~ '^/p/[0-9a-f-]{36}' or exists (select 1 from posts p where p.id = substring(${Tables.Notifications.Href} from '^/p/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')::uuid and p.deleted_at is null and p.removed_at is null))`;
+
 export async function ListNotifications(Actor: Viewer, Filter: NotificationFilter = "all", Before?: string) {
 	const Wanted = Groups[Filter];
 	const Rows = await Db.select({ Row: Tables.Notifications, ActorName: Tables.user.name, ActorImage: Tables.user.image, CommunityName: Tables.Communities.Name })
@@ -40,6 +42,7 @@ export async function ListNotifications(Actor: Viewer, Filter: NotificationFilte
 			eq(Tables.Notifications.InApp, true),
 			ne(Tables.Notifications.Kind, "message"),
 			NotBlocked(Actor.Id, Tables.Notifications.ActorId),
+			LeadsSomewhere,
 			Wanted ? inArray(Tables.Notifications.Kind, Wanted) : undefined,
 			Filter === "unread" ? isNull(Tables.Notifications.ReadAt) : undefined,
 			Before && z.uuid().safeParse(Before).success ? sql`(${Tables.Notifications.CreatedAt}, ${Tables.Notifications.Id}) < (select created_at, id from notifications where id = ${Before} and user_id = ${Actor.Id})` : undefined,

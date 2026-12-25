@@ -49,7 +49,7 @@ export function ReactionButton(Props: { Post: PostView; IsDisabled?: boolean }) 
 				type="button"
 				disabled={Props.IsDisabled}
 				aria-expanded={IsOpen}
-				aria-label={Mine ? T("Your reaction: {name}. Change it", { name: T(ReactionKinds[Mine]) }) : T("React")}
+				aria-label={[Total > 0 && T.Count(Total, "{n} reaction", "{n} reactions"), Mine ? T("Your reaction: {name}. Change it", { name: T(ReactionKinds[Mine]) }) : T("Like, or choose another reaction")].filter(Boolean).join(". ")}
 				onClick={() => {
 					if (!Mine) void Choose("like");
 					SetIsOpen(!IsOpen);
@@ -62,7 +62,6 @@ export function ReactionButton(Props: { Post: PostView; IsDisabled?: boolean }) 
 					return Kind === Current ? null : <Other key={Kind} className={Cx("-ml-0.5 size-3.5", Tones[Kind])} aria-hidden />;
 				})}
 				{Total > 0 && <span className="tabular-nums">{Total}</span>}
-				{Total > 0 && <span className="sr-only">{T.Count(Total, "{n} reaction", "{n} reactions")}</span>}
 			</button>
 			{IsOpen && (
 				<div role="group" aria-label={T("Choose a reaction")} className="absolute bottom-full left-0 z-20 mb-1 flex animate-rise gap-0.5 rounded-lg border border-line bg-surface p-1 shadow-float">

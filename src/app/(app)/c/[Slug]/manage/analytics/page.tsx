@@ -13,7 +13,7 @@ import { GetAnalytics } from "@/server/services/community-analytics";
 import { ButtonClass } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { PageHeader } from "@/ui/display";
-import { FormatDate } from "@/ui/time";
+import { FormatDate, Locale } from "@/ui/time";
 
 type PageProps = { params: Promise<{ Slug: string }>; searchParams: Promise<{ weeks?: string }> };
 
@@ -30,14 +30,15 @@ export default async function AnalyticsPage(Props: PageProps) {
 	const Weeks = Search.weeks === "26" ? 26 : 12;
 	const Data = await GetAnalytics(Viewer, Community.Id, Weeks);
 	const Percent = (Part: number, Whole: number) => (Whole === 0 ? null : Math.round((Part / Whole) * 100));
+	const Share = (Value: number) => (Value / 100).toLocaleString(Locale(T.Language), { style: "percent" });
 	const Took = Percent(Data.TookPart, Data.Members);
 	const Answered = Percent(Data.Answered, Data.Asked);
 	const Average = (Values: number[]) => Math.round(Values.reduce((Sum, Value) => Sum + Value, 0) / Math.max(1, Values.length));
 	const Reply = Data.MedianReplyHours;
 	const Numbers = [
-		{ Label: T("Took part"), Value: Took === null ? T("No data") : `${Took}%`, Hint: T("{n} of {total} members wrote, reacted, or signed up", { n: Data.TookPart, total: Data.Members }) },
+		{ Label: T("Took part"), Value: Took === null ? T("No data") : Share(Took), Hint: T("{n} of {total} members wrote, reacted, or signed up", { n: Data.TookPart, total: Data.Members }) },
 		{ Label: T("Wrote a post"), Value: String(Data.Writers), Hint: T("different people") },
-		{ Label: T("Questions answered"), Value: Answered === null ? T("No data") : `${Answered}%`, Hint: Data.Asked === 0 ? T("nobody asked in this period") : T("{n} of {total}, including requests for help", { n: Data.Answered, total: Data.Asked }) },
+		{ Label: T("Questions answered"), Value: Answered === null ? T("No data") : Share(Answered), Hint: Data.Asked === 0 ? T("nobody asked in this period") : T("{n} of {total}, including requests for help", { n: Data.Answered, total: Data.Asked }) },
 		{ Label: T("First reply"), Value: Reply === null ? T("No data") : Reply < 1 ? T("Under an hour") : Reply < 48 ? T.Count(Math.round(Reply), "{n} hour", "{n} hours") : T.Count(Math.round(Reply / 24), "{n} day", "{n} days"), Hint: T("typical wait") },
 	];
 	return (

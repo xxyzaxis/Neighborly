@@ -55,8 +55,8 @@ export async function NotifyEach(Items: { UserId: string; Params: Record<string,
 	}
 }
 
-export async function ListMemberIds(CommunityId: string, Minimum: "member" | "moderator" | "admin" = "member") {
+export async function ListMemberIds(CommunityId: string, Minimum: "member" | "moderator" | "admin" = "member", Connection: Executor = Db) {
 	const Roles = Minimum === "member" ? (["member", "moderator", "admin", "owner"] as const) : Minimum === "moderator" ? (["moderator", "admin", "owner"] as const) : (["admin", "owner"] as const);
-	const Rows = await Db.select({ Id: Tables.Memberships.UserId }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, [...Roles])));
+	const Rows = await Connection.select({ Id: Tables.Memberships.UserId }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, [...Roles])));
 	return Rows.map((Row) => Row.Id);
 }

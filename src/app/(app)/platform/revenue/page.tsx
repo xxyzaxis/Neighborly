@@ -21,7 +21,7 @@ export default async function RevenuePage() {
 				{ Label: T("Ending"), Value: Price(Revenue.EndingCents), Note: T("cancelled, still running") },
 				{ Label: T("Churn, 30 days"), Value: Revenue.ChurnRate === null ? "–" : Revenue.ChurnRate.toLocaleString(T.Language, { style: "percent", maximumFractionDigits: 1 }), Note: T("{ended} ended, {started} started", { ended: Revenue.Ended, started: Revenue.Started }) },
 			]} />
-			<ColumnChart Title={T("Payments received per month")} Summary={T("This month is still running.")} TickPrefix="€" TickDivisor={100} ValueLabel={T("Received")} Data={Revenue.Months.map((Row) => {
+			<ColumnChart Title={T("Payments received per month")} Summary={T("This month is still running.")} IsMoney TickDivisor={100} ValueLabel={T("Received")} Data={Revenue.Months.map((Row) => {
 				const Start = new Date(`${Row.Month}T12:00:00Z`);
 				return { Label: FormatDate(Start, T.Language, { month: "long", year: "numeric" }), Short: FormatDate(Start, T.Language, { month: "short" }), Value: Row.Cents, Text: Price(Row.Cents) };
 			})} />

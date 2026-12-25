@@ -26,22 +26,24 @@ export async function FindFormer(CommunityId: string, UserId: string) {
 	return Row ?? null;
 }
 
-export async function Admit(Connection: Transaction, Community: Pick<Community, "Id" | "Privacy">, Person: Pick<Viewer, "Id" | "EmailVerified">, Values: { IsDirect: boolean; Note?: string; Method?: string | null; InvitedBy?: string | null; InvitationId?: string | null; Flat?: string; Entrance?: string }) {
+export async function Admit(Connection: Transaction, Community: Pick<Community, "Id" | "Privacy">, Person: Pick<Viewer, "Id" | "EmailVerified">, Values: { IsDirect: boolean; IsReturnApproved?: boolean; Note?: string; Method?: string | null; InvitedBy?: string | null; InvitationId?: string | null; Flat?: string; Entrance?: string }) {
 	const Where = and(eq(Tables.Memberships.CommunityId, Community.Id), eq(Tables.Memberships.UserId, Person.Id));
 	const [Standing] = await Connection.select({ ExpiresAt: Tables.ModerationActions.ExpiresAt }).from(Tables.ModerationActions).where(and(eq(Tables.ModerationActions.CommunityId, Community.Id), eq(Tables.ModerationActions.TargetUserId, Person.Id), eq(Tables.ModerationActions.Kind, "restrict"), isNull(Tables.ModerationActions.ReversedAt), gt(Tables.ModerationActions.ExpiresAt, new Date()))).orderBy(desc(Tables.ModerationActions.ExpiresAt)).limit(1);
 	const [Former] = await Connection.select().from(Tables.FormerMembers).where(and(eq(Tables.FormerMembers.CommunityId, Community.Id), eq(Tables.FormerMembers.UserId, Person.Id)));
 	const [Existing] = await Connection.select().from(Tables.Memberships).where(Where).for("update");
 	if (Existing?.Status === "banned") throw new AppError("You cannot join this community. If you think this is a mistake, you can appeal in Settings.", "forbidden");
-	const IsDirect = (Values.IsDirect && !Former) || Boolean(Existing?.AwaitsEmail);
+	const NeedsDecision = Boolean(Former) && !Values.IsReturnApproved;
+	const IsDirect = (Values.IsDirect && !NeedsDecision) || Boolean(Existing?.AwaitsEmail);
 	const NeedsEmail = !Person.EmailVerified && Community.Privacy !== "public";
 	const Status = Existing?.Status === "active" || (IsDirect && !NeedsEmail) ? ("active" as const) : ("pending" as const);
 	const AwaitsEmail = Status === "pending" && IsDirect;
-	const Method = IsDirect && !Former ? (Values.Method ?? null) : null;
+	const Method = IsDirect && !NeedsDecision ? (Values.Method ?? null) : null;
 	const Verification = Existing?.VerifiedAt || !Method ? {} : { VerifiedMethod: Method, VerifiedAt: Status === "active" ? new Date() : null };
 	const RequestNote = Status === "active" || AwaitsEmail ? "" : Values.Note || Existing?.RequestNote || "";
 	const Origin = { InvitedBy: Existing?.InvitedBy ?? Values.InvitedBy ?? null, InvitationId: Existing?.InvitationId ?? Values.InvitationId ?? null };
 	if (Existing) await Connection.update(Tables.Memberships).set({ Status, AwaitsEmail, RequestNote, ...Verification, ...Origin, Flat: (Existing.Status === "pending" && Values.Flat) || Existing.Flat || Values.Flat || "", Entrance: (Existing.Status === "pending" && Values.Entrance) || Existing.Entrance || Values.Entrance || "" }).where(Where);
 	else await Connection.insert(Tables.Memberships).values({ CommunityId: Community.Id, UserId: Person.Id, Status, AwaitsEmail, RequestNote, ...Origin, RestrictedUntil: Standing?.ExpiresAt ?? null, Flat: Values.Flat ?? "", Entrance: Values.Entrance ?? "", ...Verification });
+	if (Former && Values.IsReturnApproved && IsDirect) await ForgetFormer(Connection, Community.Id, Person.Id);
 	return { Status, AwaitsEmail, WasActive: Existing?.Status === "active" };
 }
 

@@ -7,7 +7,7 @@ import { GetScope, HasRole } from "@/server/permissions";
 import { GetCommunityPlan } from "@/server/plans";
 import { IsAssistAvailable } from "@/server/services/assist";
 import { ListEntrances } from "@/server/services/members";
-import { GetPost, ListPostingLimits } from "@/server/services/posts";
+import { CountWithoutEntrance, GetPost, ListPostingLimits } from "@/server/services/posts";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Empty, PageHeader } from "@/ui/display";
@@ -28,7 +28,7 @@ export async function ComposePage(Props: { Params: { kind?: string; community?: 
 	const Communities = await Promise.all(Scope.Communities.map(async (Item) => {
 		const IsStaff = HasRole(Item.Role, "moderator");
 		const { Entitlements } = await GetCommunityPlan(Item.Id);
-		return { Id: Item.Id, Name: Item.Name, Slug: Item.Slug, Kind: Item.Kind, IsStaff, Limit: Limits.get(Item.Id) ?? null, IsScheduling: IsStaff && Entitlements.ScheduledAnnouncements, Entrances: IsStaff ? await ListEntrances(Viewer, Item.Id) : [], IsLinked: HasRole(Item.Role, "admin") && Entitlements.LinkedCommunities };
+		return { Id: Item.Id, Name: Item.Name, Slug: Item.Slug, Kind: Item.Kind, IsStaff, Limit: Limits.get(Item.Id) ?? null, IsScheduling: IsStaff && Entitlements.ScheduledAnnouncements, Entrances: IsStaff ? await ListEntrances(Viewer, Item.Id) : [], WithoutEntrance: IsStaff ? await CountWithoutEntrance(Viewer, Item.Id) : 0, IsLinked: HasRole(Item.Role, "admin") && Entitlements.LinkedCommunities };
 	}));
 	const Linked = Communities.filter((Item) => Item.IsLinked);
 	const Wanted: ComposeKind = ["question", "recommendation", "poll", "announcement"].includes(Params.kind ?? "") ? (Params.kind as ComposeKind) : "post";

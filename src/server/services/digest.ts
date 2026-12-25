@@ -147,7 +147,7 @@ export function ComposeDigestEmail(Digest: Digest, Person: { Id: string; Name: s
 		Lead: `<div style="width:42px;text-align:center;background:#e4efe9;color:#1a5c46;border-radius:8px;padding:5px 0;line-height:1.15"><div style="font-size:18px;font-weight:700">${Escape(FormatDate(Item.StartsAt, "en", { day: "numeric" }))}</div><div style="font-size:11px">${Escape(FormatDate(Item.StartsAt, T.Language, { month: "short" }))}</div></div>`,
 	})));
 	Section(T("Questions answered"), Digest.Answers.map((Item) => ({ Href: `/p/${Item.Id}`, Title: Item.Title, Meta: Meta([Item.Relation === "mine" && T("You asked"), Item.Relation === "followed" && T("You follow this"), T.Count(Item.Replies, "{n} new reply", "{n} new replies")]), Note: `${Item.AnswerBy}: ${Item.Answer}` })));
-	Section(T("Someone could use a hand"), Digest.Help.map((Item) => ({ Href: `/help/${Item.Id}`, Title: Item.Title, Meta: Meta([Item.Timing, Item.Area, Item.Responses === 0 ? T("No replies yet") : T.Count(Item.Responses, "{n} reply", "{n} replies")]) })));
+	Section(T("Neighbors who need help"), Digest.Help.map((Item) => ({ Href: `/help/${Item.Id}`, Title: Item.Title, Meta: Meta([Item.Timing, Item.Area, Item.Responses === 0 ? T("No replies yet") : T.Count(Item.Responses, "{n} reply", "{n} replies")]) })));
 	Section(T("New in the marketplace, picked for you"), Digest.Listings.map((Item) => ({ Href: `/market/${Item.Id}`, Title: Item.Title, Meta: Meta([ListingPrice(Item, T), Item.Area]) })));
 	Section(T("What changed"), Digest.Changes.map((Item) => ({ Href: Item.Href, Title: Item.Title, Meta: T(Item.Template, Item.Params) })));
 	if (Sections.length === 0) return null;

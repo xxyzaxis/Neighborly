@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { LimitNotice } from "@/features/market/community-field";
 import { useT } from "@/i18n/client";
 import { PostCategories, type PostCategory } from "@/lib/catalog";
+import { ClaimsOfficial } from "@/lib/official";
 import { FromWall, ToWall } from "@/lib/zoned";
-import { Button, IconButton, LinkButton } from "@/ui/button";
+import { Button, IconButton } from "@/ui/button";
 import { ConfirmDialog, Dialog } from "@/ui/dialog";
 import { Badge, Notice } from "@/ui/display";
 import { Checkbox, Choices, Field, Input, Select, Switch } from "@/ui/form";
@@ -24,7 +26,7 @@ import { LangOf, SuggestCategory } from "./text";
 import type { Person, PostView } from "./types";
 
 export type ComposeKind = "post" | "question" | "recommendation" | "poll" | "announcement";
-export type ComposeCommunity = { Id: string; Name: string; Slug: string; Kind: string; IsStaff: boolean; IsScheduling: boolean; Entrances: { Name: string; People: number }[]; Limit?: "restricted" | "unverified" | null };
+export type ComposeCommunity = { Id: string; Name: string; Slug: string; Kind: string; IsStaff: boolean; IsScheduling: boolean; Entrances: { Name: string; People: number }[]; WithoutEntrance: number; Limit?: "restricted" | "unverified" | null };
 export type SharedContent = { Title: string; Body: string; Files: number };
 type Form = {
 	Kind: ComposeKind;
@@ -188,7 +190,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	}[Form.Kind];
 	const PreviewPost: PostView = {
 		Id: "preview", Community: { Id: Community.Id, Name: Community.Name, Slug: Community.Slug, Kind: Community.Kind, IsPublic: false }, Author: Props.Viewer, Category: Form.Kind === "post" || IsOfficial ? Form.Category : Form.Kind,
-		Title: Form.Title.trim(), Body: Form.Body.trim(), Language: T.Language, Area: Form.Area.trim(), CommentsEnabled: Form.CommentsEnabled, IsOfficial, Priority: Form.Priority, PublishAt: new Date(ToIso(Form.PublishAt) ?? Date.now()), IsScheduled: Boolean(IsOfficial && Form.PublishAt), ExpiresAt: null, AboutOn: Form.AboutOn || null, Entrance: Form.Entrance, IsExpired: false, EditedAt: null, IsPinned: false, IsLocked: false,
+		Title: Form.Title.trim(), Body: Form.Body.trim(), Language: T.Language, Area: Form.Area.trim(), CommentsEnabled: Form.CommentsEnabled, IsOfficial, IsClaimingOfficial: !IsOfficial && !Community.IsStaff && ClaimsOfficial(Form.Title, Form.Body), Priority: Form.Priority, PublishAt: new Date(ToIso(Form.PublishAt) ?? Date.now()), IsScheduled: Boolean(IsOfficial && Form.PublishAt), ExpiresAt: null, AboutOn: Form.AboutOn || null, Entrance: Form.Entrance, IsExpired: false, EditedAt: null, IsPinned: false, IsLocked: false,
 		CommentCount: 0, Reactions: [], MyReaction: null, IsSaved: false, IsFollowing: true, FollowsAuthor: false, IsAcknowledged: false, Media: Form.MediaIds.map((Id) => ({ Id, Alt: "", Width: 4, Height: 3 })), Documents: Form.Documents, Mentions: [],
 		Attachment: Form.Kind === "poll" ? { Kind: "poll", Id: "preview", Poll: { Id: "preview", Question: Form.Title, IsMultiple: Form.Multiple, IsVerifiedOnly: Form.VerifiedOnly, ClosesAt: new Date(Date.now() + Number(Form.Days) * 86_400_000), IsClosed: false, Voters: 0, MyOptionIds: [], Options: Form.Options.filter((Option) => Option.trim()).map((Label, Position) => ({ Id: String(Position), Label, Votes: null })) } } : null,
 		Shared: null, IsMine: true, CanEdit: false, CanModerate: false, CanShare: false, CanTranslate: false, Reasons: [],
@@ -222,16 +224,14 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 				</Field>
 			)}
 			{IsOfficial && !Editing && Props.ManyHref && <p className="text-sm">{T("Is it for more than one building?")} <Link href={Props.ManyHref} className="font-medium text-brand-ink underline underline-offset-2">{T("Write to all my buildings at once")}</Link></p>}
-			{IsOfficial && !IsCorrecting && Community.Entrances.length > 0 && (
-				<Field Label={T("For which entrance")} Error={ErrorFor("Entrance")}>
-					<Select value={Form.Entrance} onChange={(Event) => Set("Entrance", Event.target.value)}><option value="">{T("The whole building")}</option>{Community.Entrances.map((Item) => <option key={Item.Name} value={Item.Name}>{T("Entrance {name}", { name: Item.Name })} ({T.Count(Item.People, "{n} person", "{n} people")})</option>)}</Select>
+			{IsOfficial && Community.Entrances.length > 0 && (
+				<Field Label={T("For which entrance")} Hint={[IsCorrecting && Form.Entrance !== Editing?.Entrance ? T("People in the new entrance are told, and those who no longer belong to it lose the notice.") : "", Form.Entrance && Community.WithoutEntrance > 0 ? T.Count(Community.WithoutEntrance, "{n} member has no entrance noted and does not get it. Fill it in under Members.", "{n} members have no entrance noted and do not get it. Fill it in under Members.") : ""].filter(Boolean).join(" ") || undefined} Error={ErrorFor("Entrance")}>
+					<Select value={Form.Entrance} onChange={(Event) => { const Next = Event.target.value; SetForm((Current) => ({ ...Current, Entrance: Next, ...(IsCorrecting && Next !== Editing?.Entrance ? { Change: "important" as const } : {}) })); SetIsChangeMissing(false); }}><option value="">{T("The whole building")}</option>{Community.Entrances.map((Item) => <option key={Item.Name} value={Item.Name}>{T("Entrance {name}", { name: Item.Name })} ({T.Count(Item.People, "{n} person", "{n} people")})</option>)}</Select>
 				</Field>
 			)}
 			{IsOfficial && !IsCorrecting && Community.Entrances.length === 0 && Community.Kind === "building" && <p className="text-sm text-muted">{T("To write to one entrance only, first fill in entrances in the member list.")} <Link href={`/c/${Community.Slug}/manage/members`} className="font-medium text-brand-ink underline underline-offset-2">{T("Members")}</Link></p>}
 			{IsLimited && (
-				<Notice Tone="amber" Action={Community.Limit === "restricted" ? <LinkButton Size="sm" href="/settings/appeals">{T("See the reason")}</LinkButton> : <LinkButton Size="sm" href={`/c/${Community.Slug}`}>{T("Open community page")}</LinkButton>}>
-					{Community.Limit === "restricted" ? T("You cannot post in {name} right now. Choose another community, or read the reason and appeal.", { name: Community.Name }) : T("Only verified residents can post in {name}. The community page says how to get verified.", { name: Community.Name })}
-				</Notice>
+				<LimitNotice Community={Community} />
 			)}
 			{IsOfficial && Props.HasAssist && !Editing && (
 				<div>

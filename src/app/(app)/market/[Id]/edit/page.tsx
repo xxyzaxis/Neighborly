@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { ListingForm } from "@/features/market/listing-form";
 import { OrNotFound } from "@/features/market/load";
@@ -16,6 +16,7 @@ export default async function EditListingPage(Props: { params: Promise<{ Id: str
 	const [{ Id }, Viewer, T] = await Promise.all([Props.params, RequirePageViewer(), GetT()]);
 	const Listing = await OrNotFound(GetListing(Viewer, Id));
 	if (!Listing.IsMine) notFound();
+	if (Listing.IsLeft) redirect(`/market/${Id}`);
 	const Draft = { Id, Type: Listing.Type, Title: Listing.Title, Description: Listing.Description, PriceCents: Listing.PriceCents, PriceNote: Listing.PriceNote, Category: Listing.Category, Condition: Listing.Condition, Area: Listing.Area, Availability: Listing.Availability, MediaIds: Listing.Images.map((Image) => Image.Id) };
 	return (
 		<>

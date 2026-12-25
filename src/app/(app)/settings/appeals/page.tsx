@@ -2,6 +2,7 @@ import { Flag, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { LangOf } from "@/features/feed/text";
 import { AppealForm } from "@/features/moderation/appeal-form";
 import { ReportReasons } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
@@ -38,7 +39,7 @@ export default async function AppealsPage(Props: { searchParams: Promise<{ view?
 							<p className="text-sm text-muted">{[Item.IsPlatform ? "Neighborly" : Item.Community, FormatDate(Item.CreatedAt, T.Language), Item.ExpiresAt && T("until {date}", { date: FormatDate(Item.ExpiresAt, T.Language) })].filter(Boolean).join(" · ")}</p>
 							{Item.Excerpt && <blockquote className="mt-3 border-l-2 border-line-strong/50 pl-4 wrap-anywhere text-muted">{Item.Excerpt}</blockquote>}
 							<dl className="mt-3 space-y-2">
-								<div><dt className="text-sm text-muted">{T("Reason")}</dt><dd className="whitespace-pre-line wrap-anywhere">{Item.Reason}</dd></div>
+								<div><dt className="text-sm text-muted">{T("Reason")}</dt><dd lang={LangOf(Item.Reason, T.Language)} className="whitespace-pre-line wrap-anywhere">{Item.Reason}</dd></div>
 								{!Item.IsReversed && <div><dt className="text-sm text-muted">{T("What it means")}</dt><dd>{Effects[Item.Kind]}</dd></div>}
 								<div><dt className="text-sm text-muted">{T("How it was decided")}</dt><dd>{Item.CameFromReport ? T("A person decided after a report from another member. Nothing was decided automatically.") : T("A person decided on their own initiative. Nothing was decided automatically.")}</dd></div>
 							</dl>
