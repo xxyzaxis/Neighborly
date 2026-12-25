@@ -12,7 +12,7 @@ import { Ago } from "@/ui/time";
 export const metadata: Metadata = { title: "Demo mail", robots: { index: false } };
 
 export default async function DemoMailPage(Props: { searchParams: Promise<{ id?: string }> }) {
-	if (!Env.DEMO_MODE) notFound();
+	if (!Env.DEMO_MODE || !Env.DEMO_MAIL) notFound();
 	const [T, Query, Rows] = await Promise.all([GetT(), Props.searchParams, Db.select().from(Tables.EmailOutbox).orderBy(desc(Tables.EmailOutbox.CreatedAt)).limit(60)]);
 	const Open = Rows.find((Row) => Row.Id === Query.id) ?? Rows[0];
 	return (

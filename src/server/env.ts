@@ -27,6 +27,7 @@ const Schema = z.object({
 	APPLE_TEAM_ID: Optional,
 	ANDROID_CERT_FINGERPRINTS: Optional,
 	DEMO_MODE: z.string().optional().transform((Value) => Value === "true"),
+	DEMO_MAIL: z.string().optional().transform((Value) => Value === "true"),
 });
 
 export const Env = Schema.parse(process.env);

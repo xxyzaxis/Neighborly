@@ -3,9 +3,9 @@ import { redirect } from "next/navigation";
 
 import { RegisterForm } from "@/features/account/auth-forms";
 import { SafeNext } from "@/features/account/next";
-import { Env } from "@/server/env";
 import { GetT } from "@/server/i18n";
 import { GetViewer } from "@/server/session";
+import { GetSocials } from "@/server/socials";
 
 export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Create an account") };
@@ -16,6 +16,6 @@ export default async function RegisterPage(Props: { searchParams: Promise<Record
 	const Next = SafeNext(Query.next);
 	if (Viewer) redirect(Next);
 	return (
-		<RegisterForm Next={Next} Socials={{ Google: Boolean(Env.GOOGLE_CLIENT_ID && Env.GOOGLE_CLIENT_SECRET), Apple: Boolean(Env.APPLE_CLIENT_ID && Env.APPLE_CLIENT_SECRET) }} />
+		<RegisterForm Next={Next} Socials={await GetSocials()} />
 	);
 }
