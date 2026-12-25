@@ -92,7 +92,13 @@ pub fn receive(shared: &Arc<Shared>, arguments: Vec<String>) {
 		shared.send(Command::Check);
 		return;
 	}
-	let running = shared.running.lock().unwrap().clone();
+	let running = {
+		let running = shared.running.lock().unwrap();
+		if running.is_none() {
+			shared.links.lock().unwrap().append(&mut links);
+		}
+		running.clone()
+	};
 	match running {
 		Some(entry) => {
 			let mut all: Vec<OsString> = shared.setup.app_arguments();
@@ -100,7 +106,6 @@ pub fn receive(shared: &Arc<Shared>, arguments: Vec<String>) {
 			tell(shared, &entry, &all);
 		}
 		None => {
-			shared.links.lock().unwrap().append(&mut links);
 			if !arguments.iter().any(|argument| argument == "--hidden") {
 				window::open(shared);
 			}
@@ -375,7 +380,16 @@ fn repair(shared: &Shared, updater: &mut Updater) -> bool {
 }
 
 fn accompany(shared: &Arc<Shared>, updater: &mut Updater, commands: &Receiver<Command>, mut child: Child, start: &Start, is_parent: bool) -> Next {
-	*shared.running.lock().unwrap() = Some(start.entry.clone());
+	let waiting: Vec<String> = {
+		let mut running = shared.running.lock().unwrap();
+		*running = Some(start.entry.clone());
+		shared.links.lock().unwrap().drain(..).collect()
+	};
+	if !waiting.is_empty() {
+		let mut all = shared.setup.app_arguments();
+		all.extend(waiting.into_iter().map(OsString::from));
+		tell(shared, &start.entry, &all);
+	}
 	window::hide(shared);
 	shared.update(|view| view.stage = Stage::Current);
 	let running = Running { version: start.version.clone(), has_exited: Arc::new(AtomicBool::new(false)) };
