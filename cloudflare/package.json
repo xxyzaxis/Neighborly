@@ -1,0 +1,22 @@
+{
+	"name": "neighborly-cloudflare",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "node image.mjs && node build-db.mjs && node build-pictures.mjs && node build-app.mjs && node build-site.mjs",
+		"dev": "node dev.mjs",
+		"check": "node check.mjs",
+		"deploy": "node deploy.mjs"
+	},
+	"dependencies": {
+		"@electric-sql/pglite": "0.6.4",
+		"@jsquash/jpeg": "1.6.0",
+		"@jsquash/png": "3.1.1",
+		"@jsquash/resize": "2.1.1",
+		"@jsquash/webp": "1.5.0",
+		"@opennextjs/cloudflare": "1.21.2",
+		"esbuild": "0.28.2",
+		"miniflare": "5.20261217.1",
+		"wrangler": "4.177.0"
+	}
+}

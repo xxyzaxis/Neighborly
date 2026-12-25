@@ -20,3 +20,4 @@ next-env.d.ts
 *.keystore
 *.pem
 /dist
+/cloudflare/out

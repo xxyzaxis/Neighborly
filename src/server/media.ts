@@ -1,37 +1,32 @@
 import "server-only";
 
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-
 import { and, eq, inArray, sql } from "drizzle-orm";
-import sharp from "sharp";
 
 import { Db, Tables, type Executor } from "./db";
-import { Env } from "./env";
 import { AppError } from "./errors";
+import { ConvertImage, InspectImage, ShrinkImage } from "./images";
 import { FindMembership, NotBlocked, ReachesEntrance } from "./permissions";
 import { RateLimit } from "./ratelimit";
 import type { Viewer } from "./session";
+import { LoadFile, RemoveFiles, SaveFile } from "./storage";
 
 export async function StoreImage(Actor: Viewer, File: File) {
 	await RateLimit(`upload:${Actor.Id}`, 80, 3600);
 	if (File.size === 0) throw new AppError("That file is empty. If the photo is still in the cloud, download it to your device first.");
 	if (File.size > 15 * 1024 * 1024) throw new AppError("That image is larger than 15 MB. Choose a smaller one.");
 	const Input = Buffer.from(await File.arrayBuffer());
-	const Decoded = await sharp(Input, { limitInputPixels: false, failOn: "error" }).metadata().catch(() => null);
-	if (!Decoded || !["jpeg", "png", "webp", "heif", "gif"].includes(Decoded.format ?? "")) throw new AppError("That file is not a supported image. Use JPG, PNG, WebP, or GIF.");
-	const Pixels = Decoded.width * Decoded.height;
+	const Decoded = await InspectImage(Input);
+	if (!Decoded) throw new AppError("That file is not a supported image. Use JPG, PNG, WebP, or GIF.");
+	const Pixels = Decoded.Width * Decoded.Height;
 	if (Pixels > 60_000_000) throw new AppError("That photo has {n} megapixels, and the most we can take is 60. Make it smaller first.", "invalid", undefined, { n: Math.round(Pixels / 1_000_000) });
-	const Output = await sharp(Input, { limitInputPixels: 60_000_000 }).rotate().resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).webp({ quality: 82 }).toBuffer({ resolveWithObject: true }).catch(() => {
+	const Output = await ConvertImage(Input).catch(() => {
 		throw new AppError("That image could not be read. Try exporting it as JPG.");
 	});
 	const Id = crypto.randomUUID();
 	const Key = `${Id.slice(0, 2)}/${Id}.webp`;
-	const Target = path.join(Env.STORAGE_DIR, Key);
-	await mkdir(path.dirname(Target), { recursive: true });
-	await writeFile(Target, Output.data);
-	await Db.insert(Tables.Media).values({ Id, OwnerId: Actor.Id, Key, Mime: "image/webp", Width: Output.info.width, Height: Output.info.height, Bytes: Output.info.size });
-	return { Id, Width: Output.info.width, Height: Output.info.height };
+	await SaveFile(Key, Output.Body);
+	await Db.insert(Tables.Media).values({ Id, OwnerId: Actor.Id, Key, Mime: "image/webp", Width: Output.Width, Height: Output.Height, Bytes: Output.Body.length });
+	return { Id, Width: Output.Width, Height: Output.Height };
 }
 
 export async function StoreDocument(Actor: Viewer, File: File) {
@@ -44,9 +39,7 @@ export async function StoreDocument(Actor: Viewer, File: File) {
 	const Name = `${File.name.normalize("NFC").replace(/^.*[\\/]/, "").replace(/\.pdf$/i, "").replace(/[\p{C}"<>|*?:]/gu, "").trim().slice(0, 100) || "document"}.pdf`;
 	const Id = crypto.randomUUID();
 	const Key = `${Id.slice(0, 2)}/${Id}.pdf`;
-	const Target = path.join(Env.STORAGE_DIR, Key);
-	await mkdir(path.dirname(Target), { recursive: true });
-	await writeFile(Target, Body);
+	await SaveFile(Key, Body);
 	await Db.insert(Tables.Media).values({ Id, OwnerId: Actor.Id, Key, Mime: "application/pdf", Name, Bytes: Body.length });
 	return { Id, Name, Bytes: Body.length };
 }
@@ -62,13 +55,14 @@ export async function AttachMedia(Actor: Viewer, MediaIds: string[], Scope: "pub
 export async function ReadMedia(Id: string, Reader: Viewer | null, Width: number | null) {
 	const [Item] = await Db.select().from(Tables.Media).where(eq(Tables.Media.Id, Id));
 	if (!Item || !Item.Mime.startsWith("image/") || !(await CanRead(Item, Reader))) return null;
-	const Original = path.join(Env.STORAGE_DIR, Item.Key);
-	if (!Width || (Item.Width ?? 0) <= Width) return { Body: await readFile(Original), Item };
-	const Variant = Original.replace(/\.webp$/, `-${Width}.webp`);
-	const Existing = await readFile(Variant).catch(() => null);
+	if (!Width || (Item.Width ?? 0) <= Width) return { Body: await LoadFile(Item.Key), Item };
+	const Variant = Item.Key.replace(/\.webp$/, `-${Width}.webp`);
+	const Existing = await LoadFile(Variant).catch(() => null);
 	if (Existing) return { Body: Existing, Item };
-	const Body = await sharp(Original).resize(Width).webp({ quality: 78 }).toBuffer();
-	await writeFile(Variant, Body);
+	const Original = await LoadFile(Item.Key);
+	const Body = await ShrinkImage(Original, Width);
+	if (!Body) return { Body: Original, Item };
+	await SaveFile(Variant, Body);
 	return { Body, Item };
 }
 
@@ -81,7 +75,7 @@ export async function ReadDocument(Id: string, Reader: Viewer | null) {
 			where d.media_id = ${Id} and c.deleted_at is null and posts.removed_at is null and posts.deleted_at is null and (posts.publish_at <= now() or m.role <> 'member') and (posts.is_official or ${NotBlocked(Reader.Id, sql`posts.author_id`)}) and ${ReachesEntrance(Reader.Id)} limit 1`);
 		if (Found.rows.length === 0) return null;
 	}
-	return { Body: await readFile(path.join(Env.STORAGE_DIR, Item.Key)), Name: Item.Name };
+	return { Body: await LoadFile(Item.Key), Name: Item.Name };
 }
 
 async function CanRead(Item: typeof Tables.Media.$inferSelect, Reader: Viewer | null) {
@@ -135,6 +129,6 @@ async function IsEscalated(MediaId: string) {
 }
 
 export async function DeleteMediaFiles(Keys: string[]) {
-	for (const Key of Keys) for (const Suffix of ["", "-160", "-480", "-960", "-1600"]) await rm(path.join(Env.STORAGE_DIR, Key.replace(/\.webp$/, `${Suffix}.webp`)), { force: true });
+	await RemoveFiles(Keys.flatMap((Key) => (Key.endsWith(".webp") ? ["", "-160", "-480", "-960", "-1600"].map((Suffix) => Key.replace(/\.webp$/, `${Suffix}.webp`)) : [Key])));
 }
 

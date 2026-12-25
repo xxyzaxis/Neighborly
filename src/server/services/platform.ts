@@ -1,8 +1,5 @@
 import "server-only";
 
-import { constants } from "node:fs";
-import { access, mkdir, statfs } from "node:fs/promises";
-
 import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, sql } from "drizzle-orm";
 import { z } from "zod";
 
@@ -16,6 +13,7 @@ import { Jobs } from "../jobs";
 import { ListMemberIds, Notify } from "../notify";
 import { RequirePlatform } from "../permissions";
 import type { Viewer } from "../session";
+import { CheckStorage } from "../storage";
 import { IsBillingOpen, MonthlyCents, PlanDetails, TargetOf } from "./billing";
 import { CountMeaningful } from "./metrics";
 import { ReasonText, SettleAppeals } from "./moderation";
@@ -382,13 +380,6 @@ export async function ListWebhooks(Actor: Viewer, IsOnlyProblems: boolean, Page?
 	RequirePlatform(Actor, "admin");
 	const Rows = await Db.select().from(Tables.WebhookEvents).where(IsOnlyProblems ? isNotNull(Tables.WebhookEvents.Error) : undefined).orderBy(desc(Tables.WebhookEvents.CreatedAt)).limit(PageSize + 1).offset(Offset(Page));
 	return { Rows: Rows.slice(0, PageSize), HasMore: Rows.length > PageSize };
-}
-
-export async function CheckStorage() {
-	await mkdir(Env.STORAGE_DIR, { recursive: true });
-	await access(Env.STORAGE_DIR, constants.W_OK);
-	const Space = await statfs(Env.STORAGE_DIR);
-	return { FreeBytes: Space.bavail * Space.bsize, TotalBytes: Space.blocks * Space.bsize };
 }
 
 export async function GetHealth(Actor: Viewer) {

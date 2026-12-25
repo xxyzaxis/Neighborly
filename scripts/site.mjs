@@ -5,11 +5,11 @@ import path from "node:path";
 const { chromium } = createRequire("/opt/")("playwright");
 const Base = process.env.BASE_URL ?? "http://localhost:3000";
 const Host = process.env.SITE_URL ?? "https://neighborly-app.pages.dev";
-const Out = path.resolve("dist/site");
-const Pages = ["/", "/how-it-works", "/for-organizations", "/for-business", "/pricing", "/faq", "/about", "/guidelines", "/privacy", "/terms", "/cookies"];
+const Out = path.resolve(process.env.SITE_OUT ?? "dist/site");
+const Pages = ["/", "/how-it-works", "/for-organizations", "/for-business", "/pricing", "/faq", "/about", "/guidelines", "/privacy", "/terms", "/cookies", "/demo"];
 const Words = {
-	en: { Notice: "Notice", Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Works: "The free plan works now.", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
-	sk: { Notice: "Oznámenie", Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Works: "Bezplatný balík funguje už teraz.", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
+	en: { Notice: "Notice", Banner: "Neighborly is not open for sign-up yet, but you can look around a made-up neighborhood.", Try: "Try the demo", Title: "This page does not exist", Text: "The address may be mistyped, or the page has moved.", Back: "Back to the homepage", Works: "The free plan works now.", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
+	sk: { Notice: "Oznámenie", Banner: "Registrácia do Neighborly ešte nie je otvorená, ale môžete sa poobzerať po vymyslenom susedstve.", Try: "Vyskúšať ukážku", Title: "Táto stránka neexistuje", Text: "Adresa môže obsahovať preklep alebo sa stránka presunula.", Back: "Späť na úvodnú stránku", Works: "Bezplatný balík funguje už teraz.", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
 };
 
 rmSync(Out, { recursive: true, force: true });
@@ -27,8 +27,8 @@ async function Render(Language) {
 	await Session.addCookies([{ name: "language", value: Language, url: Base }]);
 	const Page = await Session.newPage();
 	const Prefix = Language === "sk" ? "/sk" : "";
-	for (const Route of [...Pages, "/soon"]) {
-		const Answer = await Page.goto(Base + (Route === "/soon" ? "/about" : Route), { waitUntil: "networkidle" });
+	for (const Route of [...Pages, "/404"]) {
+		const Answer = await Page.goto(Base + (Route === "/404" ? "/about" : Route), { waitUntil: "networkidle" });
 		if (!Answer.ok()) throw new Error(`${Route} answered ${Answer.status()}`);
 		if (Route === "/pricing") {
 			await Page.evaluate(() => {
@@ -58,7 +58,7 @@ async function Render(Language) {
 			const Local = (Path) => `${Prefix}${Path === "/" ? "/" : Path}`;
 			document.querySelectorAll("script, link[rel=preload]:not([as=font]), link[rel=modulepreload], link[rel=manifest], next-route-announcer, template").forEach((Item) => Item.remove());
 			document.documentElement.removeAttribute("data-theme");
-			if (Route === "/soon") {
+			if (Route === "/404") {
 				document.title = `${Words.Title} | Neighborly`;
 				document.querySelector("main").innerHTML = `<div class="site-wide site-page"><h1></h1><p class="site-lead mt-6"></p><div class="site-hero-act"><a class="site-press"></a></div></div>`;
 				document.querySelector("main h1").textContent = Words.Title;
@@ -114,17 +114,20 @@ async function Render(Language) {
 				Link.style.justifySelf = "start";
 			});
 			document.querySelectorAll("main a[href='/explore']").forEach((Item) => Item.setAttribute("href", "/how-it-works"));
-			document.querySelectorAll("header a[href^='/register'], header a[href^='/login']").forEach((Item) => Item.remove());
 			document.querySelectorAll("a[href^='/']:not([data-fixed])").forEach((Link) => {
 				const [, Path, Rest] = /^([^?#]*)(.*)$/.exec(Link.getAttribute("href"));
-				Link.setAttribute("href", Pages.includes(Path) ? Local(Path) + (Rest.startsWith("#") ? Rest : "") : Local("/soon"));
+				Link.setAttribute("href", Pages.includes(Path) ? Local(Path) + (Rest.startsWith("#") ? Rest : "") : Local("/demo"));
 			});
 			for (const Item of document.querySelectorAll("main div, main p")) if (Item.childElementCount === 0 && Item.textContent.endsWith(Words.Works)) Item.textContent = Item.textContent.slice(0, -Words.Works.length).trim();
 			Bar.append(Object.assign(document.createElement("span"), { innerHTML: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' }));
 			const Banner = document.createElement("aside");
 			Banner.setAttribute("aria-label", Words.Notice);
 			Banner.className = "site-banner";
-			Banner.textContent = Words.Banner;
+			Banner.textContent = `${Words.Banner} `;
+			const Try = document.createElement("a");
+			Object.assign(Try, { textContent: Words.Try, className: "font-semibold underline underline-offset-2" });
+			Try.setAttribute("href", Local("/demo"));
+			if (Route !== "/demo") Banner.append(Try);
 			document.querySelector("header").before(Banner);
 			document.querySelectorAll("meta[property='og:url'], link[rel=canonical], link[rel=alternate], meta[name=robots]").forEach((Item) => Item.remove());
 			const Add = (Tag, Values) => {
@@ -134,7 +137,7 @@ async function Render(Language) {
 			};
 			Add("meta", { name: "robots", content: "noindex" });
 			Add("link", { rel: "canonical", href: Host + Local(Route) });
-			if (Route !== "/soon") for (const Code of ["en", "sk"]) Add("link", { rel: "alternate", hreflang: Code, href: `${Host}${Code === "sk" ? "/sk" : ""}${Route}` });
+			if (Route !== "/404") for (const Code of ["en", "sk"]) Add("link", { rel: "alternate", hreflang: Code, href: `${Host}${Code === "sk" ? "/sk" : ""}${Route}` });
 			const Script = document.createElement("script");
 			Script.src = "/site.js";
 			document.head.prepend(Script);
@@ -191,6 +194,17 @@ Save("site.js", `(function () {
 		}
 		Bar.addEventListener("click", function () { Toggle(Menu.hidden); });
 		addEventListener("keydown", function (Event) { if (Event.key === "Escape" && !Menu.hidden) { Toggle(false); Bar.focus(); } });
+		var Demo = document.querySelector("form[data-demo]");
+		if (Demo) {
+			var IsSent = false;
+			Demo.addEventListener("submit", function (Event) {
+				if (IsSent) return Event.preventDefault();
+				IsSent = true;
+				Demo.querySelector("[role=status]").textContent = Demo.dataset.demo;
+				Demo.style.opacity = "0.7";
+			});
+			addEventListener("pageshow", function (Event) { if (Event.persisted) location.reload(); });
+		}
 		var Choices = [].slice.call(document.querySelectorAll("[role=radio]")), On = Choices[0] && Choices[0].className, Off = Choices[1] && Choices[1].className;
 		function Choose(Position) {
 			Choices.forEach(function (Item, Index) {
@@ -208,7 +222,7 @@ Save("site.js", `(function () {
 })();
 `);
 Save("_headers", `/*
-  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
@@ -217,6 +231,4 @@ Save("_headers", `/*
   Cache-Control: public, max-age=31536000, immutable
 `);
 Save("robots.txt", "User-agent: *\nDisallow: /\n");
-const { copyFileSync } = await import("node:fs");
-copyFileSync(path.join(Out, "soon.html"), path.join(Out, "404.html"));
 console.log(`Static site ready in ${Out}: ${Pages.length * 2 + 2} pages, ${Done.size} files`);

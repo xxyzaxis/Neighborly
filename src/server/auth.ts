@@ -14,7 +14,7 @@ export const Auth = betterAuth({
 	appName: "Neighborly",
 	baseURL: Env.APP_URL,
 	secret: Env.AUTH_SECRET,
-	disabledPaths: ["/sign-up/email", "/update-user", "/change-email", "/change-password"],
+	disabledPaths: ["/sign-up/email", "/update-user", "/change-email", "/change-password", ...(Env.PUBLIC_DEMO ? ["/sign-in/email", "/sign-in/social", "/link-social", "/request-password-reset", "/reset-password", "/send-verification-email", "/verify-email"] : [])],
 	database: drizzleAdapter(Db, { provider: "pg", schema: { user: Tables.user, session: Tables.session, account: Tables.account, verification: Tables.verification, rateLimit: Tables.rateLimit } }),
 	emailAndPassword: {
 		enabled: true,

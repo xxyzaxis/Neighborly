@@ -36,13 +36,13 @@ export function SiteHeader(Props: { IsSignedIn: boolean; IsDemo?: boolean }) {
 				<nav aria-label={T("Main")} className="site-nav">{Links.map(([Label, Href]) => <Link key={Href} href={Href} aria-current={Path === Href ? "page" : undefined}>{Label}</Link>)}</nav>
 				<div className="ml-auto flex items-center gap-1 sm:gap-3">
 					<div className="hidden sm:block"><LanguageSwitch /></div>
-					{Props.IsSignedIn ? <Link href="/home" className="site-press site-press-small">{T("Open Neighborly")}</Link> : Props.IsDemo ? <a href={T.Language === "sk" ? "/sk/demo" : "/demo"} className="site-press site-press-small">{T("Try the demo")}</a> : <><Link href={`/login${Next}`} className="flex min-h-11 items-center px-2 text-[0.9375rem] font-medium text-muted hover:text-ink max-sm:hidden">{T("Sign in")}</Link><Link href={`/register${Next}`} className="site-press site-press-small">{T("Join")}</Link></>}
+					{Props.IsSignedIn ? <Link href="/home" className="site-press site-press-small max-sm:hidden">{T("Open Neighborly")}</Link> : Props.IsDemo ? <a href={T.Language === "sk" ? "/sk/demo" : "/demo"} className="site-press site-press-small">{T("Try the demo")}</a> : <><Link href={`/login${Next}`} className="flex min-h-11 items-center px-2 text-[0.9375rem] font-medium text-muted hover:text-ink max-sm:hidden">{T("Sign in")}</Link><Link href={`/register${Next}`} className="site-press site-press-small">{T("Join")}</Link></>}
 					<IconButton Label={IsOpen ? T("Close menu") : T("Open menu")} aria-expanded={IsOpen} aria-controls={IsOpen ? "site-menu" : undefined} onClick={() => SetIsOpen(!IsOpen)} className="site-menu-button -mr-2">{IsOpen ? <X /> : <MenuIcon />}</IconButton>
 				</div>
 			</div>
 			{IsOpen && (
 				<nav id="site-menu" aria-label={T("Main")} className="site-menu" onClick={(Event) => (Event.target as HTMLElement).closest("a") && SetIsOpen(false)}>
-					{[...Links, [T("Questions and answers"), "/faq"] as const, [T("Support"), "/support"] as const, ...(Props.IsSignedIn || Props.IsDemo ? [] : [[T("Sign in"), "/login"] as const])].map(([Label, Href]) => <Link key={Href} href={Href} aria-current={Path === Href ? "page" : undefined}>{Label}</Link>)}
+					{[...(Props.IsSignedIn ? [[T("Open Neighborly"), "/home"] as const] : []), ...Links, [T("Questions and answers"), "/faq"] as const, [T("Support"), "/support"] as const, ...(Props.IsSignedIn || Props.IsDemo ? [] : [[T("Sign in"), "/login"] as const])].map(([Label, Href]) => <Link key={Href} href={Href} aria-current={Path === Href ? "page" : undefined}>{Label}</Link>)}
 					<div className="mt-4 -ml-1.5 sm:hidden"><LanguageSwitch /></div>
 				</nav>
 			)}

@@ -892,7 +892,7 @@ export const Site: Record<string, string> = {
 	"Works at Neighborly: support requests, reports, and statistics.": "Pracuje v Neighborly: žiadosti o podporu, nahlásenia a štatistiky.",
 	"The demo is full right now": "Ukážka je práve plná",
 	"Many people are trying Neighborly today, and there is no room for another copy. Room is made every hour, so please come back a little later.": "Neighborly dnes skúša veľa ľudí a na ďalšiu kópiu nie je miesto. Miesto sa uvoľňuje každú hodinu, vráťte sa, prosím, o niečo neskôr.",
-	"Private demo copy.": "Súkromná ukážková kópia.",
+	"Private demo copy.": "Súkromná kópia.",
 	"It is deleted 24 hours after you last use it.": "Zmaže sa 24 hodín po poslednom použití.",
 	"Switch person": "Zmeniť osobu",
 	"Share this demo": "Zdieľať ukážku",

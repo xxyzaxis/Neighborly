@@ -16,6 +16,7 @@ import { FindMembership, HasRole, RequireGoodStanding, RequireMember, RequireWri
 import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireRealAccounts } from "./account";
 import { Admit, FindFormer, HomeInput, TellOfJoin } from "./admission";
 import { MatchesDomain, NotifyRequest } from "./communities";
 
@@ -102,6 +103,7 @@ async function ListInvited(CommunityId: string, Emails: string[]) {
 }
 
 async function SendInvitations(Actor: Viewer, CommunityId: string, People: Pick<ImportRow, "Email" | "Flat" | "Entrance">[], Options: { Message: string; GrantsVerified: boolean }) {
+	RequireRealAccounts();
 	const { Community } = await RequireMember(Actor, CommunityId, "moderator");
 	const Known = await ListInvited(CommunityId, People.map((Person) => Person.Email));
 	const Fresh = People.filter((Person) => !Known.has(Person.Email));

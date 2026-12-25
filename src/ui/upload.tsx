@@ -9,6 +9,23 @@ import { Cx } from "./cx";
 import { MediaUrl } from "./display";
 import { useToast } from "./toast";
 
+async function Lighten(File: File) {
+	if (File.size < 400_000 && File.type === "image/webp") return File;
+	try {
+		const Picture = await createImageBitmap(File, { imageOrientation: "from-image" });
+		const Scale = Math.min(1, 1600 / Math.max(Picture.width, Picture.height));
+		const Canvas = document.createElement("canvas");
+		Canvas.width = Math.round(Picture.width * Scale);
+		Canvas.height = Math.round(Picture.height * Scale);
+		Canvas.getContext("2d")!.drawImage(Picture, 0, 0, Canvas.width, Canvas.height);
+		Picture.close();
+		const Body = await new Promise<Blob | null>((Resolve) => Canvas.toBlob(Resolve, "image/jpeg", 0.88));
+		return Body ? new globalThis.File([Body], File.name, { type: Body.type }) : File;
+	} catch {
+		return File;
+	}
+}
+
 export function useUpload(IsInline = false) {
 	const T = useT();
 	const ShowToast = useToast();
@@ -20,7 +37,7 @@ export function useUpload(IsInline = false) {
 		SetProblems([]);
 		for (const Item of Files) {
 			const Body = new FormData();
-			Body.set("file", Item);
+			Body.set("file", process.env.NEXT_PUBLIC_LIGHT_UPLOADS === "true" ? await Lighten(Item) : Item);
 			const Outcome = await fetch("/api/media", { method: "POST", body: Body }).then((Response) => Response.json()).catch(() => ({ Ok: false, Error: T("Could not upload the image. Check your connection and try again.") }));
 			if (Outcome.Ok) Ids.push(Outcome.Data.Id);
 			else if (IsInline) SetProblems((Known) => [...Known, `${Item.name}: ${Outcome.Error}`]);

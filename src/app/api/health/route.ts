@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import { Db } from "@/server/db";
-import { CheckStorage } from "@/server/services/platform";
+import { CheckStorage } from "@/server/storage";
 
 export const dynamic = "force-dynamic";
 

@@ -34,7 +34,12 @@ export function ParseRegistration(Input: unknown) {
 	return RegistrationInput.parse(Input);
 }
 
+export function RequireRealAccounts() {
+	if (Env.PUBLIC_DEMO) throw new AppError("This is a public demo, so it does not take real emails or passwords.", "forbidden");
+}
+
 export async function LimitRegistration(Address: string, Email: string) {
+	RequireRealAccounts();
 	await RateLimit(`register:${Address}`, Env.DEMO_MODE ? 500 : 8, 3600);
 	await RateLimit(`register:${Email}`, 4, 3600);
 }
@@ -87,6 +92,7 @@ export async function HasPassword(Actor: Viewer) {
 }
 
 export async function ChangePassword(Actor: Viewer, Given: Proof, NewPassword: string) {
+	RequireRealAccounts();
 	const Next = Password.safeParse(NewPassword);
 	if (!Next.success) throw new AppError(Next.error.issues[0]!.message, "invalid", "NewPassword");
 	await RequireProof(Actor, Given);
@@ -100,6 +106,7 @@ export async function ChangePassword(Actor: Viewer, Given: Proof, NewPassword: s
 }
 
 export async function PrepareEmailChange(Actor: Viewer, Given: Proof, NewEmail: string) {
+	RequireRealAccounts();
 	const Next = EmailAddress.safeParse(NewEmail);
 	if (!Next.success) throw new AppError("Enter a valid email address.", "invalid", "Email");
 	if (Next.data === Actor.Email.toLowerCase()) throw new AppError("That is already your email.", "invalid", "Email");

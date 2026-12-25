@@ -6,6 +6,8 @@ import { ConfirmEmail } from "@/features/account/confirm-email";
 import { SafeNext, WithNext } from "@/features/account/next";
 import { Pwa } from "@/features/inbox/pwa";
 import { Opened } from "@/features/inbox/opened";
+import { DemoBar } from "@/features/site/demo-bar";
+import { Env } from "@/server/env";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { RequirePageViewer } from "@/server/session";
@@ -25,8 +27,9 @@ export default async function AppLayout(Props: { children: ReactNode }) {
 	const IsSuspended = Viewer.SuspendedUntil !== null && Viewer.SuspendedUntil > new Date();
 	return (
 		<UnreadProvider Initial={Unread}>
-			<Pwa />
+			{!Env.PUBLIC_DEMO && <Pwa />}
 			<Opened />
+			<DemoBar />
 			<ShellProvider Communities={Communities} ActiveId={Active}>
 				<div data-accent={Scope.Active?.Accent} className="min-h-dvh lg:grid lg:grid-cols-[clamp(248px,15.5rem,32vw)_minmax(0,1fr)]">
 					<a href="#content" className="sr-only z-50 rounded-md bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{T("Skip to content")}</a>

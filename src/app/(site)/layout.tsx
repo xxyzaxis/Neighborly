@@ -2,6 +2,7 @@ import LocalFont from "next/font/local";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { DemoBar } from "@/features/site/demo-bar";
 import { SiteHeader } from "@/features/site/header";
 import { LanguageSwitch } from "@/features/site/language-switch";
 import { Skyline } from "@/features/site/skyline";
@@ -26,8 +27,9 @@ export default async function SiteLayout(Props: { children: ReactNode }) {
 	return (
 		<div data-site className={`flex min-h-dvh flex-col ${Young.variable} ${YoungExtended.variable}`}>
 			<a href="#content" className="sr-only z-50 bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{T("Skip to content")}</a>
-			{Env.DEMO_MODE && <aside aria-label={T("Notice")} className="site-banner" data-demo-banner>{T("Demo version. Do not enter real details, everything is erased from time to time.")}</aside>}
-			<SiteHeader IsSignedIn={Viewer !== null} />
+			{Viewer && <DemoBar />}
+			{Env.DEMO_MODE && !Env.PUBLIC_DEMO && <aside aria-label={T("Notice")} className="site-banner" data-demo-banner>{T("Demo version. Do not enter real details, everything is erased from time to time.")}</aside>}
+			<SiteHeader IsSignedIn={Viewer !== null} IsDemo={Env.PUBLIC_DEMO} />
 			<main id="content" tabIndex={-1} className="flex-1 outline-none">{Props.children}</main>
 			<footer className="site-foot">
 				<Skyline />

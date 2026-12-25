@@ -108,3 +108,13 @@ Prices are stored as VAT inclusive, so the price on the page is the price people
 
 ## Public website only (static, free)
 `npm run site` renders the public pages of a running server (`BASE_URL`, default http://localhost:3000) into `dist/site` for the address in `SITE_URL`: English at `/`, Slovak under `/sk/`, without accounts, cookies, or a server. Links that need the app lead to a page that says it is not open yet. Live at https://neighborly-app.pages.dev (project `neighborly-app`). Publish with `npm run site:publish`, which needs `CLOUDFLARE_ACCOUNT_ID` and a token with the single permission Cloudflare Pages: Edit in `CLOUDFLARE_API_TOKEN`. The files travel inside a small worker, because the normal upload needs a second token that a credential proxy replaces. Free plan: 100,000 requests a day.
+
+## Public demo on Cloudflare (free)
+Built and tested locally in workerd; see `docs/DECISIONS.md` rows 14 to 17. Three Workers (`neighborly-pictures`, `neighborly-db`, `neighborly-app`) sit behind the Pages project `neighborly-app`. Each visitor gets a private copy that expires after 24 hours without use.
+
+1. `cd cloudflare && npm ci --legacy-peer-deps && npm run build` (needs local PostgreSQL)
+2. `node deploy.mjs --dry-run`
+3. `CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... node deploy.mjs`
+
+The token needs Pages: Edit and the Workers role Admin for all Workers. The role Editor cannot create Workers, only change existing ones ("No access to the specified resource").
+Limits set in `deploy.mjs`: 120 new copies a day, 300 alive, 8 per visitor per hour.
