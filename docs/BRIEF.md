@@ -108,3 +108,6 @@ Architecture docs, research, design system, desktop + mobile app, PWA, backend, 
 - **N3** Android: the same model for direct distribution outside Google Play; the Play build updates through Play.
 - **N4** iPhone and iPad: App Store or installable web app only; Apple does not allow custom downloaders.
 - **N5** iPad and tablets get their own proper layout.
+
+## Budget (owner instruction)
+- **B1** Spend nothing. No paid plans, trials that turn into charges, domains, certificates, or store accounts without the owner's explicit approval.
