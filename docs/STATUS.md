@@ -1,6 +1,6 @@
 # Status
 
-IDs refer to `docs/BRIEF.md`. "Tested" means automated tests plus use in a browser by an independent tester. Updated after fix round 1; round 2 is checking it.
+IDs refer to `docs/BRIEF.md`. "Tested" means automated tests plus use in a browser by an independent tester. Updated after three rounds of testing and fixing; see `docs/REPORT.md`.
 
 ## Built and tested
 F1-F12 (feed, posts, discover, events, marketplace, help, directory, messages, groups, notifications), A1-A7, S1-S3, P1-P2, G1-G3, I2 (search without AI), X1-X14, English and Slovak, light and dark, installable web app, public site, platform administration, demo data with reset.
@@ -30,9 +30,9 @@ F1-F12 (feed, posts, discover, events, marketplace, help, directory, messages, g
 ## Release gates
 | Gate | State |
 |---|---|
-| 1 Functionality | Round 2 of independent testing running |
+| 1 Functionality | Passed in the demo environment |
 | 2 Security | **Open.** Permission tests pass, but no independent security test has been possible. Blocks a launch with real residents |
-| 3 Design | Reviewed once, fixes being verified |
-| 4 Performance | Measured with 10,000 people and 100,000 posts; targets met in service calls after fixes, production pages to be measured again |
+| 3 Design | Reviewed in three rounds, desktop, phone, dark, Slovak; not on real devices |
+| 4 Performance | Measured with 10,000 people and 100,000 posts; targets met in service calls after fixes, production pages re-measured with demo data only |
 | 5 Business | **Open.** Checkout never run against real Stripe; prices are hypotheses; no customer interviews |
 | 6 Operations | Backup and restore tried on a scratch database; hosting, monitoring, and contacts not set up |
