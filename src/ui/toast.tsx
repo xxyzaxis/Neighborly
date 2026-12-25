@@ -61,6 +61,11 @@ function StopRepeat(Event: SubmitEvent) {
 	} else Sent.set(Form, { At: Now, Working: 0 });
 }
 
+function AllowAgain(Event: Event) {
+	const Form = (Event.target as Element).closest?.("form");
+	if (Form && Sent.get(Form)?.Working === 0) Sent.delete(Form);
+}
+
 function HoldForm() {
 	const Form = document.activeElement?.closest("form");
 	const Entry = Form && Sent.get(Form);
@@ -78,9 +83,11 @@ export function ToastProvider(Props: { children: ReactNode }) {
 	useEffect(() => {
 		const Forget = (Event: SubmitEvent) => void (Event.defaultPrevented || Sent.delete(Event.target!));
 		document.addEventListener("submit", StopRepeat, true);
+		document.addEventListener("input", AllowAgain, true);
 		document.addEventListener("submit", Forget);
 		return () => {
 			document.removeEventListener("submit", StopRepeat, true);
+			document.removeEventListener("input", AllowAgain, true);
 			document.removeEventListener("submit", Forget);
 		};
 	}, []);
