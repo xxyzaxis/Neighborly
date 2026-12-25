@@ -16,10 +16,10 @@ export default async function AboutPage() {
 		<>
 			<PageIntro Title={T("We want you to know the name of the person upstairs.")} Text={T("People live closer together than ever and know less about each other. Notices hang in the entrance, chats overflow, and the ladder everyone needs is always somewhere else.")} />
 			<Wide className="pb-20">
-				<div className="mb-14 max-w-prose space-y-4 text-lg lg:ml-[calc(41.666%+1rem)]">
+				<div className="mb-14 grid gap-x-12 lg:grid-cols-12"><div className="max-w-prose space-y-4 text-lg lg:col-span-7 lg:col-start-5">
 					<p>{T("Neighborly is one calm place for a building, a street, or a district. It is made so that you find what you need and then go and meet the person, not so that you keep scrolling.")}</p>
 					<p>{T("We start in Slovakia, in Slovak and English. We would rather have a few neighborhoods where it really works than many empty ones.")}</p>
-				</div>
+				</div></div>
 				<Ledger Rows={[
 					{ Term: T("How we earn money"), Text: T("Communities and businesses can pay for extra tools, and local businesses can pay for a labeled offer. Residents do not pay, with money or with their data.") },
 					{ Term: T("What we measure"), Text: T("Questions answered, help given, things passed on, people who came. Not minutes spent in the app.") },

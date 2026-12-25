@@ -1,10 +1,10 @@
-neighborly-signed-1 rjc3FVujjVaL/877pqz96iX38qc4bOPBf/54yeI5C8CslyaTb0M7idAkWtMSMiKqay+qHOmEAAMr94Zert9DBQ==
+neighborly-signed-1 +W1WygkSDH+/kZ00BJ4uvqLE83NG93vOgap/WEFOWz9z32N1gVoJZu6oqmOgKEYV2mtWZsGjtloHX1RxqQjLDg==
 {
 	"Format": 1,
 	"Product": "neighborly-android",
 	"Channel": "stable",
-	"IssuedAt": 1798162497,
-	"ExpiresAt": 1805938497,
+	"IssuedAt": 1798164874,
+	"ExpiresAt": 1805940874,
 	"App": {
 		"Package": "app.neighborly.android",
 		"VersionCode": 1,

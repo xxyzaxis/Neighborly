@@ -14,6 +14,7 @@ import { AppError } from "../errors";
 import { Notify } from "../notify";
 import { LogError } from "../observability";
 import { RequireGoodStanding, RequireMember } from "../permissions";
+import { GetCommunityPlan } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
@@ -125,11 +126,14 @@ export async function GetBilling(Actor: Viewer, Input: BillingTarget) {
 	const Found = await FindSubscription(Target);
 	const Invoices = Found ? await Db.select({ Id: Tables.Payments.Id, AmountCents: Tables.Payments.AmountCents, Currency: Tables.Payments.Currency, Status: Tables.Payments.Status, InvoiceUrl: Tables.Payments.InvoiceUrl, CreatedAt: Tables.Payments.CreatedAt }).from(Tables.Payments).where(eq(Tables.Payments.SubscriptionId, Found.Id)).orderBy(desc(Tables.Payments.CreatedAt)).limit(24) : [];
 	const IsShown = Found && Found.Status !== "incomplete";
+	const [Parent] = Target.Kind === "community" ? await Db.select({ Name: Tables.Organizations.Name }).from(Tables.Communities).innerJoin(Tables.Organizations, eq(Tables.Organizations.Id, Tables.Communities.OrganizationId)).where(eq(Tables.Communities.Id, Target.Id)) : [];
+	const IsCovered = Parent && ["organization", "municipal"].includes((await GetCommunityPlan(Target.Id)).Plan) && Found?.Plan !== "municipal";
 	return {
 		IsOpen: IsBillingOpen(),
 		Name: About.Name,
 		Href: About.Href,
 		Subscription: IsShown ? { Plan: Found.Plan, Interval: Found.Interval as Interval, Status: Found.Status, CurrentPeriodEnd: Found.CurrentPeriodEnd, GraceEndsAt: Found.Status === "past_due" && Found.CurrentPeriodEnd ? new Date(Found.CurrentPeriodEnd.getTime() + 14 * 86_400_000) : null, CancelAtPeriodEnd: Found.CancelAtPeriodEnd, IsManaged: IsRunning(Found) } : null,
+		CoveredBy: IsCovered ? Parent.Name : null,
 		HasCustomer: Boolean(Found?.StripeCustomerId),
 		Invoices,
 	};

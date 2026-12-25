@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { AddPiece, Publish, ReadManifest, Resign, Verify } from "../publish.ts";
 import { CreateKeys, PublicFrom, Unseal } from "../sign.ts";
 
 const Keys = CreateKeys();
-const Fresh = () => mkdtempSync(join(tmpdir(), "neighborly-release-"));
+const Work = mkdtempSync(join(tmpdir(), "neighborly-release-"));
+const Fresh = () => mkdtempSync(join(Work, "case-"));
+after(() => rmSync(Work, { recursive: true, force: true }));
 
 async function Add(Site: string, Version: string, Platform = "linux-x64") {
 	const Source = Fresh();

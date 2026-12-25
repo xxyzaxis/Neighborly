@@ -20,7 +20,8 @@ const Options = parseArgs({
 for (const Name of ["app", "launcher", "version", "code", "out"]) {
 	if (!Options[Name]) throw new Error(`Missing --${Name}`);
 }
-if (!process.env.NEIGHBORLY_MANIFEST_KEY) throw new Error("NEIGHBORLY_MANIFEST_KEY must hold the Ed25519 private key in PEM form");
+const Seed = Buffer.from(process.env.NEIGHBORLY_SIGNING_KEY ?? "", "base64");
+if (Seed.length !== 32) throw new Error("NEIGHBORLY_SIGNING_KEY must hold the 32-byte Ed25519 private key in base64");
 
 const Now = Math.floor(Date.now() / 1000);
 const Release = async (Path, Package, Required) => {
@@ -48,8 +49,7 @@ const Bytes = Buffer.from(JSON.stringify({
 	Launcher: await Release(Options.launcher, "app.neighborly.launcher", false),
 }, null, "\t") + "\n");
 
-const Key = createPrivateKey(process.env.NEIGHBORLY_MANIFEST_KEY);
-if (Key.asymmetricKeyType !== "ed25519") throw new Error("The manifest key must be Ed25519");
+const Key = createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), Seed]), format: "der", type: "pkcs8" });
 const Header = Buffer.from(`neighborly-signed-1 ${sign(null, Bytes, Key).toString("base64")}\n`);
 await writeFile(resolve(Options.out), Buffer.concat([Header, Bytes]));
 console.log(`Public key: ${createPublicKey(Key).export({ format: "jwk" }).x.replaceAll("-", "+").replaceAll("_", "/")}=`);

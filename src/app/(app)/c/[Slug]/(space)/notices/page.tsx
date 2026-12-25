@@ -41,7 +41,7 @@ export default async function NoticesPage(Props: PageProps) {
 									{Row.Priority === "urgent" ? <Badge Tone="danger">{T("Urgent")}</Badge> : Row.Priority === "important" && <Badge Tone="amber">{T("Important")}</Badge>}
 									{Row.IsPinned && <Badge><Pin aria-hidden />{T("Pinned")}</Badge>}
 									{Row.IsExpired && <Badge>{T("Ended")}</Badge>}
-									{!Row.ReadAt && !Row.IsExpired && <Badge Tone="brand">{T("New")}</Badge>}
+									{Row.IsNew && !Row.IsExpired && <Badge Tone="brand">{T("New")}</Badge>}
 								</h2>
 								<p className="mt-0.5 line-clamp-2 text-muted">{Row.Body}</p>
 								{Row.ExpiresAt && !Row.IsExpired && <p className="mt-1 text-sm text-muted">{T("Valid until {date}", { date: FormatDate(Row.ExpiresAt, T.Language) })}</p>}

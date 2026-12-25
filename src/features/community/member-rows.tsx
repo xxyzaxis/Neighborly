@@ -2,7 +2,7 @@
 
 import { BadgeCheck, Ban, Clock, History, MoreHorizontal, ShieldCheck, TriangleAlert, UserMinus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { SanctionPerson, LiftPersonSanction } from "@/features/moderation/actions";
 import { DecisionDialog } from "@/features/moderation/decision-dialog";
@@ -83,18 +83,27 @@ function HistoryDialog(Props: { CommunityId: string; UserId: string; Name: strin
 	const T = useT();
 	const [Data, SetData] = useState<Extract<Awaited<ReturnType<typeof ReadHistory>>, { Ok: true }>["Data"] | null>(null);
 	const [Failure, SetFailure] = useState<string | null>(null);
-	const [HasStarted, SetHasStarted] = useState(false);
-	if (!HasStarted) {
-		SetHasStarted(true);
-		void ReadHistory(Props.CommunityId, Props.UserId).then((Outcome) => (Outcome.Ok ? SetData(Outcome.Data) : SetFailure(Outcome.Error)), () => SetFailure(T("Could not reach Neighborly. Check your connection and try again.")));
-	}
+	useEffect(() => {
+		let IsStale = false;
+		ReadHistory(Props.CommunityId, Props.UserId).then(
+			(Outcome) => {
+				if (IsStale) return;
+				if (Outcome.Ok) SetData(Outcome.Data);
+				else SetFailure(Outcome.Error);
+			},
+			() => !IsStale && SetFailure(T("Could not reach Neighborly. Check your connection and try again.")),
+		);
+		return () => {
+			IsStale = true;
+		};
+	}, [Props.CommunityId, Props.UserId, T]);
 	return (
 		<Dialog IsOpen OnClose={Props.OnClose} Title={T("History of {name}", { name: Props.Name })}>
 			{Failure ? <p role="alert" className="text-danger">{Failure}</p> : !Data ? <SkeletonRows Count={3} /> : Data.IsHidden ? <p className="text-muted">{T("Only people with a higher role can see the history of someone on the team.")}</p> : (
 				<>
 					<p className="text-sm text-muted">{[Data.Person.VerifiedAt ? VerifiedLabel(T, Data.Person.VerifiedMethod) : T("Not verified"), T.Count(Data.Posts, "{n} post", "{n} posts"), T.Count(Data.Comments, "{n} comment", "{n} comments")].join(" · ")}</p>
 					<ul className="mt-3 divide-y divide-line border-t border-line">
-						{Data.Entries.map((Entry) => <li key={Entry.Id} className="py-3"><p className="font-medium">{DescribeEntry(T, { Action: Entry.Action, Person: Props.Name })}{Entry.IsReversed && <span className="font-normal text-muted"> ({T("reversed")})</span>}</p>{Entry.Reason && <p className="mt-0.5 text-sm whitespace-pre-line">{Entry.Reason}</p>}<p className="mt-0.5 text-sm text-muted">{FormatDate(Entry.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" })}{Entry.By && ` · ${Entry.By}`}{Entry.ExpiresAt && ` · ${T("until {date}", { date: FormatDate(Entry.ExpiresAt, T.Language) })}`}</p></li>)}
+						{Data.Entries.map((Entry) => <li key={Entry.Id} className="py-3"><p className="font-medium">{DescribeEntry(T, { ...Entry, Person: Props.Name })}{Entry.IsReversed && <span className="font-normal text-muted"> ({T("reversed")})</span>}</p>{Entry.Reason && <p className="mt-0.5 text-sm whitespace-pre-line">{Entry.Reason}</p>}<p className="mt-0.5 text-sm text-muted">{FormatDate(Entry.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" })}{Entry.By && ` · ${Entry.By}`}{Entry.ExpiresAt && ` · ${T("until {date}", { date: FormatDate(Entry.ExpiresAt, T.Language) })}`}</p></li>)}
 						<li className="py-3"><p className="font-medium">{T("Joined")}</p><p className="text-sm text-muted">{FormatDate(Data.Person.JoinedAt, T.Language)}</p></li>
 					</ul>
 				</>

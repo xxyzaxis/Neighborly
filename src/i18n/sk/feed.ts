@@ -58,7 +58,7 @@ export const Feed: Record<string, string> = {
 	"Closed {date}": "Ukončená {date}",
 	"Closes {date}": "Končí sa {date}",
 	"Coming up": "Najbližšie",
-	Comment: "Komentovať",
+	"Add a comment": "Komentovať",
 	"Comment deleted": "Komentár je odstránený",
 	"Comment updated": "Komentár je upravený",
 	"Comments are locked": "Komentáre sú uzamknuté",

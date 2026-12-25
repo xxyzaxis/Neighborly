@@ -1,0 +1,146 @@
+{
+	"sourceLanguage": "en",
+	"strings": {
+		"Back": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Späť"
+					}
+				}
+			}
+		},
+		"Cancel": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Zrušiť"
+					}
+				}
+			}
+		},
+		"Forward": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Dopredu"
+					}
+				}
+			}
+		},
+		"Home": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Domov"
+					}
+				}
+			}
+		},
+		"Neighborly is not answering": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Neighborly neodpovedá"
+					}
+				}
+			}
+		},
+		"No connection": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Bez pripojenia"
+					}
+				}
+			}
+		},
+		"OK": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "OK"
+					}
+				}
+			}
+		},
+		"Reload": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Načítať znova"
+					}
+				}
+			}
+		},
+		"The problem is on our side. Please try again in a few minutes.": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Problém je na našej strane. Skúste to znova o niekoľko minút."
+					}
+				}
+			}
+		},
+		"This connection is not secure": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Toto pripojenie nie je bezpečné"
+					}
+				}
+			}
+		},
+		"This file could not be downloaded.": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Súbor sa nepodarilo stiahnuť."
+					}
+				}
+			}
+		},
+		"Try again": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Skúsiť znova"
+					}
+				}
+			}
+		},
+		"We stopped loading to protect your account. Check the date on this device or try another network.": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Načítavanie sme zastavili, aby sme ochránili váš účet. Skontrolujte dátum v zariadení alebo skúste inú sieť."
+					}
+				}
+			}
+		},
+		"We will load the page again as soon as you are back online.": {
+			"localizations": {
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Stránku načítame znova hneď, ako budete opäť online."
+					}
+				}
+			}
+		}
+	},
+	"version": "1.0"
+}

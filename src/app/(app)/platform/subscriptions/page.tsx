@@ -23,7 +23,7 @@ export default async function SubscriptionsPage(Props: { searchParams: Search })
 				<Table Label={T("Subscriptions")} Head={[{ Label: T("Customer") }, { Label: T("Status") }, { Label: T("Per month"), className: "text-right" }, { Label: Show === "ended" ? T("Ended") : T("Paid until"), className: "hidden sm:table-cell" }]}>
 					{Listed.Rows.map((Row) => (
 						<tr key={Row.Id}>
-							<td className="w-full max-w-0"><span className="block truncate font-medium">{Row.Name}</span><span className="block truncate text-muted">{Kinds[Row.Kind]} · {Row.Plan}, {Row.Interval === "year" ? T("yearly") : T("monthly")}</span></td>
+							<td className="w-full max-w-0"><span className="block truncate font-medium">{Row.Name}</span><span className="block text-muted">{Row.Plan === Kinds[Row.Kind] ? "" : `${Kinds[Row.Kind]} · `}{Row.Plan}, {Row.Interval === "year" ? T("yearly") : T("monthly")}</span></td>
 							<td><Badge Tone={Statuses[Row.Status]!.Tone}>{Statuses[Row.Status]!.Label}</Badge>{Row.CancelAtPeriodEnd && <span className="mt-1 block text-muted">{T("Ending")}</span>}</td>
 							<td className="text-right whitespace-nowrap tabular-nums">{Row.MonthlyCents > 0 ? FormatPrice(Row.MonthlyCents, T.Language) : T("Contract")}</td>
 							<td className="hidden whitespace-nowrap text-muted sm:table-cell">{Row.CurrentPeriodEnd ? FormatDate(Row.CurrentPeriodEnd, T.Language) : "–"}</td>

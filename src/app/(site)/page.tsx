@@ -10,6 +10,7 @@ import { GetT } from "@/server/i18n";
 import { GetViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Notice } from "@/ui/display";
+import { LogoMark } from "@/ui/logo";
 
 export async function generateMetadata(): Promise<Metadata> {
 	const T = await GetT();
@@ -20,11 +21,11 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 	const [T, Viewer, Query] = await Promise.all([GetT(), GetViewer(), Props.searchParams]);
 	if (Viewer) redirect("/home");
 	const Day = [
-		{ Time: "7:40", Title: T("Hot water is off until noon"), Text: T("The administrator posts one official notice. It stays on top until it expires, and she can see how many people have read it."), Image: "notice", Alt: T("An official announcement in the app") },
-		{ Time: "10:15", Title: T("Someone has a ladder"), Text: T("Martin asks for one. Two neighbors answer before lunch. When he returns it, he closes the request with a thank you."), Image: "help", Alt: T("A request for help with responses") },
-		{ Time: "14:30", Title: T("Bruno turns up behind the school"), Text: T("The lost dog notice reached the streets around, not just one stairwell. It is marked as solved and stops circulating."), Image: null, Alt: "" },
-		{ Time: "17:00", Title: T("The stroller finds its third family"), Text: T("Free, on the second floor. No shipping, no strangers with a courier link, no phone number in public."), Image: "market", Alt: T("Things neighbors sell, lend, and give away") },
-		{ Time: "19:00", Title: T("Runners meet at the tram stop"), Text: T("Everyone who said yes got a reminder. The new resident came along for the first time."), Image: "event", Alt: T("An event with people who are coming") },
+		{ Time: "7:40", Title: T("No hot water on Tuesday"), Text: T("The administrator posts one official notice. It stays on top until it expires, and she can see how many people have read it."), Image: "notice", Alt: T("An official announcement in the app") },
+		{ Time: "10:15", Title: T("The sofa does not fit in the elevator"), Text: T("Martin asks for two pairs of hands. Two neighbors answer before lunch, and there is strudel afterwards."), Image: "help", Alt: T("A request for help with responses") },
+		{ Time: "14:30", Title: T("Oskar turns up behind the school"), Text: T("The lost dog notice reached the streets around, not just one stairwell. It is marked as solved and stops circulating."), Image: null, Alt: "" },
+		{ Time: "17:00", Title: T("The armchair moves two floors down"), Text: T("Sold to someone you can wave to. No shipping, no strangers with a courier link, no phone number in public."), Image: "market", Alt: T("Things neighbors sell, lend, and give away") },
+		{ Time: "19:00", Title: T("Runners meet at the park gate"), Text: T("Everyone who said yes got a reminder. The new resident came along for the first time."), Image: "event", Alt: T("An event with people who are coming") },
 	];
 	const Compare = [
 		[T("An important notice"), T("Scrolls away under forty replies"), T("Stays on top until it expires")],
@@ -61,7 +62,7 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 								<time dateTime={Item.Time.padStart(5, "0")} className="w-12 shrink-0 pt-1 font-mono text-sm text-brand-ink tabular-nums">{Item.Time}</time>
 								<div><h3 className="text-xl tracking-tight">{Item.Title}</h3><p className="mt-2 max-w-prose text-base text-muted">{Item.Text}</p></div>
 							</div>
-							{Item.Image && <div className="overflow-hidden rounded-lg border border-line bg-canvas max-lg:ml-18 max-sm:ml-0 lg:col-span-7"><Shot Name={Item.Image} Width={760} Height={360} Alt={Item.Alt} className="aspect-[760/340] w-full object-cover object-top-left" /></div>}
+							{Item.Image && <div className="overflow-hidden rounded-lg border border-line bg-canvas max-lg:ml-18 max-sm:ml-0 lg:col-span-7"><Shot Name={Item.Image} Width={760} Height={360} Alt={Item.Alt} className="aspect-[4/3] w-full object-cover object-top-left sm:aspect-[792/354]" /></div>}
 						</li>
 					))}
 				</ol>
@@ -70,8 +71,11 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 			<Wide className="pt-20 sm:pt-28">
 				<h2 className="max-w-[22ch] text-3xl tracking-[-0.025em] sm:text-4xl">{T("Why not just a group chat?")}</h2>
 				<p className="mt-3 max-w-prose text-base text-muted">{T("Chats are good for talking. They are poor at being found, being quiet, and being private.")}</p>
-				<div className="mt-8 overflow-x-auto">
-					<table className="w-full min-w-[560px] text-left text-base">
+				<dl className="mt-8 divide-y divide-line border-y border-line sm:hidden">
+					{Compare.map(([Situation, Chat, Here]) => <div key={Situation} className="py-4"><dt className="text-base font-medium">{Situation}</dt><dd className="mt-1 text-muted"><span className="sr-only">{T("Group chat")}: </span>{Chat}</dd><dd className="mt-0.5 flex gap-2"><LogoMark className="mt-0.5 size-[18px]" /><span className="sr-only">Neighborly: </span>{Here}</dd></div>)}
+				</dl>
+				<div className="mt-8 max-sm:hidden">
+					<table className="w-full text-left text-base">
 						<thead><tr className="border-b border-line-strong text-sm"><th scope="col" className="w-[28%] py-3 pr-6 font-medium"><span className="sr-only">{T("Situation")}</span></th><th scope="col" className="w-[34%] py-3 pr-6 font-medium text-muted">{T("Group chat")}</th><th scope="col" className="py-3 font-medium text-brand-ink">Neighborly</th></tr></thead>
 						<tbody className="divide-y divide-line">{Compare.map(([Situation, Chat, Here]) => <tr key={Situation}><th scope="row" className="py-4 pr-6 font-medium">{Situation}</th><td className="py-4 pr-6 text-muted">{Chat}</td><td className="py-4">{Here}</td></tr>)}</tbody>
 					</table>

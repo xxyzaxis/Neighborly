@@ -62,7 +62,7 @@ export async function MonthView(Props: { Calendar: Calendar; Month: string; Day:
 					const IsChosen = Day === Selected;
 					const Label = `${FormatDay(Day, T.Language, { weekday: "long", day: "numeric", month: "long" })}${Items.length > 0 ? `, ${T.Count(Items.length, "{n} entry", "{n} entries")}` : ""}`;
 					return (
-						<li key={Day} className={Cx("relative min-w-0 border-b border-line lg:min-h-[108px] lg:border-l lg:p-1 lg:nth-[7n+1]:border-l-0", IsOutside && "opacity-45")}>
+						<li key={Day} className={Cx("relative min-w-0 border-b border-line lg:min-h-[108px] lg:border-l lg:p-1 lg:nth-[7n+1]:border-l-0", IsOutside && "bg-sunken/60 text-muted")}>
 							<Link href={Props.Link({ month: Props.Month, day: Day })} scroll={false} aria-label={Label} aria-current={Day === Now ? "date" : undefined} className={Cx("flex h-13 flex-col items-center gap-1 rounded-md pt-1.5 text-sm tabular-nums lg:h-7 lg:w-7 lg:justify-center lg:pt-0", IsChosen && "max-lg:bg-hover", Props.Day === Day && "lg:bg-hover")}>
 								<span className={Cx("flex size-7 items-center justify-center rounded-full", Day === Now && "bg-brand font-semibold text-on-brand", IsChosen && Day !== Now && "font-semibold")}>{Number(Day.slice(8))}</span>
 								<span aria-hidden className="flex gap-0.5 lg:hidden">{Items.slice(0, 3).map((Item) => <span key={Item.Key} className={Cx("size-1.5 rounded-full", Dots[Item.Kind])} />)}</span>

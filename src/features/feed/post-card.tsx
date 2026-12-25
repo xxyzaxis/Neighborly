@@ -149,7 +149,7 @@ export function PostCard(Props: PostCardProps) {
 				{!Props.IsPreview && <div className="-mt-1 -mr-2"><Menu Label={T("More options")} Trigger={<MoreHorizontal />} Items={Items} Width="w-64" /></div>}
 			</header>
 			<div className="mt-2.5 space-y-3 sm:pl-[52px]">
-				{(!IsLinked && Post.Category !== "general" && Post.Category !== "announcement") || Post.Area || Post.IsExpired ? (
+				{(!IsLinked && ((Post.Category !== "general" && Post.Category !== "announcement") || Post.Area)) || Post.IsExpired ? (
 					<p className="flex flex-wrap items-center gap-2 text-sm text-muted">
 						{!IsLinked && Post.Category !== "general" && Post.Category !== "announcement" && <Badge Tone={Tone}>{T(PostCategories[Post.Category])}</Badge>}
 						{Post.IsExpired && <Badge>{T("No longer current")}</Badge>}
@@ -157,10 +157,10 @@ export function PostCard(Props: PostCardProps) {
 					</p>
 				) : null}
 				{HasTitle && <Heading className={Cx("wrap-anywhere", Props.IsFull ? "text-xl" : "text-lg")}>{Props.IsFull || Props.IsPreview ? Shown.Title : <Link href={Href} className="hover:underline">{Shown.Title}</Link>}</Heading>}
-				{Shown.Body && (!IsLinked || Post.Attachment?.Kind === "lost" || Post.Attachment?.Kind === "help" || Post.Attachment?.Kind === "issue") && (
+				{Shown.Body && !IsLinked && (
 					<div>
-						<RichText Text={Shown.Body} Mentions={Post.Mentions} className={Cx("leading-relaxed", IsLong && !IsLinked && "line-clamp-6", IsLinked && "line-clamp-2 text-muted")} />
-						{IsLong && !IsLinked && <Link href={Href} className="mt-1 inline-flex min-h-8 items-center text-sm font-medium text-brand-ink hover:underline">{T("Read more")}</Link>}
+						<RichText Text={Shown.Body} Mentions={Post.Mentions} className={Cx("leading-relaxed", IsLong && "line-clamp-6")} />
+						{IsLong && <Link href={Href} className="mt-1 inline-flex min-h-8 items-center text-sm font-medium text-brand-ink hover:underline">{T("Read more")}</Link>}
 					</div>
 				)}
 				{Post.CanTranslate && !Props.IsPreview && (
@@ -171,7 +171,7 @@ export function PostCard(Props: PostCardProps) {
 					</p>
 				)}
 				{Post.Attachment?.Kind !== "listing" && Post.Attachment?.Kind !== "event" && <Photos Items={Post.Media} IsPreview={Props.IsPreview} />}
-				{Post.Attachment && (Post.Attachment.Kind === "poll" ? <PollCard Poll={Post.Attachment.Poll} CanClose={!Props.IsPreview && (Post.IsMine || Post.CanModerate)} IsPreview={Props.IsPreview} /> : <AttachmentCard Item={Post.Attachment} Href={Href} />)}
+				{Post.Attachment && (Post.Attachment.Kind === "poll" ? <PollCard Poll={Post.Attachment.Poll} CanClose={!Props.IsPreview && (Post.IsMine || Post.CanModerate)} IsPreview={Props.IsPreview} /> : <AttachmentCard Item={Post.Attachment} Href={Href} Text={Post.Body} />)}
 				{Post.Shared && <SharedCard Shared={Post.Shared} />}
 				{Props.Footer}
 			</div>
@@ -179,7 +179,7 @@ export function PostCard(Props: PostCardProps) {
 				<footer className="mt-2 -ml-2 flex items-center gap-1 sm:ml-[44px]">
 					<ReactionButton Post={Post} />
 					{!Props.IsFull && (Post.CommentsEnabled || Post.CommentCount > 0) && (
-						<Link href={`${Href}#discussion`} aria-label={T.Count(Post.CommentCount, "{n} comment", "{n} comments")} className="flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted transition-colors hover:bg-hover hover:text-ink pointer-coarse:h-11"><MessageCircle className="size-[18px]" aria-hidden />{Post.CommentCount > 0 ? <span className="tabular-nums">{Post.CommentCount}</span> : <span>{Post.Category === "question" ? T("Answer") : T("Comment")}</span>}</Link>
+						<Link href={`${Href}#discussion`} aria-label={T.Count(Post.CommentCount, "{n} comment", "{n} comments")} className="flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted transition-colors hover:bg-hover hover:text-ink pointer-coarse:h-11"><MessageCircle className="size-[18px]" aria-hidden />{Post.CommentCount > 0 ? <span className="tabular-nums">{Post.CommentCount}</span> : <span>{Post.Category === "question" ? T("Answer") : T("Add a comment")}</span>}</Link>
 					)}
 					<div className="ml-auto flex items-center"><SaveButton Target={TargetOf(Post)} IsSaved={Post.IsSaved} IsIconOnly /></div>
 				</footer>

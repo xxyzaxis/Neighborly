@@ -75,8 +75,8 @@ export async function GetMemberHistory(Actor: Viewer, CommunityId: string, UserI
 		Db.execute<{ posts: number; comments: number }>(sql`select (select count(*)::int from posts where community_id = ${CommunityId} and author_id = ${UserId} and deleted_at is null) as posts, (select count(*)::int from comments c join posts p on p.id = c.post_id where p.community_id = ${CommunityId} and c.author_id = ${UserId} and c.deleted_at is null) as comments`),
 	]);
 	const Entries = [
-		...Actions.map((Row) => ({ Id: Row.Id, Action: `moderation.${Row.Kind}`, Reason: Row.Reason, By: Row.By, CreatedAt: Row.CreatedAt, ExpiresAt: Row.ExpiresAt, IsReversed: Row.ReversedAt !== null })),
-		...Logs.map((Row) => ({ Id: Row.Id, Action: Row.Action, Reason: typeof Row.Data.Reason === "string" ? Row.Data.Reason : "", By: Row.By, CreatedAt: Row.CreatedAt, ExpiresAt: null, IsReversed: false })),
+		...Actions.map((Row) => ({ Id: Row.Id, Action: `moderation.${Row.Kind}`, Reason: Row.Reason, By: Row.By, CreatedAt: Row.CreatedAt, ExpiresAt: Row.ExpiresAt, IsReversed: Row.ReversedAt !== null, From: "", To: "" })),
+		...Logs.map((Row) => ({ Id: Row.Id, Action: Row.Action, Reason: typeof Row.Data.Reason === "string" ? Row.Data.Reason : "", By: Row.By, CreatedAt: Row.CreatedAt, ExpiresAt: null, IsReversed: false, From: typeof Row.Data.From === "string" ? Row.Data.From : "", To: typeof Row.Data.To === "string" ? Row.Data.To : "" })),
 	].sort((First, Second) => Second.CreatedAt.getTime() - First.CreatedAt.getTime());
 	return { Person, Posts: Totals.rows[0]!.posts, Comments: Totals.rows[0]!.comments, Entries, IsHidden: false };
 }

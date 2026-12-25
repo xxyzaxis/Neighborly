@@ -27,7 +27,7 @@ export default async function InvitationPage(Props: { params: Promise<{ Code: st
 		return (
 			<div className="mx-auto w-full max-w-[420px] px-5 py-14 sm:py-20">
 				<h1 className="text-3xl">{Found === "busy" ? T("Too many tries") : Found ? T("This invitation no longer works") : T("We do not know this code")}</h1>
-				<p className="mt-2 mb-7 text-muted">{Found === "busy" ? T("Wait ten minutes and open the link again.") : Found ? T("It expired, was used up, or was withdrawn. Ask the person who gave it to you for a new one.") : T("Check it against your invitation. Codes have no zero, no letter O, no one, and no letter I.")}</p>
+				<p className="mt-2 mb-7 text-muted">{Found === "busy" ? T("Wait ten minutes and open the link again.") : Found ? T("It expired, was used up, or was withdrawn. Ask the person who gave it to you for a new one.") : T("Compare it with your invitation, letter by letter.")}</p>
 				{Found !== "busy" && <CodeForm />}
 			</div>
 		);

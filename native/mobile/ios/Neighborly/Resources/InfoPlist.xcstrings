@@ -1,0 +1,74 @@
+{
+	"sourceLanguage": "en",
+	"strings": {
+		"NSCameraUsageDescription": {
+			"extractionState": "manual",
+			"localizations": {
+				"en": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Take photos for posts, listings, and issue reports."
+					}
+				},
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Fotografujte priamo do príspevkov, inzerátov a hlásení porúch."
+					}
+				}
+			}
+		},
+		"NSPhotoLibraryUsageDescription": {
+			"extractionState": "manual",
+			"localizations": {
+				"en": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Choose photos for posts, listings, and issue reports."
+					}
+				},
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Vyberte fotografie do príspevkov, inzerátov a hlásení porúch."
+					}
+				}
+			}
+		},
+		"NSPhotoLibraryAddUsageDescription": {
+			"extractionState": "manual",
+			"localizations": {
+				"en": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Save photos that you choose to keep."
+					}
+				},
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Uložte si fotografie, ktoré si chcete ponechať."
+					}
+				}
+			}
+		},
+		"NSLocationWhenInUseUsageDescription": {
+			"extractionState": "manual",
+			"localizations": {
+				"en": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Show places near you and mark where an issue is. Only an approximate location is saved."
+					}
+				},
+				"sk": {
+					"stringUnit": {
+						"state": "translated",
+						"value": "Zobrazíme miesta vo vašom okolí a označíme, kde je porucha. Ukladá sa iba približná poloha."
+					}
+				}
+			}
+		}
+	},
+	"version": "1.0"
+}

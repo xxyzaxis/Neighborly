@@ -301,6 +301,11 @@ fn launch(shared: &Arc<Shared>, updater: &mut Updater, commands: &Receiver<Comma
 			}
 			accompany(shared, updater, commands, child, &start, health == Health::Ready)
 		}
+		Ok((_, Health::Exited(Some(75)))) => Next::Start,
+		Ok((_, Health::Exited(Some(0)))) => {
+			shared.setup.log(&format!("closed while starting {}", start.version));
+			Next::Leave
+		}
 		outcome => {
 			let code = match &outcome {
 				Ok((_, health)) => {

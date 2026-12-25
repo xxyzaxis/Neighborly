@@ -30,7 +30,7 @@ export default async function MetricsPage() {
 				<p className="mb-2 text-sm text-muted">{T("{share} of people allow usage statistics. Everyone else is counted without a name. Fewer than five people are not shown.", { share: Percent(Metrics.Consent.Total > 0 ? Metrics.Consent.Agreed / Metrics.Consent.Total : 0) })}</p>
 				{Metrics.Usage.length === 0 ? <Nothing>{T("Nothing recorded yet.")}</Nothing> : (
 					<Table Label={T("Use of features, 28 days")} Head={[{ Label: T("Event") }, { Label: T("Times"), className: "text-right" }, { Label: T("People"), className: "text-right" }]}>
-						{Metrics.Usage.map((Row) => <tr key={Row.Kind}><td className="w-full font-mono text-xs">{Row.Kind}</td><td className="text-right tabular-nums">{Row.Total.toLocaleString(T.Language)}</td><td className="text-right tabular-nums">{Row.People ?? T("under 5")}</td></tr>)}
+						{Metrics.Usage.map((Row) => <tr key={Row.Kind}><td className="w-full font-mono text-xs">{Row.Kind}</td><td className="text-right tabular-nums">{Row.Total.toLocaleString(T.Language)}</td><td className="text-right whitespace-nowrap tabular-nums">{Row.People ?? T("under 5")}</td></tr>)}
 					</Table>
 				)}
 			</section>

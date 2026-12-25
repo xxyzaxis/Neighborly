@@ -158,7 +158,7 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 								const Patch = (Next: Partial<Starter>) => SetStarters(CurrentStarters.map((Other, Index) => (Index === Position ? { ...Other, ...Next } : Other)));
 								return (
 									<li key={Position} className="py-4">
-										<Checkbox Label={<span className="font-medium">{Item.Category === "announcement" ? T("Announcement") : T("Question")}</span>} checked={Item.IsOn} onChange={(Event) => Patch({ IsOn: Event.target.checked })} />
+										<Checkbox Label={<><span className="font-medium">{Item.Category === "announcement" ? T("Announcement") : T("Question")}</span>{!Item.IsOn && <span className="text-muted">: {Item.Title}</span>}</>} checked={Item.IsOn} onChange={(Event) => Patch({ IsOn: Event.target.checked })} />
 										{Item.IsOn && (
 											<div className="mt-2 space-y-3 sm:pl-7">
 												<Field Label={T("Title")}><Input value={Item.Title} maxLength={120} onChange={(Event) => Patch({ Title: Event.target.value })} /></Field>

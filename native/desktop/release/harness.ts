@@ -83,6 +83,7 @@ async function Prepare(Name: string) {
 			env: {
 				...process.env,
 				HOME: Folder,
+				...(process.platform === "linux" ? { DBUS_SESSION_BUS_ADDRESS: "disabled:", GTK_USE_PORTAL: "0" } : {}),
 				XDG_DATA_HOME: join(Folder, "data"),
 				XDG_CONFIG_HOME: join(Folder, "config"),
 				NEIGHBORLY_ROOT: Root,
@@ -215,6 +216,15 @@ const Scenarios: Record<string, (Bench: Bench) => Promise<void>> = {
 		await Bench.Release("2.0.1");
 		await Bench.Start().Ended;
 		Expect(Bench.State().Current === "2.0.1", "a fixed version is accepted");
+	},
+	"does not blame a new version that is closed while it starts": async (Bench) => {
+		await Bench.Install("1.0.0");
+		await Bench.Release("2.0.0");
+		await Bench.Start().Ended;
+		await Bench.Start({ NEIGHBORLY_STUB_QUITS: "1" }).Ended;
+		Expect(Bench.State().Current === "2.0.0" && Bench.State().Bad.length === 0, "version 2 stays");
+		await Bench.Start().Ended;
+		Expect(Bench.State().Current === "2.0.0" && Bench.State().IsConfirmed, "version 2 is confirmed on the next start");
 	},
 	"starts the installed version without a connection": async (Bench) => {
 		await Bench.Install("1.0.0");

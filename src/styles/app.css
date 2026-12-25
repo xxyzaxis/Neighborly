@@ -114,7 +114,8 @@
 
 @layer base {
 	* { border-color: var(--line); }
-	html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+	html { -webkit-text-size-adjust: 100%; }
+	@media (pointer: fine) and (min-width: 1024px) { html { scrollbar-gutter: stable; } }
 	body { background: var(--canvas); color: var(--ink); font-size: 0.9375rem; line-height: 1.5; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 	h1, h2, h3 { font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; text-wrap: balance; }
 	button, select, summary, label[for] { cursor: pointer; }

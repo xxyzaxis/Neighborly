@@ -29,7 +29,7 @@ export default async function PosterPage(Props: PageProps) {
 	const Address = Invitation.Url.replace(/^https?:\/\//, "").replace(/\/[^/]+$/, "");
 	return (
 		<>
-			<style>{`@media print { @page { size: A4 portrait; margin: 0; } html, body { background: #fff !important; } aside, header, nav, footer, [role=status] { display: none !important; } main, main > div, main > div > div { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; } #poster { width: 210mm !important; height: 296mm !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; } }`}</style>
+			<style>{`@media print { @page { size: A4 portrait; margin: 0; } html, body { background: #fff !important; } aside, header, nav, footer, [role=status] { display: none !important; } main { min-height: 0 !important; } main, main > div, main > div > div { display: block !important; padding: 0 !important; margin: 0 !important; max-width: none !important; } main .print\\:hidden { display: none !important; } #poster { width: 210mm !important; height: 296mm !important; max-width: none !important; border: 0 !important; border-radius: 0 !important; } }`}</style>
 			<div className="print:hidden">
 				<PageHeader Title={T("Poster")} Description={T("One A4 page for the entrance, the elevator, or the shop window.")} Back={{ Href: `/c/${Slug}/manage/invitations`, Label: T("Invitations") }} Actions={<PrintButton />} />
 				{Invitation.State !== "active" && <Notice Tone="amber" className="mb-4">{T("This invitation no longer works, so do not print it.")}</Notice>}

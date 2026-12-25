@@ -57,7 +57,7 @@ class ScreenshotTest {
 
 	private fun capture(name: String, qualifiers: String) {
 		RuntimeEnvironment.setQualifiers(qualifiers)
-		val activity = Robolectric.buildActivity(MainActivity::class.java).create().get()
+		val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
 		val root = activity.findViewById<View>(R.id.root)
 		val metrics = activity.resources.displayMetrics
 		states.forEach { (state, value) ->

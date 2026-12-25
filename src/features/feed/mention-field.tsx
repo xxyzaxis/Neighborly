@@ -87,7 +87,7 @@ export function MentionField({ CommunityId, Value, OnChange, onKeyDown, classNam
 				}}
 			/>
 			{People.length > 0 && (
-				<ul id={Id} role="listbox" aria-label={T("Mention a neighbor")} className="absolute top-full left-0 z-30 mt-1 w-72 max-w-full animate-rise rounded-lg border border-line bg-surface p-1 shadow-float">
+				<ul id={Id} ref={(List) => List?.scrollIntoView({ block: "nearest" })} role="listbox" aria-label={T("Mention a neighbor")} className="absolute scroll-mb-24 top-full left-0 z-30 mt-1 w-72 max-w-full animate-rise rounded-lg border border-line bg-surface p-1 shadow-float">
 					{People.map((Person, Position) => (
 						<li key={Person.Id} id={`${Id}-${Position}`} role="option" aria-selected={Position === Active} onPointerDown={(Event) => { Event.preventDefault(); Pick(Person); }} className={Cx("flex min-h-10 cursor-pointer items-center gap-2.5 rounded-sm px-2 text-sm pointer-coarse:min-h-11", Position === Active && "bg-hover")}>
 							<Avatar Name={Person.Name} Image={Person.Image} Size="xs" />

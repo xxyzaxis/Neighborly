@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, State, WebviewUrl, WebviewWindowBuilder, window::Color};
 
 use crate::{
 	system,
@@ -32,8 +32,12 @@ pub fn open(shared: &Shared) {
 	let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
 	#[cfg(not(target_os = "macos"))]
 	let builder = builder.decorations(false).shadow(true);
-	if let Err(error) = builder.build() {
-		shared.setup.log(&format!("no window: {error}"));
+	match builder.build() {
+		Ok(window) => {
+			let is_dark = matches!(window.theme(), Ok(tauri::Theme::Dark));
+			let _ = window.set_background_color(Some(if is_dark { Color(19, 22, 20, 255) } else { Color(250, 248, 244, 255) }));
+		}
+		Err(error) => shared.setup.log(&format!("no window: {error}")),
 	}
 }
 

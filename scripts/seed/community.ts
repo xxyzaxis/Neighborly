@@ -18,6 +18,8 @@ export async function Seed(Shared: Context) {
 	await Db.update(Tables.Communities).set({ Rules: "Nobody gets left behind.\nTell Adam early if you cannot come.", WelcomeMessage: "We meet on Tuesdays at 18:30 by the park gate. No pace is too slow." }).where(eq(Tables.Communities.Id, Communities.runners));
 	await Db.insert(Tables.CommunityEmailDomains).values({ CommunityId: Communities.parents, Domain: "school.example" }).onConflictDoNothing();
 
+	await Db.insert(Tables.Memberships).values({ CommunityId: Communities.building2, UserId: People.lucia, Role: "admin", VerifiedAt: Ago(1500), VerifiedMethod: "manual", CreatedAt: Ago(1500) }).onConflictDoNothing();
+
 	const Notices: { In: "building" | "town" | "district"; By: string; Days: number; Title: string; Body: string; Priority?: "normal" | "important" | "urgent"; EndsAfter?: number; Reach: number; IsPinned?: boolean }[] = [
 		{ In: "building", By: People.lucia, Days: 5, Title: "Snow: shovels and salt are by the back door", Body: "If you leave early and the path is white, please take a shovel for two minutes. Salt goes only on the steps, not on the grass. The service comes at 6:30 when more than five centimeters fall.", EndsAfter: 60, Reach: 21 },
 		{ In: "building", By: People.lucia, Days: 11, Title: "Elevator inspection passed", Body: "The yearly inspection found no faults. The certificate hangs next to the control panel. The next one is due in twelve months.", Reach: 23 },

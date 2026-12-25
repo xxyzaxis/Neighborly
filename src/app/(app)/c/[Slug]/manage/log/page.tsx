@@ -38,7 +38,7 @@ export default async function LogPage(Props: PageProps) {
 						{Entries.map((Row) => (
 							<li key={Row.Id} className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 py-2.5">
 								<time dateTime={Row.CreatedAt.toISOString()} className="text-sm leading-6 text-muted tabular-nums">{FormatDate(Row.CreatedAt, T.Language, { hour: "2-digit", minute: "2-digit", hour12: false })}</time>
-								<div className="min-w-0"><p className="wrap-anywhere">{DescribeEntry(T, Row)} <span className="text-sm text-muted">{Row.Actor ?? T("Former member")}</span></p>{Row.Reason && <p className="mt-0.5 max-w-prose text-sm wrap-anywhere text-muted">{Row.Reason}</p>}</div>
+								<div className="min-w-0"><p className="wrap-anywhere">{DescribeEntry(T, Row)} <span className="text-sm text-muted">· {Row.Actor ?? T("Former member")}</span></p>{Row.Reason && <p className="mt-0.5 max-w-prose text-sm wrap-anywhere text-muted">{Row.Reason}</p>}</div>
 							</li>
 						))}
 					</ul>

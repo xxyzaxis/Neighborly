@@ -13,10 +13,10 @@ import { DayToDate, PriceText, StatusText } from "./labels";
 
 type Look = { T: Translate; Item: ListingCard; ShowCommunity?: boolean; IsEager?: boolean };
 
-function Cover(Props: Look & { className?: string; Width: 480 | 960 }) {
+function Cover(Props: Look & { className?: string; Width: 480 | 960; HasLabel?: boolean }) {
 	const Icon = ListingIcons[Props.Item.Category as keyof typeof ListingIcons] ?? ListingIcons.other;
 	if (Props.Item.CoverId) return <Picture MediaId={Props.Item.CoverId} Alt="" Width={Props.Width} Sizes="(max-width: 640px) 50vw, 280px" IsEager={Props.IsEager} className={Cx("size-full object-cover", Props.className)} />;
-	return <span className="flex size-full items-center justify-center text-line-strong"><Icon className="size-8 stroke-[1.4]" aria-hidden /></span>;
+	return <span aria-hidden className="flex size-full flex-col items-center justify-center gap-2 text-line-strong"><Icon className="size-9 stroke-[1.3]" />{Props.HasLabel && <span className="text-sm font-medium text-muted">{Props.T(ListingTypes[Props.Item.Type])}</span>}</span>;
 }
 
 function State(Props: Look) {
@@ -32,7 +32,7 @@ export function ListingTile(Props: Look) {
 	return (
 		<article className="group relative">
 			<div className={Cx("relative aspect-square overflow-hidden rounded-lg bg-sunken sm:aspect-[4/3]", IsClosed && "opacity-60")}>
-				<Cover {...Props} Width={480} />
+				<Cover {...Props} Width={480} HasLabel />
 				<span className="absolute top-2 left-2 flex flex-wrap gap-1"><State {...Props} /></span>
 			</div>
 			<div className="mt-2 flex items-start gap-1">

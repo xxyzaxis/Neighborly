@@ -1,4 +1,4 @@
-import { Check, CircleAlert, Clock, Download, Minus } from "lucide-react";
+import { Building2, Check, CircleAlert, Clock, Download, Minus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
@@ -80,7 +80,8 @@ export async function BillingPanel(Props: { Viewer: Viewer; Target: BillingTarge
 		<div className="max-w-3xl">
 			{Props.Header}
 			{Props.IsReturning && Billing.IsOpen && <Confirming Href={Billing.Href} IsDone={IsLive && !IsFailing} />}
-			{!Billing.IsOpen && <Notice Icon={<Clock aria-hidden />} Title={T("Paid plans are not open yet")} className="mb-6">{T("Everything on the free plan works without limits in time. You will be able to choose a plan here once payments are switched on.")}</Notice>}
+			{Billing.CoveredBy && <Notice Tone="brand" Icon={<Building2 aria-hidden />} Title={T("Covered by {organization}", { organization: Billing.CoveredBy })} className="mb-6">{T("The organization's plan already includes every paid tool for this community. You do not need a separate plan.")}</Notice>}
+			{!Billing.IsOpen && !Billing.CoveredBy && <Notice Icon={<Clock aria-hidden />} Title={IsLive ? T("Payments are switched off") : T("Paid plans are not open yet")} className="mb-6">{IsLive ? T("The plan keeps running. It cannot be changed here right now.") : T("Everything on the free plan works without limits in time. You will be able to choose a plan here once payments are switched on.")}</Notice>}
 			{IsFailing && Subscription && (
 				<Notice Tone="danger" Icon={<CircleAlert aria-hidden />} Title={T("The last payment did not go through")} className="mb-6">
 					{Subscription.GraceEndsAt && Subscription.GraceEndsAt > new Date() ? T("Paid tools keep working until {date}. Update the payment method to keep them. Nothing is deleted either way.", { date: When(Subscription.GraceEndsAt) }) : T("Paid tools are switched off until the payment goes through. Nothing was deleted.")}

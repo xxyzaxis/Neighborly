@@ -1,0 +1,194 @@
+name: Mobile
+
+on:
+  pull_request:
+    paths: ["native/mobile/**", ".github/workflows/mobile.yml"]
+  push:
+    tags: ["mobile-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, for example 1.4.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: native/mobile/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew test lint assembleRelease bundlePlayRelease
+      - name: Play build has no self-update permission
+        run: |
+          Tool=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$Tool" dump permissions app/build/outputs/apk/play/release/*.apk | tee permissions.txt
+          if grep -E "INSTALL_PACKAGES|UPDATE_PACKAGES" permissions.txt; then exit 1; fi
+          rm permissions.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-review
+          path: |
+            native/mobile/android/*/build/screenshots
+            native/mobile/android/*/build/reports
+            native/mobile/android/*/build/outputs/apk/**/*-unsigned.apk
+
+  android-release:
+    if: github.event_name != 'pull_request'
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: mobile-release
+    env:
+      HAS_SIGNING: ${{ secrets.ANDROID_KEYSTORE != '' }}
+      HAS_MANIFEST: ${{ secrets.NEIGHBORLY_SIGNING_KEY != '' }}
+      VERSION: ${{ inputs.version || github.ref_name }}
+      ORG_GRADLE_PROJECT_neighborlyOrigin: ${{ vars.NEIGHBORLY_ORIGIN }}
+      ORG_GRADLE_PROJECT_neighborlyManifestUrl: ${{ vars.NEIGHBORLY_ANDROID_UPDATE_URL }}
+      ORG_GRADLE_PROJECT_neighborlyManifestKeys: ${{ vars.NEIGHBORLY_UPDATE_KEYS }}
+      ORG_GRADLE_PROJECT_neighborlyVersionCode: ${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: native/mobile/android
+    steps:
+      - if: env.HAS_SIGNING != 'true'
+        working-directory: .
+        run: echo "::notice::ANDROID_KEYSTORE is not set, so no signed Android build was made."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and sign
+        if: env.HAS_SIGNING == 'true'
+        env:
+          KEYSTORE_CONTENT: ${{ secrets.ANDROID_KEYSTORE }}
+          NEIGHBORLY_KEYSTORE: ${{ runner.temp }}/release.keystore
+          NEIGHBORLY_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NEIGHBORLY_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          NEIGHBORLY_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$NEIGHBORLY_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_CONTENT" | base64 --decode > "$NEIGHBORLY_KEYSTORE"
+          Number="${VERSION#mobile-v}"
+          [[ "$Number" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          ./gradlew assembleRelease bundlePlayRelease -PneighborlyVersionName="$Number"
+          mkdir -p dist
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk "dist/neighborly-$Number.apk"
+          cp launcher/build/outputs/apk/release/launcher-release.apk "dist/neighborly-launcher-$Number.apk"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "dist/neighborly-play-$Number.aab"
+          Tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for File in dist/*.apk; do "$Tools/apksigner" verify --print-certs "$File"; done
+      - name: Sign the update manifest
+        if: env.HAS_SIGNING == 'true' && env.HAS_MANIFEST == 'true'
+        env:
+          NEIGHBORLY_SIGNING_KEY: ${{ secrets.NEIGHBORLY_SIGNING_KEY }}
+        run: |
+          Number="${VERSION#mobile-v}"
+          node ../scripts/sign-manifest.mjs --app "dist/neighborly-$Number.apk" --launcher "dist/neighborly-launcher-$Number.apk" --version "$Number" --code "$ORG_GRADLE_PROJECT_neighborlyVersionCode" --out dist/stable.signed
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_SIGNING == 'true'
+        with:
+          name: android-release
+          path: native/mobile/android/dist
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native/mobile/ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build and test
+        run: |
+          Phone=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcodebuild test -project Neighborly.xcodeproj -scheme Neighborly -destination "id=$Phone" -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Capture iPhone and iPad
+        run: |
+          mkdir -p build/screenshots
+          for Family in iPhone iPad; do
+            Device=$(xcrun simctl list devices available -j | jq -r --arg Family "$Family" '[.devices[][] | select(.name | startswith($Family))] | last | .udid')
+            xcrun simctl bootstatus "$Device" -b
+            xcrun simctl install "$Device" build/Build/Products/Debug-iphonesimulator/Neighborly.app
+            for Look in light dark; do
+              xcrun simctl ui "$Device" appearance "$Look"
+              xcrun simctl launch --terminate-running-process "$Device" app.neighborly.ios -AppleLanguages "(sk)"
+              sleep 8
+              xcrun simctl io "$Device" screenshot "build/screenshots/$Family-$Look.png"
+            done
+            xcrun simctl shutdown "$Device"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-review
+          path: native/mobile/ios/build/screenshots
+
+  ios-release:
+    if: github.event_name != 'pull_request'
+    needs: ios
+    runs-on: macos-latest
+    timeout-minutes: 45
+    environment: mobile-release
+    env:
+      HAS_APPLE: ${{ secrets.APPLE_API_KEY_CONTENT != '' }}
+      VERSION: ${{ inputs.version || github.ref_name }}
+    defaults:
+      run:
+        working-directory: native/mobile/ios
+    steps:
+      - if: env.HAS_APPLE != 'true'
+        working-directory: .
+        run: echo "::notice::APPLE_API_KEY_CONTENT is not set, so no signed iOS build was made."
+      - uses: actions/checkout@v4
+      - name: Archive
+        if: env.HAS_APPLE == 'true'
+        env:
+          ORIGIN: ${{ vars.NEIGHBORLY_ORIGIN }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          KEY: ${{ secrets.APPLE_API_KEY }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          Key="$RUNNER_TEMP/key.p8"
+          trap 'rm -f "$Key"' EXIT
+          printf '%s' "$CONTENT" > "$Key"
+          Number="${VERSION#mobile-v}"
+          [[ "$Number" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$ORIGIN" == https://* ]]
+          printf 'SITE_HOST = %s\nMARKETING_VERSION = %s\nCURRENT_PROJECT_VERSION = %s\nDEVELOPMENT_TEAM = %s\n' "${ORIGIN#https://}" "$Number" "$GITHUB_RUN_NUMBER" "$TEAM" > Local.xcconfig
+          brew install xcodegen
+          xcodegen generate
+          Login=(-allowProvisioningUpdates -authenticationKeyPath "$Key" -authenticationKeyID "$KEY" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild archive -project Neighborly.xcodeproj -scheme Neighborly -destination generic/platform=iOS -archivePath build/Neighborly.xcarchive "${Login[@]}"
+          plutil -create xml1 build/export.plist
+          plutil -insert method -string app-store-connect build/export.plist
+          plutil -insert teamID -string "$TEAM" build/export.plist
+          xcodebuild -exportArchive -archivePath build/Neighborly.xcarchive -exportOptionsPlist build/export.plist -exportPath build/export "${Login[@]}"
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_APPLE == 'true'
+        with:
+          name: ios-release
+          path: native/mobile/ios/build/export
+          if-no-files-found: error

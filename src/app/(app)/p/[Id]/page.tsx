@@ -38,7 +38,7 @@ export default async function PostPage(Props: { params: Promise<{ Id: string }>;
 	return (
 		<div className="mx-auto max-w-[680px]">
 			<BackLink Href="/home" Label={T("Home")} />
-			{Post.Priority !== "normal" && <Badge Tone={Post.Priority === "urgent" ? "danger" : "amber"} className="mb-3">{Post.Priority === "urgent" ? T("Urgent") : T("Important")}</Badge>}
+			{Post.Priority !== "normal" && <div className="mb-3"><Badge Tone={Post.Priority === "urgent" ? "danger" : "amber"}>{Post.Priority === "urgent" ? T("Urgent") : T("Important")}</Badge></div>}
 			<PostCard
 				Post={Post}
 				Communities={Mine.map((Community) => ({ Id: Community.Id, Name: Community.Name }))}

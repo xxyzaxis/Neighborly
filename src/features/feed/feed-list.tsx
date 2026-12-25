@@ -34,7 +34,7 @@ export function FeedList(Props: { Initial: { Items: PostView[]; Next: string | n
 			<div className="divide-y divide-line">
 				{Shown.map((Item, Position) => (
 					<Fragment key={Item.Id}>
-						{Position === 5 && Props.Sponsored}
+						{Position === 5 && Props.Sponsored && <div className="py-5 empty:hidden">{Props.Sponsored}</div>}
 						<PostCard
 							Post={Item}
 							Communities={Props.Communities}

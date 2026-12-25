@@ -1,7 +1,7 @@
 import { BrowserWindow, clipboard, Menu, nativeTheme, screen, type MenuItemConstructorOptions } from "electron";
 
 import { Partition } from "./security.js";
-import { Asset, IsInside, OfflinePath, Origin, PreloadPath } from "./setup.js";
+import { Asset, IsInside, OfflineAddress, Origin, PreloadPath } from "./setup.js";
 import { Read, Save } from "./store.js";
 import { Language, T } from "./text.js";
 
@@ -59,19 +59,24 @@ export function CreateWindow(Address: string, OnShown: () => void, OnClosing: (E
 	const Contents = Window.webContents;
 	let Wanted = Address;
 	let Crashes = 0;
-	const ShowOffline = () => void Window.loadFile(OfflinePath, { query: { to: Wanted, language: Language() } }).catch(() => {});
+	let HasFailed = false;
+	const ShowOffline = () => void Contents.loadURL(`${OfflineAddress}?${new URLSearchParams({ to: Wanted, language: Language() })}`).catch(() => {});
 	const Patience = setTimeout(ShowOffline, 15_000);
 	const Settle = () => {
+		if (HasFailed) return;
 		clearTimeout(Patience);
 		OnShown();
 	};
 
 	Contents.on("did-start-navigation", (Event) => {
+		if (Event.isMainFrame && !Event.isSameDocument) HasFailed = false;
 		if (Event.isMainFrame && !Event.isSameDocument && IsInside(Event.url)) Wanted = Event.url;
 	});
 	Contents.on("dom-ready", Settle);
 	Contents.on("did-fail-load", (_Event, Code, _Text, Failed, IsMainFrame) => {
-		if (IsMainFrame && Code !== -3 && IsInside(Failed)) ShowOffline();
+		if (!IsMainFrame || Code === -3) return;
+		HasFailed = true;
+		if (IsInside(Failed)) ShowOffline();
 	});
 	Contents.on("render-process-gone", (_Event, Details) => {
 		if (Details.reason === "clean-exit") return;

@@ -27,7 +27,7 @@ export default async function UserPage(Props: { params: Promise<{ Id: string }> 
 			<BackLink Href="/platform/users" Label={T("Users")} />
 			<header className="mb-6 flex flex-wrap items-center gap-4">
 				<Avatar Name={Person.Name} Image={Person.Image} Size="lg" />
-				<div className="min-w-0 flex-1"><h1 className="truncate text-2xl">{Person.Name}</h1><Link href={`/u/${Person.Id}`} className="text-sm text-muted underline underline-offset-2">{T("Open the public profile")}</Link></div>
+				<div className="min-w-0 flex-1"><h1 className="text-2xl break-words">{Person.Name}</h1><Link href={`/u/${Person.Id}`} className="text-sm text-muted underline underline-offset-2">{T("Open the public profile")}</Link></div>
 				{Person.CanSuspend && (Person.SuspendedUntil ? <UnsuspendButton UserId={Person.Id} Name={Person.Name} /> : <SuspendButton UserId={Person.Id} Name={Person.Name} />)}
 			</header>
 			{Person.SuspendedUntil && <Notice Tone="danger" Icon={<CircleAlert aria-hidden />} Title={T("Suspended until {date}", { date: FormatDate(Person.SuspendedUntil, T.Language, { dateStyle: "long" }) })} className="mb-6">{Person.SuspendedReason}</Notice>}

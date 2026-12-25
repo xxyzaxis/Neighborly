@@ -16,7 +16,7 @@ export default async function OrganizationsPage() {
 	const T = await GetT();
 	return (
 		<>
-			<PageIntro Title={T("Say it once. Know who read it.")} Text={T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many opened it.")}>
+			<PageIntro Title={T("Say it once. See how many read it.")} Text={T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many opened it.")}>
 				<LinkButton href="/organizations/new" Kind="primary" Size="lg">{T("Set up an organization")}</LinkButton>
 				<LinkButton href="/support?topic=organization" Size="lg">{T("Talk to us")}</LinkButton>
 			</PageIntro>

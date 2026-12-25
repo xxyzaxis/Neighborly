@@ -315,7 +315,7 @@ export async function ListNotices(Actor: Viewer, CommunityId: string, Options: {
 	await RequireMember(Actor, CommunityId);
 	const Query = FoldText((Options.Query ?? "").slice(0, 80));
 	const Page = Math.min(100, Math.max(0, Math.trunc(Options.Page ?? 0) || 0));
-	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, ReadAt: Tables.AnnouncementReads.ReadAt })
+	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, IsNew: sql<boolean>`${Tables.AnnouncementReads.ReadAt} is null and ${Tables.Posts.AuthorId} is distinct from ${Actor.Id}` })
 		.from(Tables.Posts)
 		.leftJoin(Tables.user, eq(Tables.user.id, Tables.Posts.AuthorId))
 		.leftJoin(Tables.AnnouncementReads, and(eq(Tables.AnnouncementReads.PostId, Tables.Posts.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id)))

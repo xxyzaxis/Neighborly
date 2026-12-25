@@ -1,13 +1,23 @@
-import { pathToFileURL } from "node:url";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
-import { app, dialog, session, shell, type WebContents } from "electron";
+import { app, dialog, protocol, session, shell, type WebContents } from "electron";
 
-import { IsInside, OfflinePath } from "./setup.js";
+import { IsInside, OfflineAddress, OfflineFolder } from "./setup.js";
 import { Read, Save } from "./store.js";
 import { T } from "./text.js";
 
 export const Partition = "persist:neighborly";
-const OfflineAddress = pathToFileURL(OfflinePath).href;
+const OfflineFiles: Record<string, string> = { "/index.html": "text/html; charset=utf-8", "/offline.css": "text/css; charset=utf-8", "/offline.js": "text/javascript; charset=utf-8" };
+
+protocol.registerSchemesAsPrivileged([{ scheme: "neighborly-offline", privileges: { standard: true, secure: true } }]);
+
+async function ServeOffline(Request: Request) {
+	const Path = new URL(Request.url).pathname;
+	const Type = OfflineFiles[Path];
+	if (!Type) return new Response(null, { status: 404 });
+	return new Response(new Uint8Array(await readFile(join(OfflineFolder, Path))), { headers: { "Content-Type": Type } });
+}
 
 export function OpenOutside(Address: string) {
 	const Target = URL.parse(Address);
@@ -50,6 +60,7 @@ async function AskForLocation() {
 export function Protect() {
 	app.on("web-contents-created", (_Event, Contents) => Guard(Contents));
 	const Session = session.fromPartition(Partition);
+	Session.protocol.handle("neighborly-offline", ServeOffline);
 	const Quiet = ["notifications", "clipboard-sanitized-write", "fullscreen"];
 	Session.setPermissionRequestHandler((_Contents, Permission, Answer, Details) => {
 		if (!Details.isMainFrame || !IsInside(Details.requestingUrl)) return Answer(false);

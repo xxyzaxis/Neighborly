@@ -21,7 +21,7 @@ export function DateBlock(Props: { Value: Date; Language: "en" | "sk"; className
 	);
 }
 
-export function AttachmentCard(Props: { Item: Exclude<Attachment, { Kind: "poll" }>; Href: string }) {
+export function AttachmentCard(Props: { Item: Exclude<Attachment, { Kind: "poll" }>; Href: string; Text?: string }) {
 	const T = useT();
 	const { Item } = Props;
 	let Lead: ReactNode;
@@ -56,6 +56,7 @@ export function AttachmentCard(Props: { Item: Exclude<Attachment, { Kind: "poll"
 			<span className="min-w-0 flex-1">
 				<span className="line-clamp-2 leading-snug font-semibold wrap-anywhere">{Item.Title}</span>
 				{Facts && <span className="mt-0.5 flex items-center gap-1 truncate text-sm text-muted">{Item.Kind === "lost" && <MapPin className="size-3.5 shrink-0" aria-hidden />}<span className="truncate">{Facts}</span></span>}
+				{Props.Text && (Item.Kind === "help" || Item.Kind === "issue" || Item.Kind === "lost") && <span className="mt-1 line-clamp-2 text-sm wrap-anywhere">{Props.Text}</span>}
 				{State && <span className="mt-1.5 flex max-w-full overflow-hidden">{State}</span>}
 			</span>
 			<ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />

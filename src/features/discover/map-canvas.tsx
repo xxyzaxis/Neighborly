@@ -92,6 +92,7 @@ export default function MapCanvas(Props: MapViewProps) {
 			});
 			Live.on("error", () => !Live.isStyleLoaded() && Live.getStyle()?.layers === undefined && SetHasFailed(true));
 			if (!Center) Fit(Live, Points, true);
+			setTimeout(() => Live.getContainer().querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"), 6000);
 			SetMap(Live);
 			Watcher = new MutationObserver(() => Live.setStyle(Current(), { diff: false }));
 			Watcher.observe(Root, { attributes: true, attributeFilter: ["data-theme"] });
@@ -165,7 +166,7 @@ export default function MapCanvas(Props: MapViewProps) {
 			{Map && Props.OnPick && (
 				<>
 					<Crosshair aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 z-10 size-5 -translate-1/2 text-ink/70" />
-					<div className="absolute bottom-3 left-3 z-10"><Button Size="sm" Icon={<MapPin />} onClick={() => { const Middle = Map.getCenter(); Props.OnPick!({ Lat: Round(Middle.lat), Lng: Round(Middle.lng) }); }}>{T("Use the middle of the map")}</Button></div>
+					<div className="absolute top-3 left-3 z-10"><Button Size="sm" Icon={<MapPin />} onClick={() => { const Middle = Map.getCenter(); Props.OnPick!({ Lat: Round(Middle.lat), Lng: Round(Middle.lng) }); }}>{T("Use the middle of the map")}</Button></div>
 				</>
 			)}
 			{Selected.length > 0 && (

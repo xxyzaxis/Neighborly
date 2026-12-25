@@ -1,0 +1,88 @@
+name: Neighborly
+options:
+  bundleIdPrefix: app.neighborly
+  deploymentTarget:
+    iOS: "16.4"
+  developmentLanguage: en
+  usesTabs: true
+configFiles:
+  Debug: Neighborly.xcconfig
+  Release: Neighborly.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+targets:
+  Neighborly:
+    type: application
+    platform: iOS
+    sources:
+      - path: Neighborly
+        excludes:
+          - Info.plist
+          - Neighborly.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.neighborly.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: Brand
+        SUPPORTS_MACCATALYST: NO
+    entitlements:
+      path: Neighborly/Neighborly.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - applinks:$(SITE_HOST)
+          - webcredentials:$(SITE_HOST)
+    info:
+      path: Neighborly/Info.plist
+      properties:
+        CFBundleDisplayName: Neighborly
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, sk]
+        CFBundleURLTypes:
+          - CFBundleURLName: app.neighborly.ios
+            CFBundleURLSchemes: [neighborly]
+        SiteHost: $(SITE_HOST)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UIApplicationSupportsIndirectInputEvents: true
+        UILaunchScreen:
+          UIColorName: Canvas
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: Take photos for posts, listings, and issue reports.
+        NSPhotoLibraryUsageDescription: Choose photos for posts, listings, and issue reports.
+        NSPhotoLibraryAddUsageDescription: Save photos that you choose to keep.
+        NSLocationWhenInUseUsageDescription: Show places near you and mark where an issue is. Only an approximate location is saved.
+  NeighborlyTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [NeighborlyTests]
+    dependencies:
+      - target: Neighborly
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.neighborly.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Neighborly:
+    build:
+      targets:
+        Neighborly: all
+        NeighborlyTests: [test]
+    test:
+      targets: [NeighborlyTests]
+    archive:
+      config: Release

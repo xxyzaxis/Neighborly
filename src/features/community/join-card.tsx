@@ -36,13 +36,13 @@ export function CodeForm() {
 	const [Code, SetCode] = useState("");
 	const [Problem, SetProblem] = useState<string | null>(null);
 	return (
-		<form noValidate className="space-y-4" onSubmit={(Event) => {
+		<form action="/join" noValidate className="space-y-4" onSubmit={(Event) => {
 			Event.preventDefault();
 			const Clean = Code.toUpperCase().replace(/^.*\/JOIN\//, "").replace(/[^A-Z0-9]/g, "");
 			if (Clean.length < 4) return SetProblem(T("Enter the whole code from your invitation."));
 			Router.push(`/join/${Clean}`);
 		}}>
-			<Field Label={T("Invitation code")} Hint={T("You will find it on the poster or in the message you got.")} Error={Problem}><Input value={Code} autoCapitalize="characters" autoComplete="off" spellCheck={false} className="h-12 font-mono text-lg tracking-widest uppercase" onChange={(Event) => { SetCode(Event.target.value); SetProblem(null); }} /></Field>
+			<Field Label={T("Invitation code")} Hint={T("You will find it on the poster or in the message you got.")} Error={Problem}><Input name="code" value={Code} autoCapitalize="characters" autoComplete="off" spellCheck={false} className="h-12 font-mono text-lg tracking-widest uppercase" onChange={(Event) => { SetCode(Event.target.value); SetProblem(null); }} /></Field>
 			<Button type="submit" Kind="primary" Size="lg" className="w-full">{T("Continue")}</Button>
 		</form>
 	);

@@ -47,7 +47,7 @@ export default async function FacilityPage(Props: PageProps) {
 						const IsChosen = Item.Date === Found.Day;
 						return (
 							<li key={Item.Date}>
-								<Link href={`/facilities/${Facility.Id}?day=${Item.Date}`} scroll={false} aria-current={IsChosen ? "date" : undefined} aria-label={`${FormatDay(Item.Date, T.Language, { weekday: "long", day: "numeric", month: "long" })}, ${T.Count(Item.Free, "{n} free time", "{n} free times")}`} className={Cx("flex w-14 flex-col items-center rounded-md border py-2 leading-tight", IsChosen ? "border-brand bg-brand text-on-brand" : "border-line bg-surface hover:bg-hover", Item.Free === 0 && !IsChosen && "opacity-50")}>
+								<Link href={`/facilities/${Facility.Id}?day=${Item.Date}`} scroll={false} aria-current={IsChosen ? "date" : undefined} aria-label={`${FormatDay(Item.Date, T.Language, { weekday: "long", day: "numeric", month: "long" })}, ${T.Count(Item.Free, "{n} free time", "{n} free times")}`} className={Cx("flex w-14 flex-col items-center rounded-md border py-2 leading-tight", IsChosen ? "border-brand bg-brand text-on-brand" : Item.Free === 0 ? "border-line bg-sunken text-muted hover:bg-hover" : "border-line bg-surface hover:bg-hover")}>
 									<span className={Cx("text-xs", !IsChosen && "text-muted")}>{FormatDay(Item.Date, T.Language, { weekday: "short" })}</span>
 									<span className="my-0.5 text-lg font-semibold tabular-nums">{Number(Item.Date.slice(8))}</span>
 									<span className={Cx("text-xs", !IsChosen && "text-muted")}>{FormatDay(Item.Date, T.Language, { month: "short" })}</span>

@@ -7,7 +7,8 @@ const Config = JSON.parse(readFileSync(join(Folder, "config.json"), "utf8")) as 
 export const Origin = new URL(Config.Origin).origin;
 export const Asset = (Name: string) => join(Folder, "assets", Name);
 export const PreloadPath = join(Folder, "preload.cjs");
-export const OfflinePath = join(Folder, "offline", "index.html");
+export const OfflineFolder = join(Folder, "offline");
+export const OfflineAddress = "neighborly-offline://page/index.html";
 
 export function ReadArguments(List: string[]) {
 	const Value = (Name: string) => List.find((Item) => Item.startsWith(`--${Name}=`))?.slice(Name.length + 3) ?? null;

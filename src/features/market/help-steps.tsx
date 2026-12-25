@@ -74,7 +74,7 @@ export function ResponseList(Props: { Id: string; Responses: Response[]; CanAcce
 						<p className="mt-0.5 break-words whitespace-pre-line">{Response.Message}</p>
 						{Props.CanAccept && (
 							<div className="mt-2.5 flex flex-wrap gap-2">
-								<Button Size="sm" Kind="primary" Icon={<Check />} disabled={IsWorking} onClick={() => Step(() => AcceptAction(Props.Id, Response.Id), T("Great. Agree on the details with {name}.", { name: Response.Name }))}>{Props.IsOffer ? T("Happy to") : T("Yes, please")}</Button>
+								<Button Icon={<Check />} disabled={IsWorking} onClick={() => Step(() => AcceptAction(Props.Id, Response.Id), T("Great. Agree on the details with {name}.", { name: Response.Name }))}>{Props.IsOffer ? T("Happy to") : T("Yes, please")}</Button>
 								<ContactButton UserId={Response.UserId} Context={{ HelpRequestId: Props.Id }} Label={T("Write first")} Kind="ghost" />
 							</div>
 						)}

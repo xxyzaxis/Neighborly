@@ -139,14 +139,14 @@ function Composer(Props: { CommunityId: string; PostId: string; ParentId?: strin
 		<form ref={Form} className="mt-3 flex gap-3" onSubmit={(Event) => { Event.preventDefault(); void Submit(); }}>
 			{!Props.ParentId && <Avatar Name={Props.Viewer.Name} Image={Props.Viewer.Image} Size="sm" className="mt-1" />}
 			<div className="min-w-0 flex-1">
-				<MentionField CommunityId={Props.CommunityId} Value={Body} OnChange={SetBody} rows={1} maxLength={4000} autoFocus={Props.IsFocused} aria-label={Props.Placeholder} placeholder={Props.Placeholder} className={Cx("min-h-10 pointer-coarse:min-h-11", (Body || Props.ParentId) && "min-h-20")} onKeyDown={(Event) => {
+				<MentionField CommunityId={Props.CommunityId} Value={Body} OnChange={SetBody} rows={1} maxLength={4000} autoFocus={Props.IsFocused} aria-label={Props.Placeholder} placeholder={Props.Placeholder} className={Cx("resize-none", Body || Props.ParentId ? "min-h-20!" : "min-h-10! pointer-coarse:min-h-11!")} onKeyDown={(Event) => {
 					if (Event.key === "Enter" && (Event.metaKey || Event.ctrlKey)) void Submit();
 					if (Event.key === "Escape") Props.OnCancel?.();
 				}} />
 				{Failure && <p role="alert" className="mt-1.5 text-sm text-danger">{Failure.Error}</p>}
 				{(Body || Props.ParentId) && (
 					<div className="mt-2 flex items-center gap-2">
-						<Button type="submit" Kind="primary" Size="sm" IsLoading={IsWorking} disabled={!Body.trim()}>{Props.ParentId ? T("Reply") : T("Comment")}</Button>
+						<Button type="submit" Kind="primary" Size="sm" IsLoading={IsWorking} disabled={!Body.trim()}>{Props.ParentId ? T("Reply") : T("Add a comment")}</Button>
 						{Props.OnCancel && <Button Size="sm" Kind="ghost" onClick={Props.OnCancel}>{T("Cancel")}</Button>}
 						<span className="ml-auto hidden text-xs text-muted sm:inline">{T("Type @ to mention a neighbor")}</span>
 					</div>

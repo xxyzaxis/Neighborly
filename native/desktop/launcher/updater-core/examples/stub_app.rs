@@ -12,6 +12,9 @@ fn main() {
 	if folder.join("crash").exists() {
 		std::process::exit(3);
 	}
+	if std::env::var_os("NEIGHBORLY_STUB_QUITS").is_some() {
+		return;
+	}
 	if let (Some(marker), Some(token)) = (value("--health-marker="), value("--health-token=")) {
 		let draft = format!("{marker}.tmp");
 		fs::write(&draft, format!("{{\"Token\":\"{token}\",\"State\":\"Ready\",\"Version\":\"{}\"}}", version.trim())).unwrap();

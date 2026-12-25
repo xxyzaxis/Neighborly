@@ -8,7 +8,7 @@
 	<string name="opening_title">Opening Neighborly</string>
 
 	<string name="install_title">Your neighborhood, on your phone</string>
-	<string name="install_body">Neighborly will be downloaded and checked, then Android will ask you to install it.</string>
+	<string name="install_body">We download and check Neighborly. Android then asks you to confirm the installation.</string>
 	<string name="install_title_tablet">Your neighborhood, on your tablet</string>
 	<string name="install_action">Download and install</string>
 	<string name="release_detail">Version %1$s, %2$s</string>

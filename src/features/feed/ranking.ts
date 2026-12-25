@@ -33,7 +33,7 @@ export function ScorePost(Post: Candidate, Viewer: { Id: string; Interests: stri
 	if (Post.FollowsAuthor) Add("author", 25);
 	if (Post.FollowsPost && !IsMine && Now.getTime() - Post.LastActivityAt.getTime() < 172_800_000 && Post.CommentCount > 0) Add("discussion", 20);
 	if (Post.Category === "question" && Post.CommentCount === 0 && Hours < 168 && !IsMine) Add("unanswered", 22);
-	if (Post.IsOpenHelp) Add("help", 20);
+	if (Post.IsOpenHelp && !IsMine) Add("help", 20);
 	const Interest = [InterestByCategory[Post.Category], Post.CommunityTopic].find((Name) => Name && Viewer.Interests.includes(Name));
 	if (Interest) Add("interest", 15, Interest);
 	const Activity = Math.min(18, 6 * Math.log1p(Post.CommentCount + Post.ReactionCount / 2));

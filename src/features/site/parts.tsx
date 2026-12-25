@@ -36,11 +36,11 @@ export function Onward(Props: { Href: string; children: ReactNode; className?: s
 }
 
 export function Shot(Props: { Name: string; Alt: string; Width: number; Height: number; className?: string; IsEager?: boolean }) {
-	const Shared = { width: Props.Width, height: Props.Height, loading: Props.IsEager ? ("eager" as const) : ("lazy" as const), decoding: "async" as const };
+	const Shared = { width: Props.Width, height: Props.Height, loading: "lazy" as const, decoding: "async" as const, ...(Props.IsEager ? { fetchPriority: "high" as const } : {}) };
 	return (
 		<>
 			<img {...Shared} src={`/preview/${Props.Name}-light.webp`} alt={Props.Alt} className={Cx(Props.className, "dark:hidden")} />
-			<img {...Shared} src={`/preview/${Props.Name}-dark.webp`} alt={Props.Alt} className={Cx(Props.className, "hidden dark:block")} loading="lazy" />
+			<img {...Shared} src={`/preview/${Props.Name}-dark.webp`} alt={Props.Alt} className={Cx(Props.className, "hidden dark:block")} />
 		</>
 	);
 }
