@@ -1,0 +1,62 @@
+import { app } from "electron";
+
+const Slovak: Record<string, string> = {
+	"File": "Súbor",
+	"Edit": "Upraviť",
+	"View": "Zobraziť",
+	"Go": "Prejsť",
+	"Window": "Okno",
+	"Help": "Pomocník",
+	"Close window": "Zavrieť okno",
+	"Quit": "Ukončiť",
+	"Undo": "Späť",
+	"Redo": "Znova",
+	"Cut": "Vystrihnúť",
+	"Copy": "Kopírovať",
+	"Paste": "Prilepiť",
+	"Paste without formatting": "Prilepiť bez formátovania",
+	"Select all": "Vybrať všetko",
+	"Reload": "Obnoviť",
+	"Actual size": "Skutočná veľkosť",
+	"Zoom in": "Priblížiť",
+	"Zoom out": "Oddialiť",
+	"Full screen": "Celá obrazovka",
+	"Minimize": "Minimalizovať",
+	"Back": "Dozadu",
+	"Forward": "Dopredu",
+	"Home": "Domov",
+	"Messages": "Správy",
+	"Events": "Podujatia",
+	"Notifications": "Upozornenia",
+	"Open Neighborly": "Otvoriť Neighborly",
+	"Open in browser": "Otvoriť v prehliadači",
+	"Keep running when the window is closed": "Nechať spustené po zatvorení okna",
+	"Check for updates": "Skontrolovať aktualizácie",
+	"Restart to update to {version}": "Reštartovať a aktualizovať na {version}",
+	"About Neighborly": "O aplikácii Neighborly",
+	"Hide Neighborly": "Skryť Neighborly",
+	"Hide others": "Skryť ostatné",
+	"Show all": "Zobraziť všetko",
+	"Copy link": "Kopírovať odkaz",
+	"Copy image": "Kopírovať obrázok",
+	"Add to dictionary": "Pridať do slovníka",
+	"No suggestions": "Žiadne návrhy",
+	"New activity in your neighborhood": "Vo vašej štvrti je niečo nové",
+	"Open Neighborly to see what is new.": "Otvorte Neighborly a pozrite sa, čo je nové.",
+	"Neighborly was updated": "Neighborly sa aktualizovalo",
+	"You now have version {version}.": "Teraz máte verziu {version}.",
+	"Neighborly is still running": "Neighborly beží ďalej",
+	"You will keep getting notifications. To quit, use the icon next to the clock.": "Upozornenia budú chodiť ďalej. Ukončiť ho môžete cez ikonu pri hodinách.",
+	"Share your location with Neighborly?": "Zdieľať polohu s Neighborly?",
+	"It is used to center the map on your surroundings. Your exact location is never shown to neighbors.": "Použije sa na vycentrovanie mapy na vaše okolie. Susedom sa vaša presná poloha nikdy nezobrazí.",
+	"Allow": "Povoliť",
+	"Not now": "Teraz nie",
+	"{count} unread": "Neprečítané: {count}",
+};
+
+export const Language = () => (/^(sk|cs)/i.test(app.getLocale()) ? "sk" : "en");
+
+export function T(Key: string, Values: Record<string, string | number> = {}) {
+	const Text = Language() === "sk" ? Slovak[Key] ?? Key : Key;
+	return Text.replace(/\{(\w+)\}/g, (Whole, Name: string) => String(Values[Name] ?? Whole));
+}

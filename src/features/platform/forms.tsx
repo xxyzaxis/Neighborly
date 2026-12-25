@@ -1,0 +1,231 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+
+import { AnswerTicketAction, CloseCommunityAction, DecideApplicationAction, DecideClaimAction, DecideEscalationAction, DecideSponsorshipAction, DeleteFlagAction, RecordSponsorshipPaymentAction, RestoreCommunityAction, SaveFlagAction, SetPlatformRoleAction, SetTicketStatusAction, SuspendUserAction, UnsuspendUserAction, VerifyCommunityAction, VerifyOrganizationAction } from "@/app/(app)/platform/actions";
+import { DecisionDialog, type DecisionKind } from "@/features/moderation/decision-dialog";
+import { useT } from "@/i18n/client";
+import type { Result } from "@/server/errors";
+import { Button } from "@/ui/button";
+import { ConfirmDialog, Dialog } from "@/ui/dialog";
+import { Choices, Field, Input, Select, Switch, Textarea } from "@/ui/form";
+import { useAction } from "@/ui/toast";
+
+function ReasonButton(Props: { Label: string; Title: string; Description?: string; FieldLabel: string; Hint?: string; Success: string; Kind?: "primary" | "secondary" | "ghost" | "danger"; Size?: "sm" | "md"; IsDangerous?: boolean; Extra?: ReactNode; OnSubmit: (Reason: string) => Promise<Result<unknown>> }) {
+	const T = useT();
+	const { Run, IsWorking, Failure } = useAction();
+	const [IsOpen, SetIsOpen] = useState(false);
+	const [Reason, SetReason] = useState("");
+	return (
+		<>
+			<Button Kind={Props.Kind ?? "secondary"} Size={Props.Size ?? "sm"} onClick={() => SetIsOpen(true)}>{Props.Label}</Button>
+			<Dialog
+				IsOpen={IsOpen}
+				OnClose={() => SetIsOpen(false)}
+				Title={Props.Title}
+				Description={Props.Description}
+				Footer={
+					<>
+						<Button onClick={() => SetIsOpen(false)}>{T("Cancel")}</Button>
+						<Button Kind={Props.IsDangerous ? "danger" : "primary"} IsLoading={IsWorking} onClick={async () => {
+							const Outcome = await Run(() => Props.OnSubmit(Reason), { Success: Props.Success, IsInline: true });
+							if (!Outcome.Ok) return;
+							SetIsOpen(false);
+							SetReason("");
+						}}>{Props.Label}</Button>
+					</>
+				}
+			>
+				<div className="space-y-5">
+					{Props.Extra}
+					<Field Label={Props.FieldLabel} Hint={Props.Hint} Error={Failure?.Error}><Textarea value={Reason} maxLength={1000} onChange={(Event) => SetReason(Event.target.value)} /></Field>
+				</div>
+			</Dialog>
+		</>
+	);
+}
+
+function DaysFromNow(Days: number) {
+	return new Date(Date.now() + Days * 86_400_000).toISOString().slice(0, 10);
+}
+
+export function SuspendButton(Props: { UserId: string; Name: string }) {
+	const T = useT();
+	const [Until, SetUntil] = useState(() => DaysFromNow(7));
+	return (
+		<ReasonButton
+			Label={T("Suspend")}
+			Title={T("Suspend {name}", { name: Props.Name })}
+			Description={T("They can still sign in, read, export their data, and appeal. They cannot post, comment, or message.")}
+			FieldLabel={T("Reason")}
+			Hint={T("The person reads this word for word.")}
+			Success={T("Account suspended")}
+			Size="md"
+			Kind="secondary"
+			IsDangerous
+			OnSubmit={(Reason) => SuspendUserAction(Props.UserId, Reason, Until)}
+			Extra={
+				<div className="space-y-3">
+					<Choices Label={T("Length")} Options={[{ Value: "7", Label: T("7 days") }, { Value: "30", Label: T("30 days") }, { Value: "90", Label: T("90 days") }, { Value: "365", Label: T("1 year") }]} Selected={(["7", "30", "90", "365"] as const).filter((Days) => DaysFromNow(Number(Days)) === Until)} OnChange={(Next) => SetUntil(DaysFromNow(Number(Next[0])))} />
+					<Field Label={T("Last day of the suspension")}><Input type="date" value={Until} min={DaysFromNow(0)} max={DaysFromNow(365)} onChange={(Event) => SetUntil(Event.target.value)} /></Field>
+				</div>
+			}
+		/>
+	);
+}
+
+export function UnsuspendButton(Props: { UserId: string; Name: string }) {
+	const T = useT();
+	return <ReasonButton Label={T("Lift suspension")} Title={T("Lift the suspension of {name}", { name: Props.Name })} FieldLabel={T("Why")} Hint={T("Saved in the audit log.")} Success={T("Suspension lifted")} Size="md" OnSubmit={(Reason) => UnsuspendUserAction(Props.UserId, Reason)} />;
+}
+
+export function RoleSelect(Props: { UserId: string; Name: string; Role: "user" | "support" | "moderator" | "admin" }) {
+	const T = useT();
+	const { Run } = useAction();
+	const [Wanted, SetWanted] = useState<typeof Props.Role | null>(null);
+	const Names = { user: T("No platform role"), support: T("Support"), moderator: T("Platform moderator"), admin: T("Platform administrator") };
+	return (
+		<>
+			<Select aria-label={T("Platform role")} className="w-56" value={Props.Role} onChange={(Event) => SetWanted(Event.target.value as typeof Props.Role)}>{Object.entries(Names).map(([Key, Label]) => <option key={Key} value={Key}>{Label}</option>)}</Select>
+			<ConfirmDialog IsOpen={Wanted !== null} OnClose={() => SetWanted(null)} Title={T("Change the role of {name}?", { name: Props.Name })} Description={T("New role: {role}. The change applies at once and is saved in the audit log.", { role: Names[Wanted ?? "user"] })} ConfirmLabel={T("Change role")} OnConfirm={() => Run(() => SetPlatformRoleAction(Props.UserId, Wanted!), { Success: T("Role changed") })} />
+		</>
+	);
+}
+
+export function CommunityButtons(Props: { Id: string; Name: string; IsVerified: boolean; IsClosed: boolean }) {
+	const T = useT();
+	const { Run, IsWorking } = useAction();
+	const [IsAsking, SetIsAsking] = useState(false);
+	if (Props.IsClosed) return <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => RestoreCommunityAction(Props.Id), { Success: T("Community restored") })}>{T("Restore")}</Button>;
+	return (
+		<span className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">
+			<Button Size="sm" onClick={() => SetIsAsking(true)}>{Props.IsVerified ? T("Unverify") : T("Verify")}</Button>
+			<ReasonButton Label={T("Close")} Kind="ghost" Title={T("Close {name}", { name: Props.Name })} Description={T("Members lose access until it is restored. Nothing is deleted. Administrators get the reason.")} FieldLabel={T("Reason")} Success={T("Community closed")} IsDangerous OnSubmit={(Reason) => CloseCommunityAction(Props.Id, Reason)} />
+			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={Props.IsVerified ? T("Remove verification of {name}?", { name: Props.Name }) : T("Verify {name}?", { name: Props.Name })} Description={Props.IsVerified ? T("The verified mark disappears and administrators are told.") : T("Only verify after checking that the people who run it represent this place. Residents trust the mark.")} ConfirmLabel={Props.IsVerified ? T("Remove verification") : T("Verify")} OnConfirm={() => Run(() => VerifyCommunityAction(Props.Id, !Props.IsVerified), { Success: T("Saved") })} />
+		</span>
+	);
+}
+
+export function VerifyOrganizationButton(Props: { Id: string; IsVerified: boolean }) {
+	const T = useT();
+	const { Run, IsWorking } = useAction();
+	return <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => VerifyOrganizationAction(Props.Id, !Props.IsVerified), { Success: T("Saved") })}>{Props.IsVerified ? T("Unverify") : T("Verify")}</Button>;
+}
+
+export function ClaimButtons(Props: { Id: string; Business: string; Person: string }) {
+	const T = useT();
+	const { Run } = useAction();
+	const [IsAsking, SetIsAsking] = useState(false);
+	return (
+		<div className="flex flex-wrap gap-2">
+			<Button Size="sm" Kind="primary" onClick={() => SetIsAsking(true)}>{T("Approve")}</Button>
+			<ReasonButton Label={T("Decline")} Title={T("Decline the request for {name}", { name: Props.Business })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Request declined")} OnSubmit={(Reason) => DecideClaimAction(Props.Id, false, Reason)} />
+			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Hand over {business} to {person}?", { business: Props.Business, person: Props.Person })} Description={T("They will manage the page and answer reviews. The page gets the verified mark.")} ConfirmLabel={T("Approve")} OnConfirm={() => Run(() => DecideClaimAction(Props.Id, true), { Success: T("Request approved") })} />
+		</div>
+	);
+}
+
+export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "pending" | "approved" | "rejected"; IsPaid: boolean; CanRecordPayment: boolean }) {
+	const T = useT();
+	const { Run, IsWorking } = useAction();
+	const [IsAsking, SetIsAsking] = useState(false);
+	if (Props.Status === "approved" && !Props.IsPaid && Props.CanRecordPayment) {
+		return (
+			<>
+				<Button Size="sm" onClick={() => SetIsAsking(true)}>{T("Record payment")}</Button>
+				<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Record a payment?")} Description={T("Only do this after the money arrived. The sponsorship starts showing on its start date.")} ConfirmLabel={T("Record payment")} OnConfirm={() => Run(() => RecordSponsorshipPaymentAction(Props.Id), { Success: T("Payment recorded") })} />
+			</>
+		);
+	}
+	if (Props.Status !== "pending") return null;
+	return (
+		<div className="flex flex-wrap gap-2">
+			<Button Size="sm" Kind="primary" IsLoading={IsWorking} onClick={() => Run(() => DecideSponsorshipAction(Props.Id, true), { Success: T("Sponsorship approved") })}>{T("Approve")}</Button>
+			<ReasonButton Label={T("Decline")} Title={T("Decline \"{title}\"", { title: Props.Title })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Sponsorship declined")} OnSubmit={(Reason) => DecideSponsorshipAction(Props.Id, false, Reason)} />
+		</div>
+	);
+}
+
+export function ApplicationButtons(Props: { UserId: string }) {
+	const T = useT();
+	const { Run, IsWorking } = useAction();
+	return (
+		<div className="flex gap-2">
+			<Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Run(() => DecideApplicationAction(Props.UserId, true), { Success: T("Ambassador approved") })}>{T("Approve")}</Button>
+			<Button Size="sm" disabled={IsWorking} onClick={() => Run(() => DecideApplicationAction(Props.UserId, false), { Success: T("Application declined") })}>{T("Decline")}</Button>
+		</div>
+	);
+}
+
+type EscalationAction = Exclude<DecisionKind, "escalate" | "remove_member">;
+
+export function EscalationButton(Props: { ReportId: string; HasContent: boolean; IsRemoved: boolean; HasPerson: boolean; HasCommunity: boolean }) {
+	const T = useT();
+	const [IsOpen, SetIsOpen] = useState(false);
+	const Kinds: EscalationAction[] = [
+		"dismiss",
+		...(Props.HasContent ? [Props.IsRemoved ? ("restore" as const) : ("remove" as const)] : []),
+		...(Props.HasPerson ? (["warn"] as const) : []),
+		...(Props.HasPerson && Props.HasCommunity ? (["restrict", "ban"] as const) : []),
+		...(Props.HasPerson ? (["suspend"] as const) : []),
+		...(Props.HasCommunity ? (["return"] as const) : []),
+	];
+	return (
+		<>
+			<Button Kind="primary" Size="sm" onClick={() => SetIsOpen(true)}>{T("Decide")}</Button>
+			<DecisionDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Decide this case")} Kinds={Kinds} HasContent={Props.HasContent && !Props.IsRemoved} Rules={[]} OnDecide={({ Kind, ...Value }) => DecideEscalationAction(Props.ReportId, { Action: Kind, ...Value })} />
+		</>
+	);
+}
+
+export function TicketButtons(Props: { Id: string; Email: string; Status: string }) {
+	const T = useT();
+	const { Run, IsWorking } = useAction();
+	if (Props.Status === "closed") return <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => SetTicketStatusAction(Props.Id, "open"), { Success: T("Ticket reopened") })}>{T("Reopen")}</Button>;
+	return (
+		<div className="flex flex-wrap gap-2">
+			<ReasonButton Label={T("Answer")} Kind="primary" Title={T("Answer by email")} Description={T("Goes to {email} and closes the ticket.", { email: Props.Email })} FieldLabel={T("Your answer")} Success={T("Answer queued for sending")} OnSubmit={(Reply) => AnswerTicketAction(Props.Id, Reply)} />
+			<Button Size="sm" Kind="ghost" IsLoading={IsWorking} onClick={() => Run(() => SetTicketStatusAction(Props.Id, "closed"), { Success: T("Ticket closed") })}>{T("Close without an answer")}</Button>
+		</div>
+	);
+}
+
+export function FlagEditor(Props: { Flag?: { Key: string; Description: string; Enabled: boolean; Slugs: string[] } }) {
+	const T = useT();
+	const { Run, IsWorking, Failure, ErrorFor } = useAction();
+	const [IsOpen, SetIsOpen] = useState(false);
+	const [IsDeleting, SetIsDeleting] = useState(false);
+	const Blank = { Key: "", Description: "", Enabled: false, Slugs: [] as string[] };
+	const [Values, SetValues] = useState(Props.Flag ?? Blank);
+	return (
+		<>
+			<Button Size={Props.Flag ? "sm" : "md"} Kind={Props.Flag ? "secondary" : "primary"} onClick={() => { SetValues(Props.Flag ?? Blank); SetIsOpen(true); }}>{Props.Flag ? T("Edit") : T("New flag")}</Button>
+			<Dialog
+				IsOpen={IsOpen}
+				OnClose={() => SetIsOpen(false)}
+				Title={Props.Flag ? T("Edit flag") : T("New flag")}
+				Footer={
+					<>
+						{Props.Flag && <Button Kind="ghost" className="mr-auto -ml-3 text-danger" onClick={() => SetIsDeleting(true)}>{T("Delete")}</Button>}
+						<Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
+							const Outcome = await Run(() => SaveFlagAction({ ...Values, Slugs: Values.Slugs.map((Slug) => Slug.trim()).filter(Boolean) }), { Success: T("Flag saved"), IsInline: true });
+							if (Outcome.Ok) SetIsOpen(false);
+						}}>{T("Save")}</Button>
+					</>
+				}
+			>
+				<div className="space-y-5">
+					<Field Label={T("Key")} Hint={T("Used in code. It cannot be changed later.")} Error={ErrorFor("Key")}><Input value={Values.Key} disabled={Boolean(Props.Flag)} className="font-mono" autoCapitalize="none" spellCheck={false} onChange={(Event) => SetValues({ ...Values, Key: Event.target.value })} /></Field>
+					<Field Label={T("What it controls")} Error={ErrorFor("Description")}><Input value={Values.Description} maxLength={200} onChange={(Event) => SetValues({ ...Values, Description: Event.target.value })} /></Field>
+					<Switch Label={T("On")} Checked={Values.Enabled} OnChange={(Enabled) => SetValues({ ...Values, Enabled })} />
+					<Field Label={T("Only for these communities")} IsOptional={T("optional")} Hint={T("One community address per line, for example lipova-12. Leave empty for everyone.")} Error={ErrorFor("Slugs")}><Textarea className="font-mono text-sm" value={Values.Slugs.join("\n")} onChange={(Event) => SetValues({ ...Values, Slugs: Event.target.value.split("\n") })} /></Field>
+					{Failure && !["Key", "Description", "Slugs"].includes(Failure.Field ?? "") && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
+				</div>
+			</Dialog>
+			{Props.Flag && <ConfirmDialog IsOpen={IsDeleting} OnClose={() => SetIsDeleting(false)} Title={T("Delete {name}?", { name: Props.Flag.Key })} Description={T("Code that asks for this flag will treat it as off.")} ConfirmLabel={T("Delete")} IsDangerous OnConfirm={async () => {
+				const Outcome = await Run(() => DeleteFlagAction(Props.Flag!.Key), { Success: T("Flag deleted") });
+				if (Outcome.Ok) SetIsOpen(false);
+			}} />}
+		</>
+	);
+}

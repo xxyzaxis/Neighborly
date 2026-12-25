@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="app_name" translatable="false">Neighborly</string>
+	<string name="offline_title">No connection</string>
+	<string name="offline_body">We will load the page again as soon as you are back online.</string>
+	<string name="unavailable_title">Neighborly is not answering</string>
+	<string name="unavailable_body">The problem is on our side. Please try again in a few minutes.</string>
+	<string name="insecure_title">This connection is not secure</string>
+	<string name="insecure_body">We stopped loading to protect your account. Check the date on this device or try another network.</string>
+	<string name="retry">Try again</string>
+	<string name="go_back">Back</string>
+	<string name="web_content">Neighborly content</string>
+	<string name="no_app">No app on this device can open this link.</string>
+	<string name="choose_file">Choose a file</string>
+	<string name="download_started">Downloading. You will find the file in your downloads.</string>
+	<string name="download_failed">This file could not be downloaded.</string>
+	<string name="channel_messages">Messages</string>
+	<string name="channel_messages_description">Direct messages and replies to you.</string>
+	<string name="channel_alerts">Urgent notices</string>
+	<string name="channel_alerts_description">Outages, safety, and other urgent notices from your community.</string>
+	<string name="channel_activity">Activity</string>
+	<string name="channel_activity_description">Posts, events, and bookings in your communities.</string>
+</resources>

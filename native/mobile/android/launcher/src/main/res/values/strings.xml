@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="launcher_name">Neighborly Launcher</string>
+	<string name="app_name" translatable="false">Neighborly</string>
+
+	<string name="checking_title">Looking for the latest version</string>
+	<string name="checking_body">This takes a moment.</string>
+	<string name="opening_title">Opening Neighborly</string>
+
+	<string name="install_title">Your neighborhood, on your phone</string>
+	<string name="install_body">Neighborly will be downloaded and checked, then Android will ask you to install it.</string>
+	<string name="install_title_tablet">Your neighborhood, on your tablet</string>
+	<string name="install_action">Download and install</string>
+	<string name="release_detail">Version %1$s, %2$s</string>
+
+	<string name="update_title">An update is ready</string>
+	<string name="update_body">Your account and settings stay as they are.</string>
+	<string name="launcher_update_title">A launcher update is ready</string>
+	<string name="launcher_update_body">The launcher keeps Neighborly up to date. It will close when the update finishes.</string>
+	<string name="required_title">Please update to continue</string>
+	<string name="required_body">This version no longer works with our service.</string>
+	<string name="update_action">Update</string>
+	<string name="open_action">Open Neighborly</string>
+	<string name="later_action">Not now</string>
+
+	<string name="downloading_title">Downloading</string>
+	<string name="downloading_body">You can leave this screen. If the download stops, it continues from the same place.</string>
+	<string name="downloading_detail">%1$s of %2$s</string>
+	<string name="verifying_title">Checking the download</string>
+	<string name="verifying_body">Making sure that the file is complete and comes from us.</string>
+	<string name="stop_action">Stop</string>
+
+	<string name="permission_title">Allow this launcher to install</string>
+	<string name="permission_body">Android asks once before it lets an app from outside Google Play install another app.\n\n1. Tap Open settings.\n2. Turn on “Allow from this source”.\n3. Come back here.</string>
+	<string name="permission_detail">You can turn this off again later. Updates will then stop.</string>
+	<string name="permission_action">Open settings</string>
+
+	<string name="installing_title">Installing</string>
+	<string name="installing_body">Keep this screen open.</string>
+	<string name="confirm_title">Confirm the installation</string>
+	<string name="confirm_body">Android needs your approval to finish. If its window closed, open it again.</string>
+	<string name="confirm_action">Continue</string>
+
+	<string name="ready_title">Neighborly is ready</string>
+	<string name="ready_body">You have the latest version. The launcher will check for new ones.</string>
+	<string name="ready_detail">Version %1$s</string>
+	<string name="notify_action">Tell me about updates</string>
+	<string name="managed_title">Neighborly is already installed</string>
+	<string name="managed_body">Your copy comes from Google Play or another source, which also updates it. You do not need this launcher.</string>
+	<string name="unsupported_title">This device is too old</string>
+	<string name="unsupported_body">The current version needs a newer Android. You can still use Neighborly in your browser.</string>
+
+	<string name="failed_offline_title">No connection</string>
+	<string name="failed_offline_body">Check your internet connection and try again. What was already downloaded is kept.</string>
+	<string name="failed_server_title">Our server is not answering</string>
+	<string name="failed_server_body">Please try again in a few minutes.</string>
+	<string name="failed_untrusted_title">We could not verify the update</string>
+	<string name="failed_untrusted_body">Nothing was installed. Your network may be changing the download. Try another connection.</string>
+	<string name="failed_expired_title">The update information is out of date</string>
+	<string name="failed_expired_body">Check that the date and time on this device are correct, then try again.</string>
+	<string name="failed_unsupported_title">This launcher is too old</string>
+	<string name="failed_unsupported_body">Download the current launcher from our website.</string>
+	<string name="failed_corrupted_title">The download was damaged</string>
+	<string name="failed_corrupted_body">We removed the damaged file. Please download it again.</string>
+	<string name="failed_storage_title">Not enough space</string>
+	<string name="failed_storage_body">Free up some storage on this device and try again.</string>
+	<string name="failed_conflict_title">Another copy is in the way</string>
+	<string name="failed_conflict_body">A different app named Neighborly is installed. Remove it, then try again.</string>
+	<string name="failed_blocked_title">Android did not install the app</string>
+	<string name="failed_blocked_body">The installation was canceled or this device does not allow it. If someone else manages this device, ask them.</string>
+	<string name="failed_configuration_title">This launcher is not set up</string>
+	<string name="failed_configuration_body">It was built without an update key. Download the launcher from our website.</string>
+	<string name="retry_action">Try again</string>
+
+	<string name="channel_updates">Updates</string>
+	<string name="channel_updates_description">A quiet message when a new version is available.</string>
+	<string name="notification_title">Neighborly %1$s is available</string>
+	<string name="notification_body">Tap to update.</string>
+</resources>

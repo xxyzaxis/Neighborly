@@ -1,0 +1,17 @@
+# Decisions
+
+| # | Decision | Why | Alternatives |
+|---|---|---|---|
+| 1 | Next.js 16 modular monolith | One deployable, server rendering for SEO and speed, services testable without the framework | Separate API: more moving parts for no gain now |
+| 2 | Plain PostgreSQL 16 with Drizzle | Constraints, trigram search, advisory locks, and transactions cover feed, search, bookings, and jobs without extra services; portable between hosts | Supabase: convenient but ties auth and policies to one vendor |
+| 3 | Authorization in the service layer, not row-level security | One connection role, one readable place, directly tested per service. Row-level security remains a possible second barrier | RLS only |
+| 4 | Better Auth | Maintained library for passwords, sessions, verification, and social sign-in; data stays in our database | Hosted identity: cost and personal data leaving the EU |
+| 5 | Events, listings, help, issues, and lost items share a companion post | One discussion, one feed, one moderation path | Separate comment systems |
+| 6 | Members-only content even in public communities | Prevents scraping of residents; public means anyone may join | Publicly readable feeds |
+| 7 | Images re-encoded on upload | Removes GPS metadata and hidden payloads | Keeping originals |
+| 8 | Video upload postponed | Safe handling needs transcoding and metadata removal | Accepting raw files with embedded location |
+| 9 | Polling while visible instead of websockets | Works on every host; enough for neighborhood message volume | Websocket service |
+| 10 | Minimum age 18 at launch | Slovak online consent starts at 16 and rules for minors are moving (see research) | 16+ |
+| 11 | Polls labeled informal | Owners' votes have legal form requirements in Slovakia | Pretending to be a legal vote |
+| 12 | Property managers and the neighborhood layer are the focus of paid tools | Building-only notice apps in Slovakia are cheap; see docs/research/MARKET.md | Competing on noticeboards |
+| 13 | Desktop is a small signed launcher that downloads the app | Owner's requirement | Installers per platform |

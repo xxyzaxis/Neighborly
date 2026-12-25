@@ -1,0 +1,230 @@
+name: Desktop
+
+on:
+  pull_request:
+    paths: ["native/desktop/**", ".github/workflows/desktop.yml"]
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, for example 1.4.0
+        required: true
+      rollout:
+        description: Percentage of people who get it first
+        default: "10"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: native/desktop
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/desktop/package-lock.json
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            native/desktop/launcher/target
+          key: desktop-test-${{ runner.os }}-${{ hashFiles('native/desktop/launcher/Cargo.lock') }}
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run ui
+      - run: cargo build --manifest-path launcher/Cargo.toml -p neighborly-launcher
+      - run: cargo build --manifest-path launcher/Cargo.toml -p updater-core --example stub_app
+      - name: End-to-end updates
+        run: npm run harness
+      - name: Package and start the app
+        env:
+          NEIGHBORLY_ALLOW_LOCAL: "1"
+        run: |
+          case "$RUNNER_OS" in
+            Linux) npm run app:package; xvfb-run -a node release/smoke.ts dist/app/Neighborly-linux-x64/neighborly ;;
+            Windows) npm run app:package; node release/smoke.ts dist/app/Neighborly-win32-x64/Neighborly.exe ;;
+            macOS) npm run app:package; node release/smoke.ts dist/app/Neighborly-darwin-universal/Neighborly.app/Contents/MacOS/Neighborly ;;
+          esac
+
+  package:
+    if: github.event_name != 'pull_request'
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: linux-x64, folder: Neighborly-linux-x64, entry: neighborly }
+          - { os: windows-latest, platform: windows-x64, folder: Neighborly-win32-x64, entry: Neighborly.exe }
+          - { os: macos-latest, platform: macos-universal, folder: Neighborly-darwin-universal, entry: Neighborly.app/Contents/MacOS/Neighborly }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    environment: desktop-release
+    env:
+      NEIGHBORLY_ORIGIN: ${{ vars.NEIGHBORLY_ORIGIN }}
+      NEIGHBORLY_UPDATE_URL: ${{ vars.NEIGHBORLY_UPDATE_URL }}
+      NEIGHBORLY_UPDATE_KEYS: ${{ vars.NEIGHBORLY_UPDATE_KEYS }}
+      HAS_APPLE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+      HAS_AZURE: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
+      STATIC_VCRUNTIME: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/desktop/package-lock.json
+      - name: Read the version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          Version="${INPUT_VERSION:-${GITHUB_REF_NAME#desktop-v}}"
+          [[ "$Version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a version: $Version"; exit 1; }
+          echo "NEIGHBORLY_VERSION=$Version" >> "$GITHUB_ENV"
+          echo "NEIGHBORLY_LAUNCHER_VERSION=$Version" >> "$GITHUB_ENV"
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev rpm
+      - name: Add macOS targets
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+
+      - name: Load the Apple certificate
+        if: runner.os == 'macOS' && env.HAS_APPLE == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
+        run: |
+          Password="$(openssl rand -hex 16)"
+          Keychain="$RUNNER_TEMP/signing.keychain-db"
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$Password" "$Keychain"
+          security set-keychain-settings -lut 21600 "$Keychain"
+          security unlock-keychain -p "$Password" "$Keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -k "$Keychain" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$Password" "$Keychain" > /dev/null
+          security list-keychains -d user -s "$Keychain" login.keychain-db
+          rm "$RUNNER_TEMP/certificate.p12"
+          printf '%s' "$APPLE_API_KEY_CONTENT" > "$RUNNER_TEMP/notary.p8"
+          {
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
+            echo "APPLE_API_KEY=$APPLE_API_KEY"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/notary.p8"
+          } >> "$GITHUB_ENV"
+
+      - name: Package the app
+        run: npm run app:package
+      - name: Build the launcher for Linux
+        if: runner.os == 'Linux'
+        run: |
+          npm run launcher:build -- --bundles deb,rpm
+          mkdir -p dist/launcher
+          cp launcher/target/release/neighborly-launcher dist/launcher/
+      - name: Build the launcher for macOS
+        if: runner.os == 'macOS'
+        run: |
+          npm run launcher:build -- --bundles app,dmg --target universal-apple-darwin
+          mkdir -p dist/launcher
+          ditto launcher/target/universal-apple-darwin/release/bundle/macos/Neighborly.app dist/launcher/Neighborly.app
+      - name: Build the launcher for Windows
+        if: runner.os == 'Windows'
+        run: |
+          npm run launcher:build -- --no-bundle
+          mkdir -p dist/launcher
+          cp launcher/target/release/neighborly-launcher.exe dist/launcher/Neighborly.exe
+
+      - name: Sign for Windows
+        if: runner.os == 'Windows' && env.HAS_AZURE == 'true'
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ github.workspace }}/native/desktop/dist
+          files-folder-filter: exe,dll
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Pack for the update channel
+        run: |
+          LauncherEntry="${{ runner.os == 'macOS' && 'Neighborly.app/Contents/MacOS/neighborly-launcher' || runner.os == 'Windows' && 'Neighborly.exe' || 'neighborly-launcher' }}"
+          npm run release -- pack --kind app --platform ${{ matrix.platform }} --version "$NEIGHBORLY_VERSION" --source "dist/app/${{ matrix.folder }}" --entry "${{ matrix.entry }}"
+          npm run release -- pack --kind launcher --platform ${{ matrix.platform }} --version "$NEIGHBORLY_VERSION" --source dist/launcher --entry "$LauncherEntry"
+          mkdir -p dist/site/download
+          case "$RUNNER_OS" in
+            Linux)
+              cp launcher/target/release/bundle/deb/*.deb dist/site/download/neighborly.deb
+              cp launcher/target/release/bundle/rpm/*.rpm dist/site/download/neighborly.rpm ;;
+            macOS) cp launcher/target/universal-apple-darwin/release/bundle/dmg/*.dmg dist/site/download/Neighborly.dmg ;;
+            Windows) cp dist/launcher/Neighborly.exe dist/site/download/Neighborly.exe ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-${{ matrix.platform }}
+          path: native/desktop/dist/site
+          if-no-files-found: error
+
+  manifest:
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: desktop-release
+    env:
+      NEIGHBORLY_UPDATE_URL: ${{ vars.NEIGHBORLY_UPDATE_URL }}
+      NEIGHBORLY_UPDATE_KEYS: ${{ vars.NEIGHBORLY_UPDATE_KEYS }}
+      NEIGHBORLY_SIGNING_KEY: ${{ secrets.NEIGHBORLY_SIGNING_KEY }}
+      ROLLOUT: ${{ inputs.rollout || '10' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: site-*
+          merge-multiple: true
+          path: native/desktop/dist/site
+      - name: Sign the manifest
+        if: env.NEIGHBORLY_SIGNING_KEY != ''
+        run: |
+          node release/cli.ts publish --rollout "$ROLLOUT" --previous "$NEIGHBORLY_UPDATE_URL"
+          node release/cli.ts verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: native/desktop/dist/site

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<color name="canvas">#FAF8F4</color>
+	<color name="hover">#F1EDE5</color>
+	<color name="line">#E7E2D8</color>
+	<color name="ink">#1F2421</color>
+	<color name="muted">#5F655F</color>
+	<color name="brand">#1F6B52</color>
+	<color name="brand_ink">#1A5C46</color>
+	<color name="on_brand">#FFFFFF</color>
+	<color name="danger">#B3372B</color>
+	<color name="window_dark">#D3E2DA</color>
+	<color name="window_lit">#DDA63A</color>
+	<bool name="light">true</bool>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="offline_title">Bez pripojenia</string>
+	<string name="offline_body">Stránku načítame znova hneď, ako budete opäť online.</string>
+	<string name="unavailable_title">Neighborly neodpovedá</string>
+	<string name="unavailable_body">Problém je na našej strane. Skúste to znova o niekoľko minút.</string>
+	<string name="insecure_title">Toto pripojenie nie je bezpečné</string>
+	<string name="insecure_body">Načítavanie sme zastavili, aby sme ochránili váš účet. Skontrolujte dátum v zariadení alebo skúste inú sieť.</string>
+	<string name="retry">Skúsiť znova</string>
+	<string name="go_back">Späť</string>
+	<string name="web_content">Obsah Neighborly</string>
+	<string name="no_app">Žiadna aplikácia v zariadení nedokáže otvoriť tento odkaz.</string>
+	<string name="choose_file">Vyberte súbor</string>
+	<string name="download_started">Sťahuje sa. Súbor nájdete medzi stiahnutými súbormi.</string>
+	<string name="download_failed">Súbor sa nepodarilo stiahnuť.</string>
+	<string name="channel_messages">Správy</string>
+	<string name="channel_messages_description">Súkromné správy a odpovede pre vás.</string>
+	<string name="channel_alerts">Naliehavé oznamy</string>
+	<string name="channel_alerts_description">Odstávky, bezpečnosť a ďalšie naliehavé oznamy z vašej komunity.</string>
+	<string name="channel_activity">Aktivita</string>
+	<string name="channel_activity_description">Príspevky, podujatia a rezervácie vo vašich komunitách.</string>
+</resources>

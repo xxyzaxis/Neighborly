@@ -1,0 +1,1 @@
+ALTER TABLE "listings" ADD COLUMN "price_note" text DEFAULT '' NOT NULL;

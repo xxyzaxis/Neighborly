@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+	xmlns:tools="http://schemas.android.com/tools">
+
+	<TextView
+		android:id="@+id/title"
+		style="@style/TextTitle"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:accessibilityHeading="true"
+		android:accessibilityLiveRegion="polite"
+		android:textAlignment="viewStart"
+		tools:targetApi="28"
+		tools:text="@string/install_title" />
+
+	<TextView
+		android:id="@+id/body"
+		style="@style/TextBody"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="10dp"
+		tools:text="@string/install_body" />
+
+	<TextView
+		android:id="@+id/notes"
+		style="@style/TextBody"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="14dp"
+		android:textColor="@color/ink"
+		android:visibility="gone" />
+
+	<ProgressBar
+		android:id="@+id/progress"
+		style="@android:style/Widget.Material.ProgressBar.Horizontal"
+		android:layout_width="match_parent"
+		android:layout_height="6dp"
+		android:layout_marginTop="24dp"
+		android:max="1000"
+		android:minHeight="6dp"
+		android:progressDrawable="@drawable/progress"
+		android:visibility="gone" />
+
+	<ProgressBar
+		android:id="@+id/waiting"
+		style="@android:style/Widget.Material.ProgressBar"
+		android:layout_width="28dp"
+		android:layout_height="28dp"
+		android:layout_marginTop="24dp"
+		android:indeterminateTint="@color/brand"
+		android:visibility="gone" />
+
+	<TextView
+		android:id="@+id/detail"
+		style="@style/TextDetail"
+		android:layout_width="match_parent"
+		android:layout_height="wrap_content"
+		android:layout_marginTop="12dp"
+		tools:text="@string/release_detail" />
+</merge>

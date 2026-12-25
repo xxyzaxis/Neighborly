@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Neighborly
+Comment={{comment}}
+Comment[sk]=Vaša štvrť na jednom mieste
+Exec={{exec}} %u
+Icon={{icon}}
+Terminal=false
+Categories=Network;
+MimeType=x-scheme-handler/neighborly;
+StartupWMClass=neighborly

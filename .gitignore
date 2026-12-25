@@ -10,3 +10,12 @@ next-env.d.ts
 /playwright-report
 /coverage
 .DS_Store
+/native/**/target
+/native/**/node_modules
+/native/**/dist
+/native/**/build
+/native/**/.gradle
+*.apk
+*.aab
+*.keystore
+*.pem

@@ -128,7 +128,7 @@ export const Common: Record<string, string> = {
 	Resident: "Obyvateľ",
 	Moderator: "Moderátor",
 	Administrator: "Správca",
-	Owner: "Zakladateľ",
+	Owner: "Hlavný správca",
 	Gathering: "Stretnutie",
 	Meeting: "Schôdza",
 	"For children": "Pre deti",

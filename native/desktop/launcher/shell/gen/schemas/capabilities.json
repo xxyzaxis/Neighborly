@@ -1,0 +1,1 @@
+{"launcher":{"identifier":"launcher","description":"","local":true,"windows":["main"],"permissions":["core:event:allow-listen","core:window:allow-start-dragging"]}}

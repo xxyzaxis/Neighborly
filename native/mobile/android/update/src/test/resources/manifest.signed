@@ -1,0 +1,36 @@
+neighborly-signed-1 rjc3FVujjVaL/877pqz96iX38qc4bOPBf/54yeI5C8CslyaTb0M7idAkWtMSMiKqay+qHOmEAAMr94Zert9DBQ==
+{
+	"Format": 1,
+	"Product": "neighborly-android",
+	"Channel": "stable",
+	"IssuedAt": 1798162497,
+	"ExpiresAt": 1805938497,
+	"App": {
+		"Package": "app.neighborly.android",
+		"VersionCode": 1,
+		"Version": "1.0.0",
+		"MinimumSdk": 26,
+		"Size": 4,
+		"Sha256": "2c8b08da5ce60398e1f19af0e5dccc744df274b826abe585eaba68c525434806",
+		"Url": "neighborly-1.apk",
+		"Required": false,
+		"Notes": {
+			"en": "First release.",
+			"sk": "Prvé vydanie."
+		}
+	},
+	"Launcher": {
+		"Package": "app.neighborly.launcher",
+		"VersionCode": 1,
+		"Version": "1.0.0",
+		"MinimumSdk": 26,
+		"Size": 4,
+		"Sha256": "27dd8ed44a83ff94d557f9fd0412ed5a8cbca69ea04922d88c01184a07300a5a",
+		"Url": "neighborly-launcher-1.apk",
+		"Required": false,
+		"Notes": {
+			"en": "First release.",
+			"sk": "Prvé vydanie."
+		}
+	}
+}

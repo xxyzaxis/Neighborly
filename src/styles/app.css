@@ -58,9 +58,11 @@
 	color-scheme: dark;
 }
 
+[data-accent="green"] { --brand: #1f6b52; --brand-hover: #185843; --brand-soft: #e4efe9; --brand-ink: #1a5c46; }
 [data-accent="clay"] { --brand: #9c4f2d; --brand-hover: #853f21; --brand-soft: #f8e9e1; --brand-ink: #8a4426; }
 [data-accent="sky"] { --brand: #2d5f80; --brand-hover: #234d69; --brand-soft: #e6eff5; --brand-ink: #28546f; }
 [data-accent="plum"] { --brand: #744369; --brand-hover: #603556; --brand-soft: #f3e9f1; --brand-ink: #683b5e; }
+[data-theme="dark"] [data-accent="green"] { --brand: #67bd99; --brand-hover: #7dcbaa; --brand-soft: #1c332a; --brand-ink: #8ad3b4; --on-brand: #0d1f17; }
 [data-theme="dark"] [data-accent="clay"] { --brand: #e39a77; --brand-hover: #ecae91; --brand-soft: #372319; --brand-ink: #efb497; --on-brand: #2a130a; }
 [data-theme="dark"] [data-accent="sky"] { --brand: #8dbcdb; --brand-hover: #a5cbe4; --brand-soft: #1a2b36; --brand-ink: #a8cde6; --on-brand: #0c1c27; }
 [data-theme="dark"] [data-accent="plum"] { --brand: #d3a2c8; --brand-hover: #dfb7d6; --brand-soft: #33222f; --brand-ink: #e0bad7; --on-brand: #27131f; }

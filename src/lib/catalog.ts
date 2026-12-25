@@ -40,6 +40,9 @@ export const IssueStatuses = { submitted: "Submitted by a resident", reviewed: "
 export const BusinessCategories = { food: "Restaurants and cafés", grocery: "Grocery stores", repair: "Repair services", plumbing: "Plumbers", electrical: "Electricians", hair: "Hairdressers", fitness: "Fitness and sports", pets: "Pet services", health: "Healthcare", education: "Education and tutoring", childcare: "Childcare", other: "Other services" } as const;
 export const ReportReasons = { spam: "Spam or advertising", harassment: "Harassment or threats", hate: "Hate speech", scam: "Scam or fraud", privacy: "Shares private information", illegal: "Illegal content or goods", misinformation: "False safety information", other: "Something else" } as const;
 
+export const OrganizationKinds = { property_manager: "Property manager", association: "Housing association", municipality: "Municipality", nonprofit: "Nonprofit or club", other: "Something else" } as const;
+export type OrganizationKind = keyof typeof OrganizationKinds;
+
 export type NotificationKind = "reply" | "mention" | "message" | "event" | "announcement" | "safety" | "invitation" | "listing" | "help" | "membership" | "moderation" | "business";
 export const NotificationKinds: Record<NotificationKind, string> = {
 	announcement: "Official announcements",

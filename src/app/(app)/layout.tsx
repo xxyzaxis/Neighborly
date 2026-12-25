@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { Pwa } from "@/features/inbox/pwa";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { RequirePageViewer } from "@/server/session";
@@ -19,6 +20,7 @@ export default async function AppLayout(Props: { children: ReactNode }) {
 	const IsSuspended = Viewer.SuspendedUntil !== null && Viewer.SuspendedUntil > new Date();
 	return (
 		<UnreadProvider Initial={Unread}>
+			<Pwa />
 			<div data-accent={Scope.Active?.Accent} className="min-h-dvh lg:grid lg:grid-cols-[248px_minmax(0,1fr)]">
 				<a href="#content" className="sr-only z-50 rounded-md bg-ink px-4 py-2 text-canvas focus:not-sr-only focus:fixed focus:top-3 focus:left-3">{T("Skip to content")}</a>
 				<SideBar Person={Person} Communities={Communities} ActiveId={Active} />

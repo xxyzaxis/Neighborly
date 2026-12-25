@@ -1,0 +1,27 @@
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as Sleep } from "node:timers/promises";
+
+const [Program, ...Extra] = process.argv.slice(2);
+if (!Program) throw new Error("Usage: node release/smoke.ts <program> [arguments]");
+const Folder = mkdtempSync(join(tmpdir(), "neighborly-smoke-"));
+const Token = randomBytes(16).toString("hex");
+const Marker = join(Folder, `${Token}.json`);
+const Child = spawn(resolve(Program), [...Extra, `--user-data-dir=${join(Folder, "profile")}`, `--health-marker=${Marker}`, `--health-token=${Token}`], { stdio: "inherit" });
+let Code: number | null = null;
+Child.once("exit", (Value) => (Code = Value ?? -1));
+Child.once("error", () => (Code = -1));
+const Deadline = Date.now() + 60_000;
+while (!existsSync(Marker) && Code === null && Date.now() < Deadline) await Sleep(200);
+const Report = existsSync(Marker) ? (JSON.parse(readFileSync(Marker, "utf8")) as { Token: string; State: string; Version: string }) : null;
+const IsHealthy = Report?.Token === Token && Report.State === "Ready";
+await Sleep(1000);
+const IsStable = Code === null;
+Child.kill();
+await Sleep(1500);
+rmSync(Folder, { recursive: true, force: true, maxRetries: 5 });
+console.log(IsHealthy && IsStable ? `Healthy, version ${Report.Version}.` : `Not healthy. Exit code: ${Code}.`);
+process.exit(IsHealthy && IsStable ? 0 : 1);

@@ -25,7 +25,7 @@ export const HelpStatus = pgEnum("help_status", ["open", "responses", "in_progre
 export const IssueStatus = pgEnum("issue_status", ["submitted", "reviewed", "forwarded", "resolved", "declined"]);
 export const ConversationState = pgEnum("conversation_state", ["accepted", "request", "declined"]);
 export const ReportStatus = pgEnum("report_status", ["open", "escalated", "resolved", "dismissed"]);
-export const ModerationKind = pgEnum("moderation_kind", ["remove_content", "restore_content", "warn", "restrict", "ban", "unban", "suspend", "unsuspend", "lock"]);
+export const ModerationKind = pgEnum("moderation_kind", ["remove_content", "restore_content", "warn", "restrict", "ban", "unban", "suspend", "unsuspend", "lock", "remove_member"]);
 export const AppealStatus = pgEnum("appeal_status", ["open", "upheld", "overturned"]);
 export const RequestStatus = pgEnum("request_status", ["pending", "approved", "rejected"]);
 export const SubscriptionStatus = pgEnum("subscription_status", ["incomplete", "trialing", "active", "past_due", "canceled", "unpaid"]);
@@ -38,7 +38,7 @@ export const user = pgTable("user", {
 	image: text(),
 	createdAt: CreatedAt(),
 	updatedAt: CreatedAt(),
-});
+}, (Table) => [index("user_search").using("gin", sql`fold(${Table.name}) gin_trgm_ops`)]);
 
 export const session = pgTable("session", {
 	id: text().primaryKey(),
@@ -92,6 +92,7 @@ export const Profiles = pgTable("profiles", {
 	PlaceId: uuid().references(() => Places.Id, { onDelete: "set null" }),
 	PlatformRole: PlatformRole().notNull().default("user"),
 	OnboardedAt: Stamp(),
+	TermsAcceptedAt: Stamp(),
 	SuspendedUntil: Stamp(),
 	SuspendedReason: text(),
 	ShowCommunities: boolean().notNull().default(false),
@@ -182,6 +183,7 @@ export const Communities = pgTable("communities", {
 	index().on(Table.PlaceId),
 	index().on(Table.ParentId),
 	index().on(Table.OrganizationId),
+	index("communities_search").using("gin", sql`fold(${Table.Name} || ' ' || ${Table.Description}) gin_trgm_ops`),
 	index("communities_name_trgm").using("gin", Table.Name.op("gin_trgm_ops")),
 ]);
 
@@ -254,6 +256,7 @@ export const Events = pgTable("events", {
 	index().on(Table.CommunityId, Table.StartsAt),
 	index().on(Table.StartsAt),
 	index().on(Table.SeriesId),
+	index("events_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description} || ' ' || ${Table.Venue}) gin_trgm_ops`),
 	check("events_time_order", sql`${Table.EndsAt} > ${Table.StartsAt}`),
 ]);
 
@@ -274,6 +277,7 @@ export const Listings = pgTable("listings", {
 	Title: text().notNull(),
 	Description: text().notNull().default(""),
 	PriceCents: integer(),
+	PriceNote: text().notNull().default(""),
 	Currency: text().notNull().default("EUR"),
 	Category: text().notNull(),
 	Condition: ListingCondition(),
@@ -288,6 +292,7 @@ export const Listings = pgTable("listings", {
 }, (Table) => [
 	index().on(Table.CommunityId, Table.Status, Table.CreatedAt),
 	index().on(Table.SellerId),
+	index("listings_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description}) gin_trgm_ops`),
 	index("listings_title_trgm").using("gin", Table.Title.op("gin_trgm_ops")),
 	check("listings_price", sql`${Table.PriceCents} is null or ${Table.PriceCents} >= 0`),
 ]);
@@ -329,7 +334,7 @@ export const HelpRequests = pgTable("help_requests", {
 	RemovedAt: Stamp(),
 	DeletedAt: Stamp(),
 	CreatedAt: CreatedAt(),
-}, (Table) => [index().on(Table.CommunityId, Table.Status, Table.CreatedAt), index().on(Table.AuthorId)]);
+}, (Table) => [index().on(Table.CommunityId, Table.Status, Table.CreatedAt), index().on(Table.AuthorId), index("help_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description}) gin_trgm_ops`)]);
 
 export const HelpResponses = pgTable("help_responses", {
 	Id: Id(),
@@ -441,7 +446,9 @@ export const Posts = pgTable("posts", {
 	index("posts_category").on(Table.CommunityId, Table.Category, Table.PublishAt.desc()),
 	index().on(Table.AuthorId, Table.CreatedAt),
 	index("posts_unnotified").on(Table.PublishAt).where(sql`${Table.NotifiedAt} is null`),
-	index("posts_trgm").using("gin", sql`(${Table.Title} || ' ' || ${Table.Body}) gin_trgm_ops`),
+	index("posts_official").on(Table.CommunityId, Table.PublishAt.desc()).where(sql`${Table.IsOfficial}`),
+	index("posts_highlights").on(Table.CommunityId, Table.PublishAt.desc()).where(sql`${Table.PinnedAt} is not null or ${Table.Priority} <> 'normal'`),
+	index("posts_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Body}) gin_trgm_ops`),
 ]);
 
 export const PostMedia = pgTable("post_media", {
@@ -543,6 +550,7 @@ export const Businesses = pgTable("businesses", {
 }, (Table) => [
 	index().on(Table.PlaceId, Table.Category),
 	index().on(Table.OwnerId),
+	index("businesses_search").using("gin", sql`fold(${Table.Name} || ' ' || ${Table.Description}) gin_trgm_ops`),
 	index("businesses_name_trgm").using("gin", Table.Name.op("gin_trgm_ops")),
 ]);
 
@@ -654,6 +662,7 @@ export const Facilities = pgTable("facilities", {
 	CloseHour: integer().notNull().default(22),
 	SlotMinutes: integer().notNull().default(60),
 	MaxDaysAhead: integer().notNull().default(30),
+	MaxActive: integer().notNull().default(2),
 	ArchivedAt: Stamp(),
 	CreatedAt: CreatedAt(),
 }, (Table) => [index().on(Table.CommunityId)]);
@@ -670,6 +679,12 @@ export const FacilityBookings = pgTable("facility_bookings", {
 	uniqueIndex("booking_slot").on(Table.FacilityId, Table.StartsAt).where(sql`${Table.CancelledAt} is null`),
 	index().on(Table.UserId),
 ]);
+
+export const CalendarFeeds = pgTable("calendar_feeds", {
+	Id: Id(),
+	UserId: text().notNull().unique().references(() => user.id, { onDelete: "cascade" }),
+	CreatedAt: CreatedAt(),
+});
 
 export const Conversations = pgTable("conversations", {
 	Id: Id(),
@@ -713,7 +728,10 @@ export const Notifications = pgTable("notifications", {
 	GroupKey: text(),
 	Priority: Priority().notNull().default("normal"),
 	WantsPush: boolean().notNull().default(false),
+	InApp: boolean().notNull().default(true),
 	WantsEmail: boolean().notNull().default(false),
+	Attempts: integer().notNull().default(0),
+	DeliverAfter: Stamp(),
 	DeliveredAt: Stamp(),
 	ReadAt: Stamp(),
 	CreatedAt: CreatedAt(),
@@ -750,6 +768,7 @@ export const Reports = pgTable("reports", {
 	BusinessId: uuid().references(() => Businesses.Id, { onDelete: "cascade" }),
 	Reason: text().notNull(),
 	Details: text().notNull().default(""),
+	Snapshot: jsonb().$type<{ Title?: string; Body?: string; MediaIds?: string[] }>().notNull().default({}),
 	Status: ReportStatus().notNull().default("open"),
 	Triage: integer().notNull().default(0),
 	ResolvedBy: text().references(() => user.id, { onDelete: "set null" }),
@@ -877,6 +896,8 @@ export const EmailOutbox = pgTable("email_outbox", {
 	Subject: text().notNull(),
 	Text: text().notNull(),
 	Html: text().notNull(),
+	UnsubscribeUrl: text(),
+	NextAttemptAt: Stamp(),
 	SentAt: Stamp(),
 	Attempts: integer().notNull().default(0),
 	Error: text(),

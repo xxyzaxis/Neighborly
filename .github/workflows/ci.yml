@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: neighborly
+          POSTGRES_PASSWORD: neighborly
+          POSTGRES_DB: neighborly_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready --username neighborly"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://neighborly:neighborly@localhost:5432/neighborly_test
+      TEST_DATABASE_URL: postgres://neighborly:neighborly@localhost:5432/neighborly_test
+      AUTH_SECRET: only-used-by-the-ci-run-0123456789
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx next typegen
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build

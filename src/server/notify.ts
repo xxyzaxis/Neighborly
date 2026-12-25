@@ -32,7 +32,7 @@ export async function Notify(UserIds: string[], Notice: Notice, Connection: Exec
 			const Choice = Stored.find((Row) => Row.UserId === UserId) ?? NotificationDefaults[Notice.Kind];
 			const IsMandatory = Notice.Kind === "moderation" || Notice.Priority === "urgent";
 			if (!Choice.InApp && !Choice.Push && !Choice.Email && !IsMandatory) return [];
-			return [{ UserId, ActorId: Notice.ActorId, CommunityId: Notice.CommunityId, Kind: Notice.Kind, Template: Notice.Template, Params: Notice.Params ?? {}, Href: Notice.Href, GroupKey: Notice.GroupKey, Priority: Notice.Priority ?? ("normal" as const), WantsPush: Choice.Push || Notice.Priority === "urgent", WantsEmail: Choice.Email }];
+			return [{ UserId, ActorId: Notice.ActorId, CommunityId: Notice.CommunityId, Kind: Notice.Kind, Template: Notice.Template, Params: Notice.Params ?? {}, Href: Notice.Href, GroupKey: Notice.GroupKey, Priority: Notice.Priority ?? ("normal" as const), WantsPush: Choice.Push || Notice.Priority === "urgent", WantsEmail: Choice.Email, InApp: Choice.InApp || IsMandatory }];
 		});
 		if (Rows.length > 0) await Connection.insert(Tables.Notifications).values(Rows);
 	}

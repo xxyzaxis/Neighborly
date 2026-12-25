@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="launcher_name">Spúšťač Neighborly</string>
+
+	<string name="checking_title">Hľadáme najnovšiu verziu</string>
+	<string name="checking_body">Bude to chvíľu trvať.</string>
+	<string name="opening_title">Otvárame Neighborly</string>
+
+	<string name="install_title">Vaše susedstvo vo vašom telefóne</string>
+	<string name="install_body">Neighborly stiahneme a skontrolujeme. Android vás potom požiada o potvrdenie inštalácie.</string>
+	<string name="install_title_tablet">Vaše susedstvo vo vašom tablete</string>
+	<string name="install_action">Stiahnuť a nainštalovať</string>
+	<string name="release_detail">Verzia %1$s, %2$s</string>
+
+	<string name="update_title">K dispozícii je aktualizácia</string>
+	<string name="update_body">Váš účet a nastavenia zostanú bez zmeny.</string>
+	<string name="launcher_update_title">K dispozícii je aktualizácia spúšťača</string>
+	<string name="launcher_update_body">Spúšťač udržiava Neighborly aktuálne. Po dokončení aktualizácie sa zatvorí.</string>
+	<string name="required_title">Pred pokračovaním aktualizujte aplikáciu</string>
+	<string name="required_body">Táto verzia už s našou službou nefunguje.</string>
+	<string name="update_action">Aktualizovať</string>
+	<string name="open_action">Otvoriť Neighborly</string>
+	<string name="later_action">Teraz nie</string>
+
+	<string name="downloading_title">Sťahuje sa</string>
+	<string name="downloading_body">Túto obrazovku môžete opustiť. Ak sa sťahovanie preruší, bude pokračovať od rovnakého miesta.</string>
+	<string name="downloading_detail">%1$s z %2$s</string>
+	<string name="verifying_title">Kontrolujeme stiahnutý súbor</string>
+	<string name="verifying_body">Overujeme, či je súbor úplný a pochádza od nás.</string>
+	<string name="stop_action">Zastaviť</string>
+
+	<string name="permission_title">Povoľte spúšťaču inštaláciu</string>
+	<string name="permission_body">Android sa raz opýta, či môže aplikácia mimo Google Play nainštalovať inú aplikáciu.\n\n1. Ťuknite na Otvoriť nastavenia.\n2. Zapnite možnosť „Povoliť z tohto zdroja“.\n3. Vráťte sa sem.</string>
+	<string name="permission_detail">Povolenie môžete neskôr vypnúť. Aktualizácie sa tým zastavia.</string>
+	<string name="permission_action">Otvoriť nastavenia</string>
+
+	<string name="installing_title">Inštaluje sa</string>
+	<string name="installing_body">Nechajte túto obrazovku otvorenú.</string>
+	<string name="confirm_title">Potvrďte inštaláciu</string>
+	<string name="confirm_body">Android potrebuje na dokončenie váš súhlas. Ak sa jeho okno zatvorilo, otvorte ho znova.</string>
+	<string name="confirm_action">Pokračovať</string>
+
+	<string name="ready_title">Neighborly je pripravené</string>
+	<string name="ready_body">Máte najnovšiu verziu. Nové verzie bude kontrolovať spúšťač.</string>
+	<string name="ready_detail">Verzia %1$s</string>
+	<string name="notify_action">Upozorňovať na aktualizácie</string>
+	<string name="managed_title">Neighborly už máte nainštalované</string>
+	<string name="managed_body">Vaša aplikácia pochádza z Google Play alebo iného zdroja, ktorý ju aj aktualizuje. Tento spúšťač nepotrebujete.</string>
+	<string name="unsupported_title">Toto zariadenie je príliš staré</string>
+	<string name="unsupported_body">Aktuálna verzia vyžaduje novší Android. Neighborly môžete naďalej používať v prehliadači.</string>
+
+	<string name="failed_offline_title">Bez pripojenia</string>
+	<string name="failed_offline_body">Skontrolujte pripojenie k internetu a skúste to znova. Už stiahnutá časť zostane uložená.</string>
+	<string name="failed_server_title">Náš server neodpovedá</string>
+	<string name="failed_server_body">Skúste to znova o niekoľko minút.</string>
+	<string name="failed_untrusted_title">Aktualizáciu sa nepodarilo overiť</string>
+	<string name="failed_untrusted_body">Nič sa nenainštalovalo. Sťahovaný súbor možno mení vaša sieť. Skúste iné pripojenie.</string>
+	<string name="failed_expired_title">Informácie o aktualizácii sú zastarané</string>
+	<string name="failed_expired_body">Skontrolujte, či má zariadenie správny dátum a čas, a skúste to znova.</string>
+	<string name="failed_unsupported_title">Tento spúšťač je príliš starý</string>
+	<string name="failed_unsupported_body">Stiahnite si aktuálny spúšťač z našej webovej stránky.</string>
+	<string name="failed_corrupted_title">Stiahnutý súbor je poškodený</string>
+	<string name="failed_corrupted_body">Poškodený súbor sme odstránili. Stiahnite ho znova.</string>
+	<string name="failed_storage_title">Nedostatok miesta</string>
+	<string name="failed_storage_body">Uvoľnite v zariadení miesto a skúste to znova.</string>
+	<string name="failed_conflict_title">Prekáža iná aplikácia</string>
+	<string name="failed_conflict_body">V zariadení je iná aplikácia s názvom Neighborly. Odstráňte ju a skúste to znova.</string>
+	<string name="failed_blocked_title">Android aplikáciu nenainštaloval</string>
+	<string name="failed_blocked_body">Inštalácia bola zrušená alebo ju toto zariadenie nepovoľuje. Ak zariadenie spravuje niekto iný, obráťte sa naňho.</string>
+	<string name="failed_configuration_title">Tento spúšťač nie je nastavený</string>
+	<string name="failed_configuration_body">Bol zostavený bez aktualizačného kľúča. Stiahnite si spúšťač z našej webovej stránky.</string>
+	<string name="retry_action">Skúsiť znova</string>
+
+	<string name="channel_updates">Aktualizácie</string>
+	<string name="channel_updates_description">Tichá správa, keď je k dispozícii nová verzia.</string>
+	<string name="notification_title">K dispozícii je Neighborly %1$s</string>
+	<string name="notification_body">Ťuknutím aktualizujete.</string>
+</resources>

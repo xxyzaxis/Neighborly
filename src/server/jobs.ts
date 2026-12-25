@@ -4,8 +4,25 @@ import { sql } from "drizzle-orm";
 
 import { Db, Tables } from "./db";
 import { LogError } from "./observability";
+import { CleanInbox, DeliverNotifications, SendEmails } from "./services/delivery";
+import { SendDigests } from "./services/digest";
+import { ExpireListings } from "./services/listings";
+import { RemindLoans } from "./services/loans";
+import { RemindAttendees } from "./services/events";
+import { PublishDuePosts } from "./services/posts";
+import { RunRetention } from "./services/retention";
 
-export const Jobs: Record<string, () => Promise<number>> = {};
+export const Jobs: Record<string, () => Promise<number>> = {
+	"due-posts": PublishDuePosts,
+	"event-reminders": RemindAttendees,
+	"listing-expiry": ExpireListings,
+	"loan-reminders": RemindLoans,
+	retention: RunRetention,
+	digests: () => SendDigests(),
+	notifications: DeliverNotifications,
+	emails: SendEmails,
+	"inbox-cleanup": CleanInbox,
+};
 
 export async function RunJobs() {
 	const Outcome: Record<string, number | "failed" | "busy"> = {};

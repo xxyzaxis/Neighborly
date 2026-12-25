@@ -1,0 +1,13 @@
+:root { --canvas: #faf8f4; --ink: #1f2421; --muted: #5f655f; --wall: #cfc8ba; --pane: #e7e2d8; --brand: #1f6b52; --brand-hover: #185843; --on-brand: #ffffff; color-scheme: light dark; }
+@media (prefers-color-scheme: dark) { :root { --canvas: #131614; --ink: #eceae4; --muted: #a0a69f; --wall: #434b46; --pane: #2a302c; --brand: #67bd99; --brand-hover: #7dcbaa; --on-brand: #0d1f17; } }
+* { box-sizing: border-box; margin: 0; }
+body { display: grid; min-height: 100vh; place-items: center; padding: 24px; background: var(--canvas); color: var(--ink); font: 15px/1.5 "Geist", system-ui, sans-serif; }
+main { max-width: 360px; }
+svg { display: block; width: 240px; margin-bottom: 28px; }
+path { fill: none; stroke: var(--wall); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pane { fill: var(--pane); stroke: none; }
+h1 { font-size: 22px; font-weight: 600; line-height: 1.25; letter-spacing: -0.015em; }
+p { margin: 8px 0 20px; color: var(--muted); }
+a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 18px; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-weight: 500; text-decoration: none; }
+a:hover { background: var(--brand-hover); }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

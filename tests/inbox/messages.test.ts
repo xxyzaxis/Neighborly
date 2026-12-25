@@ -1,0 +1,223 @@
+import { and, eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { Db, Tables } from "@/server/db";
+import { ReadMedia } from "@/server/media";
+import { AnswerRequest, ClearThread, DeleteMessage, ListConversations, MarkThreadRead, MuteThread, PurgeClearedMessages, ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
+import type { Viewer } from "@/server/session";
+import { CountUnread } from "@/server/shell";
+
+import { MakeCommunity, MakeMember, MakeUser } from "../support/factory";
+
+let Home: string;
+let Ana: Viewer;
+let Ben: Viewer;
+beforeEach(async () => {
+	Home = (await MakeCommunity()).Id;
+	Ana = await MakeMember(Home);
+	Ben = await MakeMember(Home);
+});
+
+const Start = (From: Viewer, To: Viewer, Extra: object = {}) => StartConversation(From, { UserId: To.Id, Body: "Hello", ...Extra });
+const Send = (From: Viewer, ConversationId: string, Body = "More", Id = crypto.randomUUID()) => SendMessage(From, { ConversationId, Body, Id });
+const Allow = (Person: Viewer, AllowMessages: string) => Db.update(Tables.Profiles).set({ AllowMessages }).where(eq(Tables.Profiles.UserId, Person.Id));
+const MakeListing = async (Seller: Viewer, Status: "available" | "sold" = "available") => (await Db.insert(Tables.Listings).values({ CommunityId: Home, SellerId: Seller.Id, Type: "sale", Title: "Desk lamp", Category: "home", Status, ExpiresAt: new Date(Date.now() + 86_400_000) }).returning())[0]!.Id;
+const MakePhoto = async (Owner: Viewer) => (await Db.insert(Tables.Media).values({ OwnerId: Owner.Id, Key: `${crypto.randomUUID()}.webp`, Mime: "image/webp", Bytes: 1 }).returning())[0]!.Id;
+
+describe("who may write to whom", () => {
+	it("lets neighbors write directly and reuses one conversation per pair", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		expect((await Start(Ben, Ana)).ConversationId).toBe(ConversationId);
+		const Thread = await ReadThread(Ben, ConversationId);
+		expect(Thread.State).toBe("accepted");
+		expect(Thread.Messages.map((Item) => Item.IsMine)).toEqual([false, true]);
+	});
+
+	it("turns messages from strangers into requests with a small limit", async () => {
+		const Stranger = await MakeUser();
+		const { ConversationId } = await Start(Stranger, Ben);
+		expect((await ReadThread(Ben, ConversationId)).State).toBe("request");
+		await Send(Stranger, ConversationId);
+		await Send(Stranger, ConversationId);
+		await expect(Send(Stranger, ConversationId)).rejects.toThrow("accept your request");
+		await expect(SendMessage(Stranger, { ConversationId, Id: crypto.randomUUID(), Body: "", MediaId: await MakePhoto(Stranger) })).rejects.toThrow("photos once they accept");
+		await AnswerRequest(Ben, ConversationId, true);
+		await Send(Stranger, ConversationId);
+		expect((await ReadThread(Stranger, ConversationId)).Messages).toHaveLength(4);
+	});
+
+	it("honors every AllowMessages choice", async () => {
+		const Stranger = await MakeUser();
+		await Allow(Ben, "everyone");
+		expect((await ReadThread(Ben, (await Start(Stranger, Ben)).ConversationId)).State).toBe("accepted");
+		await Allow(Ben, "requests");
+		expect((await ReadThread(Ben, (await Start(Ana, Ben)).ConversationId)).State).toBe("request");
+		const Cal = await MakeMember(Home, "member");
+		await Allow(Cal, "nobody");
+		await expect(Start(Ana, Cal)).rejects.toMatchObject({ Code: "forbidden" });
+		const Reply = await Start(Ana, Cal, { Context: { ListingId: await MakeListing(Cal) } });
+		expect((await ReadThread(Cal, Reply.ConversationId)).State).toBe("accepted");
+		await expect(Start(Ben, Cal, { Context: { ListingId: await MakeListing(Cal, "sold") } })).rejects.toMatchObject({ Code: "forbidden" });
+	});
+
+	it("does not accept someone else's listing or a listing from another community as an excuse", async () => {
+		const Cal = await MakeMember(Home, "member");
+		await Allow(Cal, "nobody");
+		await expect(Start(Ana, Cal, { Context: { ListingId: await MakeListing(Ben) } })).rejects.toMatchObject({ Code: "not_found" });
+		await expect(Start(await MakeUser(), Cal, { Context: { ListingId: await MakeListing(Cal) } })).rejects.toMatchObject({ Code: "not_found" });
+	});
+
+	it("keeps a declined request closed for the sender", async () => {
+		const Stranger = await MakeUser();
+		const { ConversationId } = await Start(Stranger, Ben);
+		await AnswerRequest(Ben, ConversationId, false);
+		await expect(Send(Stranger, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start(Stranger, Ben)).rejects.toMatchObject({ Code: "forbidden" });
+		expect((await ListConversations(Ben, "requests")).Items).toHaveLength(0);
+		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
+	});
+
+	it("separates blocked people in both directions", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		await Db.insert(Tables.Blocks).values({ BlockerId: Ben.Id, BlockedId: Ana.Id });
+		await expect(Send(Ana, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Send(Ben, ConversationId)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start(Ben, Ana)).rejects.toMatchObject({ Code: "forbidden" });
+		expect((await ListConversations(Ben)).Items).toHaveLength(0);
+		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
+		expect((await ReadThread(Ana, ConversationId)).Closed).toBe("closed");
+		expect((await ReadThread(Ben, ConversationId)).Closed).toBe("blocked");
+	});
+
+	it("refuses suspended and unconfirmed people, and writing to yourself", async () => {
+		await expect(Start({ ...Ana, SuspendedUntil: new Date(Date.now() + 1000) }, Ben)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start({ ...Ana, EmailVerified: false }, Ben)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start(Ana, Ana)).rejects.toThrow("yourself");
+	});
+
+	it("limits first contacts more strictly than replies", async () => {
+		const Spammer = await MakeUser();
+		for (let Position = 0; Position < 8; Position++) await Start(Spammer, await MakeUser());
+		await expect(Start(Spammer, await MakeUser())).rejects.toMatchObject({ Code: "rate_limited" });
+	});
+});
+
+describe("inside a conversation", () => {
+	it("is invisible to outsiders", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		const Outsider = await MakeMember(Home);
+		for (const Attempt of [() => ReadThread(Outsider, ConversationId), () => Send(Outsider, ConversationId), () => ClearThread(Outsider, ConversationId), () => MuteThread(Outsider, ConversationId, true), () => AnswerRequest(Outsider, ConversationId, true)]) await expect(Attempt()).rejects.toMatchObject({ Code: "not_found" });
+		const Message = (await ReadThread(Ana, ConversationId)).Messages[0]!;
+		await expect(DeleteMessage(Ben, Message.Id)).rejects.toMatchObject({ Code: "not_found" });
+		await expect(ReadThread(Ana, "nonsense")).rejects.toMatchObject({ Code: "not_found" });
+	});
+
+	it("sends a retried message once", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		const Id = crypto.randomUUID();
+		await Promise.all([Send(Ana, ConversationId, "Once", Id), Send(Ana, ConversationId, "Once", Id)]);
+		await Send(Ana, ConversationId, "Once", Id);
+		expect((await ReadThread(Ben, ConversationId)).Messages.filter((Item) => Item.Body === "Once")).toHaveLength(1);
+		await expect(Send(Ben, ConversationId, "Taken", Id)).rejects.toMatchObject({ Code: "conflict" });
+	});
+
+	it("shows read status only when both people allow it", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		const Message = (await ReadThread(Ben, ConversationId)).Messages[0]!;
+		expect((await CountUnread(Ben.Id)).Messages).toBe(1);
+		await MarkThreadRead(Ben, ConversationId, Message.Id);
+		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
+		expect((await ReadThread(Ana, ConversationId)).Messages[0]!.IsSeen).toBe(true);
+		for (const Person of [Ana, Ben]) {
+			await Db.update(Tables.Profiles).set({ ShowReadStatus: false }).where(eq(Tables.Profiles.UserId, Person.Id));
+			expect((await ReadThread(Ana, ConversationId)).Messages[0]!.IsSeen).toBe(false);
+			await Db.update(Tables.Profiles).set({ ShowReadStatus: true }).where(eq(Tables.Profiles.UserId, Person.Id));
+		}
+	});
+
+	it("pages upward without gaps or repeats", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		for (let Position = 0; Position < 35; Position++) {
+			await Send(Ana, ConversationId, `Note ${Position}`);
+			await Db.delete(Tables.RateLimits);
+		}
+		const Latest = await ReadThread(Ben, ConversationId);
+		const Older = await ReadThread(Ben, ConversationId, Latest.Messages[0]!.Id);
+		expect([Latest.Messages.length, Latest.HasOlder, Older.Messages.length, Older.HasOlder]).toEqual([30, true, 6, false]);
+		expect([...Older.Messages, ...Latest.Messages].map((Item) => Item.Body)).toEqual(["Hello", ...Array.from({ length: 35 }, (_Unused, Position) => `Note ${Position}`)]);
+	});
+
+	it("clears for one person only, and purges once both have cleared", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		await ClearThread(Ben, ConversationId);
+		expect((await ReadThread(Ben, ConversationId)).Messages).toHaveLength(0);
+		expect((await ListConversations(Ben)).Items).toHaveLength(0);
+		expect((await ReadThread(Ana, ConversationId)).Messages).toHaveLength(1);
+		await PurgeClearedMessages();
+		expect((await ReadThread(Ana, ConversationId)).Messages).toHaveLength(1);
+		await Send(Ana, ConversationId, "After");
+		expect((await ListConversations(Ben)).Items[0]!.Preview).toBe("After");
+		await ClearThread(Ana, ConversationId);
+		await ClearThread(Ben, ConversationId);
+		await PurgeClearedMessages();
+		expect(await Db.$count(Tables.Messages, eq(Tables.Messages.ConversationId, ConversationId))).toBe(0);
+	});
+
+	it("deletes the text, but keeps evidence of a reported message out of sight", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		await Send(Ana, ConversationId, "Secret");
+		const [First, Second] = (await ReadThread(Ana, ConversationId)).Messages;
+		await Db.insert(Tables.Reports).values({ MessageId: Second!.Id, ReporterId: Ben.Id, TargetUserId: Ana.Id, Reason: "harassment" });
+		await DeleteMessage(Ana, First!.Id);
+		await DeleteMessage(Ana, Second!.Id);
+		expect((await ReadThread(Ben, ConversationId)).Messages.map((Item) => [Item.IsDeleted, Item.Body])).toEqual([[true, ""], [true, ""]]);
+		const Stored = await Db.select().from(Tables.Messages).where(eq(Tables.Messages.ConversationId, ConversationId)).orderBy(Tables.Messages.CreatedAt);
+		expect(Stored.map((Row) => Row.Body)).toEqual(["", "Secret"]);
+	});
+
+	it("scopes photos to the conversation", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		const MediaId = await MakePhoto(Ana);
+		await expect(SendMessage(Ben, { ConversationId, Id: crypto.randomUUID(), Body: "", MediaId })).rejects.toThrow("no longer available");
+		await SendMessage(Ana, { ConversationId, Id: crypto.randomUUID(), Body: "", MediaId });
+		const [Row] = await Db.select().from(Tables.Media).where(eq(Tables.Media.Id, MediaId));
+		expect([Row!.Scope, Row!.ScopeId]).toEqual(["conversation", ConversationId]);
+		expect(await ReadMedia(MediaId, await MakeMember(Home), null)).toBeNull();
+		await DeleteMessage(Ana, (await ReadThread(Ana, ConversationId)).Messages.at(-1)!.Id);
+		expect(await Db.$count(Tables.Media, eq(Tables.Media.Id, MediaId))).toBe(0);
+	});
+
+	it("notifies once per unread conversation, never with the text, and not when muted", async () => {
+		const { ConversationId } = await Start(Ana, Ben, { Body: "Private words" });
+		await Send(Ana, ConversationId);
+		const Mine = and(eq(Tables.Notifications.UserId, Ben.Id), eq(Tables.Notifications.Kind, "message"));
+		const Rows = await Db.select().from(Tables.Notifications).where(Mine);
+		expect(Rows).toHaveLength(1);
+		expect(JSON.stringify(Rows)).not.toContain("Private words");
+		await MarkThreadRead(Ben, ConversationId, (await ReadThread(Ben, ConversationId)).Messages.at(-1)!.Id);
+		await MuteThread(Ben, ConversationId, true);
+		await Send(Ana, ConversationId);
+		expect(await Db.$count(Tables.Notifications, Mine)).toBe(1);
+		expect((await CountUnread(Ben.Id)).Messages).toBe(0);
+		expect((await ListConversations(Ben, "unread")).Items).toHaveLength(1);
+	});
+
+	it("hides the subject from someone who left its community", async () => {
+		const ListingId = await MakeListing(Ben);
+		const { ConversationId } = await Start(Ana, Ben, { Context: { ListingId } });
+		expect((await ReadThread(Ana, ConversationId)).Subject?.Title).toBe("Desk lamp");
+		expect((await ListConversations(Ana)).Items[0]!.Subject).toBe("Desk lamp");
+		await Db.delete(Tables.Memberships).where(eq(Tables.Memberships.UserId, Ana.Id));
+		expect((await ReadThread(Ana, ConversationId)).Subject).toBeNull();
+		expect((await ListConversations(Ana)).Items[0]!.Subject).toBeNull();
+	});
+
+	it("survives an account that no longer exists", async () => {
+		const { ConversationId } = await Start(Ana, Ben);
+		await Db.delete(Tables.user).where(eq(Tables.user.id, Ana.Id));
+		const Thread = await ReadThread(Ben, ConversationId);
+		expect([Thread.Person, Thread.Closed, Thread.Messages.length]).toEqual([null, "left", 1]);
+		expect((await ListConversations(Ben)).Items[0]!.Name).toBeNull();
+		await expect(Send(Ben, ConversationId)).rejects.toMatchObject({ Code: "not_found" });
+	});
+});

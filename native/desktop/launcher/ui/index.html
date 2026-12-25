@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Neighborly</title>
+		<link rel="stylesheet" href="style.css" />
+		<script type="module" src="launcher.js"></script>
+	</head>
+	<body>
+		<header data-tauri-drag-region>
+			<div class="brand" data-tauri-drag-region>
+				<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" /><path d="M7.5 23.5V14l5.25-4.5L18 14v9.5M18 17l3-2.6 3.5 3v6.1" /></svg>
+				<span>Neighborly</span>
+			</div>
+			<nav>
+				<button type="button" id="open" class="tool" data-label="Settings" aria-expanded="false" aria-controls="settings">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-9M14 17H5" /><circle cx="17" cy="17" r="3" /><circle cx="7" cy="7" r="3" /></svg>
+				</button>
+				<button type="button" id="minimize" class="tool system" data-label="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg></button>
+				<button type="button" id="close" class="tool system" data-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 6.5l-11 11M6.5 6.5l11 11" /></svg></button>
+			</nav>
+		</header>
+		<main id="status">
+			<div class="message">
+				<div role="status" aria-live="polite">
+					<h1><span id="mark" hidden aria-hidden="true"></span><span id="title"></span></h1>
+					<p id="body"></p>
+				</div>
+				<div id="buttons" class="buttons" hidden></div>
+			</div>
+			<svg id="street" viewBox="0 0 640 150" aria-hidden="true">
+				<g data-at="0.041"><path class="wall" d="M26 149V113M26 125l6-6M26 101a14 14 0 0 1 9 24a11 11 0 0 1-18 0a14 14 0 0 1 9-24z" /></g>
+				<g data-at="0.078"><path class="wall" d="M50 149V100L84 71L118 100V149M77 149V126h14V149M104 88V72h8V95" /><rect class="pane" x="62" y="106" width="9" height="11" rx="1.5" /><rect class="pane dark" x="97" y="106" width="9" height="11" rx="1.5" /><rect class="pane" x="79" y="90" width="10" height="10" rx="1.5" /></g>
+				<g data-at="0.184"><path class="wall" d="M118 112L137 96L158 113V149" /><rect class="pane" x="126" y="120" width="8" height="10" rx="1.5" /><rect class="pane" x="142" y="120" width="8" height="10" rx="1.5" /></g>
+				<g data-at="0.269"><path class="wall" d="M172 149V104q0-8 8-8h4" /><circle class="pane" cx="185" cy="99" r="3.5" /></g>
+				<g data-at="0.316"><path class="wall" d="M202 149V38H284V149M236 149V126h14V149M214 38V30h14V38" /><rect class="pane" x="212" y="50" width="9" height="10" rx="1.5" /><rect class="pane dark" x="229" y="50" width="9" height="10" rx="1.5" /><rect class="pane" x="246" y="50" width="9" height="10" rx="1.5" /><rect class="pane dark" x="263" y="50" width="9" height="10" rx="1.5" /><rect class="pane" x="212" y="69" width="9" height="10" rx="1.5" /><rect class="pane" x="229" y="69" width="9" height="10" rx="1.5" /><rect class="pane dark" x="246" y="69" width="9" height="10" rx="1.5" /><rect class="pane" x="263" y="69" width="9" height="10" rx="1.5" /><rect class="pane" x="212" y="88" width="9" height="10" rx="1.5" /><rect class="pane dark" x="229" y="88" width="9" height="10" rx="1.5" /><rect class="pane dark" x="246" y="88" width="9" height="10" rx="1.5" /><rect class="pane" x="263" y="88" width="9" height="10" rx="1.5" /><rect class="pane dark" x="212" y="107" width="9" height="10" rx="1.5" /><rect class="pane" x="229" y="107" width="9" height="10" rx="1.5" /><rect class="pane" x="246" y="107" width="9" height="10" rx="1.5" /><rect class="pane" x="263" y="107" width="9" height="10" rx="1.5" /><rect class="pane" x="212" y="126" width="9" height="10" rx="1.5" /><rect class="pane dark" x="263" y="126" width="9" height="10" rx="1.5" /></g>
+				<g data-at="0.475"><path class="wall" d="M304 149V123M304 135l6-6M304 112a12 12 0 0 1 9 20a9 9 0 0 1-18 0a12 12 0 0 1 9-20z" /></g>
+				<g data-at="0.506"><path class="wall" d="M324 149V96L342 74L360 96L378 74L396 96L414 74L432 96V149M360 96V149M396 96V149M331 149V129h8V149M367 149V129h8V149M403 149V129h8V149" /><rect class="pane" x="331" y="106" width="8" height="11" rx="1.5" /><rect class="pane" x="345" y="106" width="8" height="11" rx="1.5" /><rect class="pane" x="338" y="86" width="8" height="9" rx="1.5" /><rect class="pane dark" x="345" y="129" width="8" height="9" rx="1.5" /><rect class="pane dark" x="367" y="106" width="8" height="11" rx="1.5" /><rect class="pane" x="381" y="106" width="8" height="11" rx="1.5" /><rect class="pane" x="374" y="86" width="8" height="9" rx="1.5" /><rect class="pane" x="381" y="129" width="8" height="9" rx="1.5" /><rect class="pane" x="403" y="106" width="8" height="11" rx="1.5" /><rect class="pane" x="417" y="106" width="8" height="11" rx="1.5" /><rect class="pane dark" x="410" y="86" width="8" height="9" rx="1.5" /><rect class="pane" x="417" y="129" width="8" height="9" rx="1.5" /></g>
+				<g data-at="0.697"><path class="wall" d="M446 149V104q0-8 8-8h4" /><circle class="pane" cx="459" cy="99" r="3.5" /></g>
+				<g data-at="0.744"><path class="wall" d="M476 149V24H542V149M503 149V131h11V149M518 24V14h12V24" /><rect class="pane" x="486" y="36" width="9" height="10" rx="1.5" /><rect class="pane dark" x="503" y="36" width="9" height="10" rx="1.5" /><rect class="pane" x="520" y="36" width="9" height="10" rx="1.5" /><rect class="pane" x="486" y="55" width="9" height="10" rx="1.5" /><rect class="pane" x="503" y="55" width="9" height="10" rx="1.5" /><rect class="pane" x="520" y="55" width="9" height="10" rx="1.5" /><rect class="pane" x="486" y="74" width="9" height="10" rx="1.5" /><rect class="pane" x="503" y="74" width="9" height="10" rx="1.5" /><rect class="pane dark" x="520" y="74" width="9" height="10" rx="1.5" /><rect class="pane dark" x="486" y="93" width="9" height="10" rx="1.5" /><rect class="pane" x="503" y="93" width="9" height="10" rx="1.5" /><rect class="pane" x="520" y="93" width="9" height="10" rx="1.5" /><rect class="pane" x="486" y="112" width="9" height="10" rx="1.5" /><rect class="pane" x="503" y="112" width="9" height="10" rx="1.5" /><rect class="pane" x="520" y="112" width="9" height="10" rx="1.5" /><rect class="pane" x="486" y="131" width="9" height="10" rx="1.5" /><rect class="pane" x="520" y="131" width="9" height="10" rx="1.5" /></g>
+				<g data-at="0.869"><path class="wall" d="M550 149V108L581 84L612 108V149M574 149V127h14V149M560 100V84h8V94" /><rect class="pane" x="559" y="114" width="9" height="11" rx="1.5" /><rect class="pane dark" x="594" y="114" width="9" height="11" rx="1.5" /><rect class="pane" x="576" y="101" width="10" height="9" rx="1.5" /></g>
+				<g data-at="0.981"><path class="wall" d="M628 149V127M628 139l6-6M628 116a11 11 0 0 1 9 19a8 8 0 0 1-18 0a11 11 0 0 1 9-19z" /></g>
+			</svg>
+			<div id="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div></div>
+			<footer><span id="amount"></span><span id="speed"></span><span id="remaining"></span></footer>
+		</main>
+		<section id="settings" class="panel" hidden aria-labelledby="settings-title">
+			<h1 id="settings-title" tabindex="-1" data-text="Settings"></h1>
+			<div class="row">
+				<label for="language" data-text="Language"></label>
+				<select id="language"><option value="en" lang="en">English</option><option value="sk" lang="sk">Slovenčina</option></select>
+			</div>
+			<div class="row">
+				<div><label for="autostart" data-text="Start when I sign in"></label><p id="autostart-note" data-text="Opens quietly in the background."></p></div>
+				<input type="checkbox" role="switch" id="autostart" aria-describedby="autostart-note" />
+			</div>
+			<div class="row">
+				<div><strong data-text="Updates"></strong><p id="versions"></p></div>
+				<div class="buttons"><button type="button" id="repair" class="button" data-idle data-text="Reinstall"></button><button type="button" id="check" class="button" data-idle data-text="Check now"></button></div>
+			</div>
+			<div class="row">
+				<div><strong data-text="Remove Neighborly"></strong><p data-text="Your account and posts stay on our servers."></p></div>
+				<button type="button" id="ask" class="button danger" data-idle data-text="Remove"></button>
+			</div>
+			<div class="buttons end"><button type="button" id="back" class="button" data-text="Back"></button></div>
+		</section>
+		<section id="remove" class="panel" hidden aria-labelledby="remove-title">
+			<h1 id="remove-title" tabindex="-1" data-text="Remove Neighborly from this computer?"></h1>
+			<p data-text="Your account and posts are not affected. You can install Neighborly again at any time."></p>
+			<label class="choice"><input type="checkbox" id="everything" /><span data-text="Also sign me out and delete saved data here"></span></label>
+			<div class="buttons"><button type="button" id="confirm" class="button solid-danger" data-text="Remove"></button><button type="button" id="keep" class="button" data-text="Cancel"></button></div>
+		</section>
+	</body>
+</html>

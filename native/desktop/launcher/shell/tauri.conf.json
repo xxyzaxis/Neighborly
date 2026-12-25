@@ -1,0 +1,44 @@
+{
+	"$schema": "https://schema.tauri.app/config/2",
+	"productName": "Neighborly",
+	"mainBinaryName": "neighborly-launcher",
+	"identifier": "com.neighborly.launcher",
+	"build": {
+		"beforeBuildCommand": "npm run ui",
+		"frontendDist": "../ui/dist"
+	},
+	"app": {
+		"withGlobalTauri": true,
+		"windows": [],
+		"security": {
+			"csp": "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost",
+			"freezePrototype": true,
+			"capabilities": ["launcher"]
+		}
+	},
+	"bundle": {
+		"active": true,
+		"targets": ["deb", "rpm", "app", "dmg"],
+		"publisher": "Neighborly",
+		"category": "SocialNetworking",
+		"shortDescription": "Neighborly for your computer",
+		"longDescription": "Downloads, starts, and updates Neighborly.",
+		"icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+		"linux": {
+			"deb": {
+				"desktopTemplate": "linux/neighborly.desktop",
+				"files": { "/etc/apparmor.d/neighborly": "linux/apparmor" },
+				"postInstallScript": "linux/after-install.sh",
+				"preRemoveScript": "linux/before-remove.sh"
+			},
+			"rpm": {
+				"desktopTemplate": "linux/neighborly.desktop"
+			}
+		},
+		"macOS": {
+			"minimumSystemVersion": "12.0",
+			"hardenedRuntime": true,
+			"infoPlist": "mac/Info.plist"
+		}
+	}
+}
