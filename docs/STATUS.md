@@ -1,0 +1,37 @@
+# Status
+
+IDs refer to `docs/BRIEF.md`. "Tested" means automated tests plus use in a browser by an independent tester. Updated after fix round 1; round 2 is checking it.
+
+## Built and tested
+F1-F12 (feed, posts, discover, events, marketplace, help, directory, messages, groups, notifications), A1-A7, S1-S3, P1-P2, G1-G3, I2 (search without AI), X1-X14, English and Slovak, light and dark, installable web app, public site, platform administration, demo data with reset.
+
+## Built, needs something from outside before it can be proven
+| What | Needs |
+|---|---|
+| M1-M2, M6 paid plans | Stripe account and keys; tested only with signed local events |
+| Email delivery | SMTP provider |
+| Web push on real devices | VAPID keys and a real phone |
+| Google and Apple sign-in | Their credentials; not offered inside the desktop and mobile apps yet |
+| I1, I3 translation, summaries, drafting | Anthropic API key; hidden without it |
+| Android app and launcher | A real phone; signing key |
+| iPhone and iPad app | First compile on a Mac; Apple Developer Program |
+| Mac desktop app | First run on a Mac; signing |
+| Windows desktop app | All 12 update scenarios pass on Windows; signing certificate to avoid warnings |
+| Legal texts | Company details and a lawyer |
+
+## Not built
+- Video in posts (decision 8)
+- Notifications inside the Android and iPhone apps (Firebase and Apple push plus server work)
+- Online payment for sponsored posts; an administrator records payment
+- Group conversations, paid ticketing, custom domains, white label, borrowing beyond the marketplace type
+- Demo video and promotional videos
+
+## Release gates
+| Gate | State |
+|---|---|
+| 1 Functionality | Round 2 of independent testing running |
+| 2 Security | **Open.** Permission tests pass, but no independent security test has been possible. Blocks a launch with real residents |
+| 3 Design | Reviewed once, fixes being verified |
+| 4 Performance | Measured with 10,000 people and 100,000 posts; targets met in service calls after fixes, production pages to be measured again |
+| 5 Business | **Open.** Checkout never run against real Stripe; prices are hypotheses; no customer interviews |
+| 6 Operations | Backup and restore tried on a scratch database; hosting, monitoring, and contacts not set up |
