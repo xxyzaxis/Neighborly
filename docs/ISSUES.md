@@ -16,3 +16,6 @@ Severity: P0 critical, P1 high, P2 medium, P3 low. Status: open, fixed, verified
 | 10 | Building notices show on their expiry day in the calendar, not the day they are about | /events?view=calendar | P2 | open | Needs an optional "takes place on" date for announcements |
 | 11 | Data export must include event answers and bookings | /settings | P2 | open | |
 | 12 | Slovak "Going" label overridden by a longer one from another dictionary | events | P3 | open | |
+| 13 | A form sent before the page finished loading reloaded and lost the text | all forms | P2 | fixed | Submissions wait until the form is ready |
+| 14 | Removing an event did not tell attendees; removed comments still counted | moderation | P1 | fixed | tests/community/removal.test.ts |
+| 15 | Worst searches take about 1.9 s at 100k posts | /search | P2 | open | |
