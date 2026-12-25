@@ -43,7 +43,7 @@ export default async function HelpDetailPage(Props: { params: Promise<{ Id: stri
 						<p className="text-base"><Link href={`/u/${Request.AuthorId}`} className="font-semibold hover:underline">{Request.AuthorName}</Link>{Request.IsAuthorVerified && <> <VerifiedMark Label={T("Verified resident")} /></>} {IsOffer ? T("offers help") : T("needs help")}</p>
 						<p className="text-sm text-muted">{Request.CommunityName} · <Ago Value={Request.CreatedAt} Language={T.Language} /></p>
 					</div>
-					<ItemMenu PostId={Request.PostId} CommunityId={Request.CommunityId} IsMine={Request.IsMine} BackHref="/help" EditHref={IsActive ? `/help/${Id}/edit` : undefined} Delete={{ Work: DeleteHelpAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this?"), Text: T("It disappears for everyone, together with the answers and comments."), Done: T("Deleted.") }} />
+					<ItemMenu Person={{ Id: Request.AuthorId, Name: Request.AuthorName }} PostId={Request.PostId} CommunityId={Request.CommunityId} IsMine={Request.IsMine} BackHref="/help" EditHref={IsActive ? `/help/${Id}/edit` : undefined} Delete={{ Work: DeleteHelpAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this?"), Text: T("It disappears for everyone, together with the answers and comments."), Done: T("Deleted.") }} />
 				</header>
 				<h1 lang={LangOf(Request.Title, T.Language)} className="mt-6 text-2xl break-words">{Request.Title}</h1>
 				{Request.Description && <p lang={LangOf(Request.Description, T.Language)} className="mt-3 text-lg leading-relaxed break-words whitespace-pre-line">{Request.Description}</p>}

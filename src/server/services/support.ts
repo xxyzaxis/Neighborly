@@ -9,6 +9,7 @@ import { CommunityPlans, type CommunityPlan } from "@/lib/plans";
 import { Db, Tables } from "../db";
 import { QueueEmail } from "../email";
 import { Env } from "../env";
+import { IsGranted } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 import { EmailAddress } from "./account";
@@ -39,5 +40,10 @@ export async function ListPriorityUserIds(UserIds: string[]) {
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
 		.innerJoin(Tables.Subscriptions, or(eq(Tables.Subscriptions.CommunityId, Tables.Communities.Id), and(isNotNull(Tables.Communities.OrganizationId), eq(Tables.Subscriptions.OrganizationId, Tables.Communities.OrganizationId))))
 		.where(and(inArray(Tables.Memberships.UserId, UserIds), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, ["admin", "owner"]), inArray(Tables.Subscriptions.Plan, Plans), inArray(Tables.Subscriptions.Status, ["active", "trialing"]), sql`(${Tables.Subscriptions.CurrentPeriodEnd} is null or ${Tables.Subscriptions.CurrentPeriodEnd} > now() - interval '3 days')`));
-	return new Set(Rows.map((Row) => Row.UserId));
+	const Pilots = await Db.selectDistinct({ UserId: Tables.Memberships.UserId })
+		.from(Tables.Memberships)
+		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
+		.innerJoin(Tables.PlanGrants, or(eq(Tables.PlanGrants.CommunityId, Tables.Communities.Id), eq(Tables.PlanGrants.OrganizationId, Tables.Communities.OrganizationId)))
+		.where(and(inArray(Tables.Memberships.UserId, UserIds), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, ["admin", "owner"]), inArray(Tables.PlanGrants.Plan, Plans), IsGranted));
+	return new Set([...Rows, ...Pilots].map((Row) => Row.UserId));
 }

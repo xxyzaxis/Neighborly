@@ -12,6 +12,8 @@ import * as Reviews from "@/server/services/reviews";
 import * as Sponsorships from "@/server/services/sponsorships";
 import { GetViewer, RequireViewer, type Viewer } from "@/server/session";
 
+type Before = Record<string, unknown>;
+
 function Act<Data>(Work: (Actor: Viewer) => Promise<Data>) {
 	return RunAction(async () => {
 		const Data = await Work(await RequireViewer());
@@ -22,15 +24,18 @@ function Act<Data>(Work: (Actor: Viewer) => Promise<Data>) {
 
 export const SuggestBusiness = async (Input: Parameters<typeof Businesses.SuggestBusiness>[1]) => Act((Actor) => Businesses.SuggestBusiness(Actor, Input));
 export const FindSimilar = async (Name: string) => RunAction(async () => Businesses.FindSimilarBusinesses(await RequireViewer(), Name));
-export const UpdateBusiness = async (BusinessId: string, Input: Parameters<typeof Businesses.UpdateBusiness>[2]) => Act((Actor) => Businesses.UpdateBusiness(Actor, BusinessId, Input));
-export const SaveHours = async (BusinessId: string, Hours: unknown, Exceptions: unknown) => Act((Actor) => Businesses.SaveHours(Actor, BusinessId, Hours, Exceptions ?? []));
-export const SavePhotos = async (BusinessId: string, Input: { LogoId: string | null; CoverId: string | null; GalleryIds: string[] }) => Act((Actor) => Businesses.SavePhotos(Actor, BusinessId, Input));
-export const SaveServices = async (BusinessId: string, Input: { Name: string; Description: string; PriceLabel: string }[]) => Act((Actor) => Businesses.SaveServices(Actor, BusinessId, Input));
+export const UpdateBusiness = async (BusinessId: string, Input: Parameters<typeof Businesses.UpdateBusiness>[2], Before?: Before) => Act((Actor) => Businesses.UpdateBusiness(Actor, BusinessId, Input, Before));
+export const SaveHours = async (BusinessId: string, Hours: unknown, Exceptions: unknown, Before?: Before) => Act((Actor) => Businesses.SaveHours(Actor, BusinessId, Hours, Exceptions ?? [], Before));
+export const SavePhotos = async (BusinessId: string, Input: { LogoId: string | null; CoverId: string | null; GalleryIds: string[] }, Before?: Before) => Act((Actor) => Businesses.SavePhotos(Actor, BusinessId, Input, Before));
+export const SaveServices = async (BusinessId: string, Input: { Name: string; Description: string; PriceLabel: string }[], Before?: Before) => Act((Actor) => Businesses.SaveServices(Actor, BusinessId, Input, Before));
 export const AddUpdate = async (BusinessId: string, Body: string) => Act((Actor) => Businesses.AddUpdate(Actor, BusinessId, Body));
 export const DeleteUpdate = async (BusinessId: string, UpdateId: string) => Act((Actor) => Businesses.DeleteUpdate(Actor, BusinessId, UpdateId));
 export const SubmitClaim = async (BusinessId: string, Input: { Evidence: string; DocumentId: string | null }) => Act((Actor) => Businesses.SubmitClaim(Actor, BusinessId, Input));
 export const AddClaimDocument = async (BusinessId: string, DocumentId: string) => Act((Actor) => Businesses.AddClaimDocument(Actor, BusinessId, DocumentId));
 export const WithdrawClaim = async (BusinessId: string) => Act((Actor) => Businesses.WithdrawClaim(Actor, BusinessId));
+export const FindSuccessors = async (BusinessId: string, Query: string) => RunAction(async () => Businesses.SearchSuccessors(await RequireViewer(), BusinessId, Query));
+export const HandOverBusiness = async (BusinessId: string, UserId: string) => RunAction(async () => Businesses.HandOverBusiness(await RequireViewer(), BusinessId, UserId));
+export const LeaveBusiness = async (BusinessId: string) => RunAction(async () => Businesses.LeaveBusiness(await RequireViewer(), BusinessId));
 export const RecordNewsView = async (UpdateId: string) => RunAction(async () => Businesses.RecordNewsView(await RequireViewer(), UpdateId));
 export const HideNews = async (BusinessId: string) => RunAction(async () => Businesses.HideNews(await RequireViewer(), BusinessId));
 

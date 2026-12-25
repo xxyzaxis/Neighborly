@@ -13,6 +13,7 @@ import { FindMembership, HasRole, RequireGoodStanding, RequireWriter } from "../
 import { GetCommunityPlan, RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
 
 const Zone = "Europe/Bratislava";
 const FacilityInput = z.object({
@@ -81,28 +82,41 @@ export async function CreateFacility(Actor: Viewer, CommunityId: string, Raw: Fa
 	await RequireWriter(Actor, z.uuid("Choose a community.").parse(CommunityId), "admin");
 	await RequireEntitlement(CommunityId, "Facilities");
 	await RateLimit(`facility-create:${Actor.Id}`, 20, 3600);
-	const [Row] = await Db.insert(Tables.Facilities).values({ ...Input, CommunityId }).returning({ Id: Tables.Facilities.Id });
-	await Audit(Actor.Id, "facility.create", { CommunityId, TargetType: "facility", TargetId: Row!.Id });
-	return Row!;
+	return Db.transaction(async (Connection) => {
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`facility:${CommunityId}`}))`);
+		const Same = Object.entries(Input).map(([Key, Value]) => eq(Tables.Facilities[Key as keyof typeof Input], Value));
+		const [Repeat] = await Connection.select({ Id: Tables.Facilities.Id }).from(Tables.Facilities).where(and(eq(Tables.Facilities.CommunityId, CommunityId), ...Same, isNull(Tables.Facilities.ArchivedAt), sql`${Tables.Facilities.CreatedAt} > now() - interval '1 minute'`)).limit(1);
+		if (Repeat) return Repeat;
+		const [Row] = await Connection.insert(Tables.Facilities).values({ ...Input, CommunityId }).returning({ Id: Tables.Facilities.Id });
+		await Audit(Actor.Id, "facility.create", { CommunityId, TargetType: "facility", TargetId: Row!.Id, Data: { Name: Input.Name } }, Connection);
+		return Row!;
+	});
 }
 
-export async function UpdateFacility(Actor: Viewer, Id: string, Raw: FacilityFields) {
+export async function UpdateFacility(Actor: Viewer, Id: string, Raw: FacilityFields, Before?: Base) {
 	const Input = FacilityInput.parse(Raw);
 	const { Facility } = await LoadFacility(Actor, Id);
 	await RequireWriter(Actor, Facility.CommunityId, "admin");
 	await RequireEntitlement(Facility.CommunityId, "Facilities");
-	await Db.update(Tables.Facilities).set(Input).where(eq(Tables.Facilities.Id, Id));
-	await Audit(Actor.Id, "facility.update", { CommunityId: Facility.CommunityId, TargetType: "facility", TargetId: Id });
+	return Db.transaction(async (Connection) => {
+		const [Current] = await Connection.select({ Name: Tables.Facilities.Name, Description: Tables.Facilities.Description, OpenHour: Tables.Facilities.OpenHour, CloseHour: Tables.Facilities.CloseHour, SlotMinutes: Tables.Facilities.SlotMinutes, MaxDaysAhead: Tables.Facilities.MaxDaysAhead, MaxActive: Tables.Facilities.MaxActive }).from(Tables.Facilities).where(and(eq(Tables.Facilities.Id, Id), isNull(Tables.Facilities.ArchivedAt))).for("update");
+		if (!Current) throw new AppError("This space is not available.", "not_found");
+		RequireUnchanged(Before, Current);
+		await Connection.update(Tables.Facilities).set(Input).where(eq(Tables.Facilities.Id, Id));
+		await Audit(Actor.Id, "facility.update", { CommunityId: Facility.CommunityId, TargetType: "facility", TargetId: Id, Data: { Name: Input.Name } }, Connection);
+		return Input;
+	});
 }
 
 export async function ArchiveFacility(Actor: Viewer, Id: string) {
 	const { Facility } = await LoadFacility(Actor, Id);
 	await RequireWriter(Actor, Facility.CommunityId, "admin");
 	await Db.transaction(async (Connection) => {
-		await Connection.update(Tables.Facilities).set({ ArchivedAt: new Date() }).where(eq(Tables.Facilities.Id, Id));
+		const [Closed] = await Connection.update(Tables.Facilities).set({ ArchivedAt: new Date() }).where(and(eq(Tables.Facilities.Id, Id), isNull(Tables.Facilities.ArchivedAt))).returning({ Id: Tables.Facilities.Id });
+		if (!Closed) return;
 		const Dropped = await Connection.update(Tables.FacilityBookings).set({ CancelledAt: new Date() }).where(and(eq(Tables.FacilityBookings.FacilityId, Id), isNull(Tables.FacilityBookings.CancelledAt), gt(Tables.FacilityBookings.StartsAt, new Date()))).returning({ UserId: Tables.FacilityBookings.UserId });
 		await Notify(Dropped.map((Row) => Row.UserId), { Kind: "event", Template: "{title} can no longer be booked. Your booking was cancelled.", Params: { title: Facility.Name }, Href: "/facilities", CommunityId: Facility.CommunityId, Priority: "important" }, Connection);
-		await Audit(Actor.Id, "facility.archive", { CommunityId: Facility.CommunityId, TargetType: "facility", TargetId: Id, Data: { Cancelled: Dropped.length } }, Connection);
+		await Audit(Actor.Id, "facility.archive", { CommunityId: Facility.CommunityId, TargetType: "facility", TargetId: Id, Data: { Name: Facility.Name, Cancelled: Dropped.length } }, Connection);
 	});
 }
 
@@ -153,7 +167,8 @@ export async function BookSlot(Actor: Viewer, Id: string, StartsAt: string) {
 		const Slot = Offered ? SlotsOf(Facility, Offered).find((Item) => Item.StartsAt.getTime() === Moment.getTime()) : undefined;
 		if (!Slot || Slot.StartsAt <= new Date()) throw new AppError("That time cannot be booked. Choose another one.", "conflict");
 		const IsActive = and(eq(Tables.FacilityBookings.FacilityId, Id), isNull(Tables.FacilityBookings.CancelledAt));
-		const [Clash] = await Connection.select({ Id: Tables.FacilityBookings.Id }).from(Tables.FacilityBookings).where(and(IsActive, lt(Tables.FacilityBookings.StartsAt, Slot.EndsAt), gt(Tables.FacilityBookings.EndsAt, Slot.StartsAt))).limit(1);
+		const [Clash] = await Connection.select({ Id: Tables.FacilityBookings.Id, UserId: Tables.FacilityBookings.UserId, StartsAt: Tables.FacilityBookings.StartsAt, EndsAt: Tables.FacilityBookings.EndsAt }).from(Tables.FacilityBookings).where(and(IsActive, lt(Tables.FacilityBookings.StartsAt, Slot.EndsAt), gt(Tables.FacilityBookings.EndsAt, Slot.StartsAt))).limit(1);
+		if (Clash?.UserId === Actor.Id && Clash.StartsAt.getTime() === Slot.StartsAt.getTime() && Clash.EndsAt.getTime() === Slot.EndsAt.getTime()) return { Id: Clash.Id };
 		if (Clash) throw new AppError("Someone has just booked that time. Choose another one.", "conflict");
 		const [Mine] = await Connection.select({ Total: count() }).from(Tables.FacilityBookings).where(and(IsActive, eq(Tables.FacilityBookings.UserId, Actor.Id), gt(Tables.FacilityBookings.EndsAt, new Date())));
 		if (Mine!.Total >= Facility.MaxActive) throw new AppError("You have reached the limit for this space. Cancel a booking or wait until one is over.", "conflict");

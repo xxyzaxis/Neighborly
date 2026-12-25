@@ -92,11 +92,27 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 		SetProblem({ Field, Text });
 		FocusProblem(document);
 	};
+	const MovedAt = useRef(0);
+	const Move = (Work: () => void) => {
+		if (Date.now() - MovedAt.current < 600) return;
+		MovedAt.current = Date.now();
+		Work();
+	};
+	const GoTo = (Next: number) => Move(() => {
+		SetStep(Next);
+		history.pushState({ ...history.state, Step: Next }, "");
+	});
+	useEffect(() => {
+		const Return = (Event: PopStateEvent) => SetStep((Current) => (Current === 4 ? Current : Math.min(Current, Number(Event.state?.Step ?? 0))));
+		window.addEventListener("popstate", Return);
+		return () => window.removeEventListener("popstate", Return);
+	}, []);
 	const Continue = async () => {
+		if (Date.now() - MovedAt.current < 600) return;
 		SetProblem(null);
 		if (Step === 0 && Name.trim().length < 3) return Refuse("Name", T("Give the community a name with at least 3 characters."));
 		if (Step === 0 && Kind !== "group" && !Place) return Refuse("PlaceId", T("Choose a place from the list."));
-		if (Step < 3) return SetStep(Step + 1);
+		if (Step < 3) return GoTo(Step + 1);
 		const Outcome = await Run(() => Create({ Kind, Name, PlaceId: Place?.Id ?? null, Privacy, Topic: Kind === "group" ? (Topic as "") : "", Description, Rules: CurrentRules, WelcomeMessage: CurrentWelcome, Starters: CurrentStarters.filter((Item) => Item.IsOn && Item.Body.trim()).map(({ Category, Title, Body }) => ({ Category, Title, Body })) }), { IsInline: true });
 		if (!Outcome.Ok) return;
 		SetCreated(Outcome.Data);
@@ -178,7 +194,7 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 				)}
 				{Failure && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 				<div className="flex justify-between gap-3 border-t border-line pt-5">
-					{Step > 0 ? <Button onClick={() => SetStep(Step - 1)}>{T("Back")}</Button> : <span />}
+					{Step > 0 ? <Button onClick={() => Move(() => history.back())}>{T("Back")}</Button> : <span />}
 					<Button type="submit" Kind="primary" IsLoading={IsWorking}>{Step === 3 ? T("Create {name}", { name: Name.trim() }) : T("Continue")}</Button>
 				</div>
 			</form>

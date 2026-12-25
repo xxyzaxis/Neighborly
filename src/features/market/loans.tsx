@@ -7,6 +7,7 @@ import { useState, type FormEvent } from "react";
 
 import { MoveLoanAction, RequestLoanAction } from "@/app/(app)/market/actions";
 import { LangOf } from "@/features/feed/text";
+import { ContactButton } from "@/features/inbox/contact-button";
 import { useT } from "@/i18n/client";
 import type { Loan, LoanStep } from "@/server/services/loans";
 import { Button } from "@/ui/button";
@@ -73,6 +74,7 @@ export function LoanRow(Props: { Loan: Loan; ViewerId: string; Today: string; Hi
 	const IsOwner = Loan.LenderId === Props.ViewerId;
 	const Person = IsOwner ? { Name: Loan.BorrowerName, Image: Loan.BorrowerImage, Id: Loan.BorrowerId } : { Name: Loan.LenderName, Image: Loan.LenderImage, Id: Loan.LenderId };
 	const IsRequest = Loan.Status === "requested";
+	const IsOpen = IsRequest || Loan.Status === "approved" || Loan.Status === "lent";
 	const DaysLeft = Math.round((Date.parse(Loan.DueDate) - Date.parse(Props.Today)) / 86_400_000);
 	const Move = async (Step: LoanStep, Success: string) => {
 		const Outcome = await Run(() => MoveLoanAction(Loan.Id, Step), { Success });
@@ -93,12 +95,13 @@ export function LoanRow(Props: { Loan: Loan; ViewerId: string; Today: string; Hi
 					{IsOwner ? <>{T("You")}<ArrowRight className="size-3.5" aria-label={T("lend to")} /><Link href={`/u/${Person.Id}`} className="truncate font-medium text-ink hover:underline">{Person.Name}</Link></> : <><Link href={`/u/${Person.Id}`} className="truncate font-medium text-ink hover:underline">{Person.Name}</Link><ArrowRight className="size-3.5" aria-label={T("lends to")} />{T("You")}</>}
 				</p>
 				<p className="mt-1 flex flex-wrap items-center gap-2 text-sm"><span className="tabular-nums">{Span(Loan.FromDate, Loan.DueDate)}</span>{State}</p>
-				{Loan.Message && Loan.Status === "requested" && <p lang={LangOf(Loan.Message, T.Language)} className="mt-2 border-l-2 border-line pl-3 text-sm break-words whitespace-pre-line text-muted">{Loan.Message}</p>}
+				{Loan.Message && IsOpen && <p lang={LangOf(Loan.Message, T.Language)} className="mt-2 border-l-2 border-line pl-3 text-sm break-words whitespace-pre-line text-muted">{Loan.Message}</p>}
 			</div>
 			<div className="flex flex-wrap gap-2">
 				{IsOwner && Loan.Status === "requested" && <><Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("approve", T("Agreed. We told {name}.", { name: Person.Name }))}>{T("Approve")}</Button><Button Size="sm" disabled={IsWorking} onClick={() => Move("decline", T("Declined. We told {name}.", { name: Person.Name }))}>{T("Decline")}</Button></>}
 				{IsOwner && Loan.Status === "approved" && <Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("lend", T("Marked as handed over."))}>{T("Handed over")}</Button>}
 				{IsOwner && Loan.Status === "lent" && <Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("return", T("Marked as returned."))}>{T("It is back")}</Button>}
+				{IsOpen && (IsOwner || !Props.HideItem) && <ContactButton Size="sm" UserId={Person.Id} Context={{ ListingId: Loan.ListingId }} Label={T("Message {name}", { name: Person.Name.split(" ")[0]! })} />}
 				{(Loan.Status === "approved" || (!IsOwner && Loan.Status === "requested")) && <Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={() => SetIsCancelling(true)}>{IsRequest ? T("Withdraw") : T("Cancel")}</Button>}
 			</div>
 			<ConfirmDialog

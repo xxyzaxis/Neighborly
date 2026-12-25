@@ -13,9 +13,9 @@ export async function CreateOrganizationAction(Input: Details) {
 	return RunAction(async () => CreateOrganization(await RequireViewer(), Input));
 }
 
-export async function UpdateOrganizationAction(Slug: string, Input: Details) {
+export async function UpdateOrganizationAction(Slug: string, Input: Details, Before?: Record<string, unknown>) {
 	return RunAction(async () => {
-		await UpdateOrganization(await RequireViewer(), Slug, Input);
+		await UpdateOrganization(await RequireViewer(), Slug, Input, Before);
 		revalidatePath(`/organizations/${Slug}`);
 	});
 }

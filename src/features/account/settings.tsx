@@ -42,11 +42,16 @@ export function ProfileForm(Props: { Name: string; Bio: string; PhotoId: string 
 	const [PhotoId, SetPhotoId] = useState(Props.PhotoId);
 	const [Chosen, SetChosen] = useState(Props.Interests);
 	const [Place, SetPlace] = useState(Props.Place);
+	const [PlaceRound, SetPlaceRound] = useState(0);
+	const ClearPlace = () => {
+		SetPlace(null);
+		SetPlaceRound(PlaceRound + 1);
+	};
 	return (
 		<>
 			<form method="post" className="space-y-6" onSubmit={(Event) => {
 				Event.preventDefault();
-				void Run(() => SaveProfile({ Name, Bio, ...(PhotoId?.includes("/") ? {} : { PhotoId }) }), { Success: T("Profile saved") });
+				void Run(() => SaveProfile({ Name, Bio }), { Success: T("Profile saved") });
 			}}>
 				<PhotoField Name={Name} Value={PhotoId} OnChange={SetPhotoId} />
 				<Field Label={T("Your name")} Error={ErrorFor("Name")}><Input name="name" autoComplete="name" required maxLength={60} value={Name} onChange={(Event) => SetName(Event.target.value)} /></Field>
@@ -62,11 +67,11 @@ export function ProfileForm(Props: { Name: string; Bio: string; PhotoId: string 
 					}} />
 				</Section>
 				<Section Title={T("Where you live")} Text={T("Used to show what is nearby. Other people do not see it.")}>
-					<PlacePicker Label={T("Town or neighborhood")} Value={Place} CanLocate OnChange={(Next) => {
+					<PlacePicker key={PlaceRound} Label={T("Town or neighborhood")} Value={Place} CanLocate OnChange={(Next) => {
 						SetPlace(Next);
 						if (Next) void Run(() => SavePlace(Next.Id), { Success: T("Place saved") });
 					}} />
-					{Props.Place && Place && <Button Kind="ghost" className="mt-2 -ml-4" onClick={async () => (await Run(() => SavePlace(null), { Success: T("Place removed") })).Ok && SetPlace(null)}>{T("Remove my place")}</Button>}
+					{Place && <Button Kind="ghost" className="mt-2 -ml-4" onClick={async () => (await Run(() => SavePlace(null), { Success: T("Place removed") })).Ok && ClearPlace()}>{T("Remove my place")}</Button>}
 				</Section>
 			</div>
 		</>

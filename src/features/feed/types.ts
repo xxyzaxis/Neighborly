@@ -32,6 +32,8 @@ export type SharedPost = { Id: string; Title: string; Excerpt: string; IsClaimin
 
 export type PostView = {
 	Id: string;
+	Version?: string;
+	EditVersion?: string;
 	Community: { Id: string; Name: string; Slug: string; Kind: string; IsPublic: boolean };
 	Author: Person | null;
 	Category: PostCategory;

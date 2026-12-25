@@ -13,7 +13,7 @@ import { CancelRequest, Join } from "./actions";
 import { HomeFields } from "./home-fields";
 import type { Kind } from "./labels";
 
-export function JoinButton(Props: { CommunityId: string; Slug: string; Name: string; Kind: Kind; IsPublic: boolean; Status: "pending" | "active" | "banned" | null; AwaitsEmail?: boolean; IsAgain?: boolean; IsLead?: boolean }) {
+export function JoinButton(Props: { CommunityId: string; Slug: string; Name: string; Kind: Kind; IsPublic: boolean; Status: "pending" | "active" | "banned" | null; AwaitsEmail?: boolean; IsAgain?: boolean; IsLead?: boolean; Label?: string; To?: string }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure } = useAction();
@@ -33,20 +33,20 @@ export function JoinButton(Props: { CommunityId: string; Slug: string; Name: str
 	const Arrive = (Outcome: { Status: "active" | "pending"; AwaitsEmail: boolean }) => {
 		if (Outcome.Status === "active") {
 			ShowToast(T("Welcome to {name}.", { name: Props.Name }));
-			Router.push(`/c/${Props.Slug}`);
+			Router.push(Props.To ?? `/c/${Props.Slug}`);
 		} else ShowToast(Outcome.AwaitsEmail ? T("Confirm your email and you are in.") : T("Your request is with the administrators."));
 	};
 	if (Props.IsPublic && !Props.IsAgain) {
 		return (
-			<Button Kind={Tone} Size={Props.IsLead ? "md" : "sm"} IsLoading={IsWorking} aria-label={T("Join {name}", { name: Props.Name })} onClick={async () => {
+			<Button Kind={Tone} Size={Props.IsLead ? "md" : "sm"} IsLoading={IsWorking} aria-label={Props.Label ?? T("Join {name}", { name: Props.Name })} onClick={async () => {
 				const Outcome = await Run(() => Join(Props.CommunityId));
 				if (Outcome.Ok) Arrive(Outcome.Data);
-			}}>{T("Join")}</Button>
+			}}>{Props.Label ?? T("Join")}</Button>
 		);
 	}
 	return (
 		<>
-			<Button Kind={Tone} Size={Props.IsLead ? "md" : "sm"} aria-label={T("Ask to join {name}", { name: Props.Name })} onClick={() => SetIsOpen(true)}>{Props.IsAgain ? T("Write to the administrators and ask again") : T("Ask to join")}</Button>
+			<Button Kind={Tone} Size={Props.IsLead ? "md" : "sm"} aria-label={Props.Label ?? T("Ask to join {name}", { name: Props.Name })} onClick={() => SetIsOpen(true)}>{Props.IsAgain ? T("Write to the administrators and ask again") : (Props.Label ?? T("Ask to join"))}</Button>
 			<Dialog
 				IsOpen={IsOpen}
 				OnClose={() => SetIsOpen(false)}

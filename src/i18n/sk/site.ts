@@ -796,4 +796,12 @@ export const Site: Record<string, string> = {
 	"Choose a place from the list to continue, or skip this step.": "Ak chcete pokračovať, vyberte miesto zo zoznamu alebo tento krok preskočte.",
 	"See your conversations": "Zobraziť vaše rozhovory",
 	"Name the community or business, and the date and amount on the invoice or bank statement. Never send card details.": "Uveďte komunitu alebo podnik a dátum a sumu z faktúry alebo výpisu z účtu. Nikdy neposielajte údaje o karte.",
+	"Reports about you with the reported text, and decisions about you, until 12 months after they are closed": "Nahlásenia, ktoré sa vás týkajú, spolu s nahláseným textom a rozhodnutia o vás, a to ešte 12 mesiacov po ich uzavretí",
+	"Reports and decisions about content: for as long as the reported account exists. If it is deleted, we keep them without the name for 12 months after they are closed.": "Nahlásenia a rozhodnutia o obsahu: kým existuje nahlásený účet. Ak sa zmaže, uchovávame ich bez mena ešte 12 mesiacov po uzavretí.",
+	"If somebody reported something of yours, the report stays with the reported text and photos until a person decides it and for 12 months after that. So do decisions made about you. Only the people who review reports see them, and the person who sent the report sees the outcome. The basis is our legitimate interest in keeping people safe and our duties under the EU Digital Services Act.": "Ak niekto nahlásil niečo od vás, nahlásenie zostáva aj s nahláseným textom a fotkami, kým o ňom niekto nerozhodne, a ešte 12 mesiacov potom. Rovnako rozhodnutia, ktoré sa vás týkajú. Vidia ich iba ľudia, ktorí nahlásenia posudzujú, a kto nahlásenie poslal, vidí výsledok. Právnym základom je náš oprávnený záujem na bezpečnosti ľudí a naše povinnosti podľa aktu EÚ o digitálnych službách.",
+	"Only members of {community} can answer here. They come in with an invitation.": "Odpovedať tu môžu iba členovia komunity {community}. Vstupuje sa do nej na pozvanie.",
+	"Photo saved": "Fotka uložená",
+	"Photo removed": "Fotka odstránená",
+	"Back to how it was": "Vrátené späť",
+	"You are in as soon as you continue.": "Keď budete pokračovať, hneď ste vnútri.",
 };

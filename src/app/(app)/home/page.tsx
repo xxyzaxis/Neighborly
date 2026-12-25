@@ -2,6 +2,7 @@ import { TreeDeciduous } from "lucide-react";
 import type { Metadata } from "next";
 
 import { FirstSteps } from "@/features/community/first-steps";
+import { RequestsLine } from "@/features/community/requests-line";
 import { WaitingNotice } from "@/features/community/waiting-notice";
 import { AroundPanel, AroundStrip } from "@/features/feed/around";
 import { Highlights } from "@/features/feed/highlights";
@@ -57,6 +58,7 @@ export default async function HomePage(Props: { searchParams: Promise<{ mode?: s
 					<p className="mt-0.5 text-muted sm:mt-1">{Summary.length > 0 ? Summary.join(", ") : Active ? T("What is happening in {name}", { name: Active.Name }) : T("What is happening around you")}</p>
 				</header>
 				<Highlights Items={Top} HasCommunity={HasCommunity} />
+				<RequestsLine Viewer={Viewer} CommunityIds={CommunityId ? [CommunityId] : Scope.Ids} />
 				<FirstSteps Viewer={Viewer} CommunityIds={CommunityId ? [CommunityId] : Scope.Ids} />
 				{Arrival && (
 					<Notice Tone="brand" Title={T("You are now part of {name}", { name: Arrival.Name })} Action={<LinkButton Size="sm" href={Hello} className="max-sm:hidden">{T("Introduce yourself")}</LinkButton>}>
@@ -65,7 +67,7 @@ export default async function HomePage(Props: { searchParams: Promise<{ mode?: s
 					</Notice>
 				)}
 				<QuickCompose Person={Viewer} Community={Active} />
-				<FeedSection Viewer={Viewer} CommunityId={CommunityId} Mode={Mode} Category={Category} Base="/home" SkipIds={Top.map((Item) => Item.Id)} HasSponsored Around={<AroundStrip Data={Around} />} />
+				<FeedSection Viewer={Viewer} CommunityId={CommunityId} Mode={Mode} Category={Category} Base="/home" SkipIds={Top.map((Item) => Item.Id)} HasSponsored Around={(ShownIds) => <AroundStrip Data={Around} ShownIds={ShownIds} />} />
 			</div>
 			<aside aria-label={T("Around you")} className="hidden xl:block"><div className="sticky top-8 max-h-[calc(100dvh-4rem)] overflow-y-auto pb-4 [scrollbar-width:none]"><AroundPanel Data={Around} /></div></aside>
 		</div>

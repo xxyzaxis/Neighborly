@@ -6,7 +6,7 @@ import { useState } from "react";
 import { RenewFeed, RevokeFeed } from "@/app/(app)/events/actions";
 import { useT } from "@/i18n/client";
 import { Button } from "@/ui/button";
-import { Dialog } from "@/ui/dialog";
+import { ConfirmDialog, Dialog } from "@/ui/dialog";
 import { Notice } from "@/ui/display";
 import { Field, Input } from "@/ui/form";
 import { useAction, useToast } from "@/ui/toast";
@@ -17,6 +17,7 @@ export function SubscribeButton(Props: { Url: string | null; className?: string 
 	const { Run, IsWorking } = useAction();
 	const [IsOpen, SetIsOpen] = useState(false);
 	const [Url, SetUrl] = useState(Props.Url);
+	const [Asked, SetAsked] = useState<"replace" | "off" | null>(null);
 	const Create = async (Success: string) => {
 		const Outcome = await Run(RenewFeed, { Success });
 		if (Outcome.Ok) SetUrl(Outcome.Data);
@@ -45,8 +46,8 @@ export function SubscribeButton(Props: { Url: string | null; className?: string 
 						</ol>
 						<Notice Tone="amber">{T("Anyone with this address can see your events. If you shared it by mistake, replace it or turn it off.")}</Notice>
 						<div className="flex flex-wrap gap-2 border-t border-line pt-4">
-							<Button Size="sm" IsLoading={IsWorking} onClick={() => Create(T("New address created. The old one no longer works."))}>{T("Replace address")}</Button>
-							<Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={async () => { if ((await Run(RevokeFeed, { Success: T("Calendar sync is off") })).Ok) SetUrl(null); }}>{T("Turn off")}</Button>
+							<Button Size="sm" IsLoading={IsWorking} onClick={() => SetAsked("replace")}>{T("Replace address")}</Button>
+							<Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={() => SetAsked("off")}>{T("Turn off")}</Button>
 						</div>
 					</div>
 				) : (
@@ -56,6 +57,10 @@ export function SubscribeButton(Props: { Url: string | null; className?: string 
 					</div>
 				)}
 			</Dialog>
+			<ConfirmDialog IsOpen={Asked !== null} OnClose={() => SetAsked(null)} Title={Asked === "off" ? T("Turn calendar sync off?") : T("Replace the address?")} Description={T("Calendars that use the current address stop getting your events. You would have to add the new address there.")} ConfirmLabel={Asked === "off" ? T("Turn off") : T("Replace address")} IsDangerous OnConfirm={async () => {
+				if (Asked === "replace") await Create(T("New address created. The old one no longer works."));
+				else if ((await Run(RevokeFeed, { Success: T("Calendar sync is off") })).Ok) SetUrl(null);
+			}} />
 		</>
 	);
 }

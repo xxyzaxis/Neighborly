@@ -7,6 +7,7 @@ import { MemberRows } from "@/features/community/member-rows";
 import { Pager } from "@/features/community/pager";
 import { QueryField } from "@/features/community/query-field";
 import { RequestList } from "@/features/community/request-list";
+import { SoleAdminNote } from "@/features/community/sole-admin";
 import { GetT } from "@/server/i18n";
 import { ListManagedMembers, type MemberView } from "@/server/services/members";
 import { LinkButton } from "@/ui/button";
@@ -44,6 +45,7 @@ export default async function ManageMembersPage(Props: PageProps) {
 			<Tabs Label={T("Members")} Items={Views.map((Item) => ({ Label: Item.Label, Count: Item.Count || undefined, Href: Item.Key === "active" ? Path : `${Path}?view=${Item.Key}`, IsActive: View === Item.Key }))} />
 			{InvitationId && <p className="mt-4 text-sm">{Data.Rows[0]?.CameWith ? T("People who came with the code {name}.", { name: Data.Rows[0].CameWith }) : T("Nobody has come with this code yet.")} <Link href={Path} className="font-medium text-brand-ink underline underline-offset-2">{T("Show everyone")}</Link></p>}
 			<QueryField key={View} Label={T("Search by name, flat, or entrance")} className="my-4 max-w-sm" />
+			{View === "staff" && Data.Rows.filter((Row) => Row.Role === "admin" || Row.Role === "owner").length === 1 && !Query && <SoleAdminNote className="mb-4" />}
 			{Data.Rows.length === 0 ? (
 				<Empty Icon={<Users />} Title={Query ? T("Nobody by that name") : View === "requests" ? T("No open requests") : T("Nobody here")} Text={Query ? T("Check the spelling, or try only the first name.") : View === "requests" ? T("People who ask to join appear here, with the note they wrote for you.") : T("This list fills up on its own.")} />
 			) : View === "requests" || View === "unconfirmed" ? (

@@ -15,7 +15,7 @@ import { GetProfile } from "@/server/services/profiles";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Avatar, Badge, Picture, VerifiedMark } from "@/ui/display";
-import { FormatDate } from "@/ui/time";
+import { FormatMonth } from "@/ui/time";
 
 const Load = cache(async (Id: string) =>
 	GetProfile(await RequirePageViewer(), Id).catch((Caught) => {
@@ -46,7 +46,7 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 				<Avatar Name={Person.Name} Image={Person.Image} Size="xl" className="sm:size-24" />
 				<div className="min-w-0 flex-1">
 					<h1 className="text-2xl wrap-anywhere">{Person.Name}</h1>
-					<p className="mt-0.5 text-sm text-muted">{T("On Neighborly since {date}", { date: FormatDate(Person.JoinedAt, T.Language, { month: "long", year: "numeric" }) })}</p>
+					<p className="mt-0.5 text-sm text-muted">{T("On Neighborly since {date}", { date: FormatMonth(Person.JoinedAt, T.Language) })}</p>
 					{Person.Bio ? <p lang={LangOf(Person.Bio, T.Language)} className="mt-3 max-w-prose whitespace-pre-line wrap-anywhere">{Person.Bio}</p> : Person.IsSelf && <p className="mt-3 text-muted">{T("Add a sentence about yourself so neighbors know who they are talking to.")}</p>}
 					{Person.Interests.length > 0 && <ul aria-label={T("Interests")} className="mt-3 flex flex-wrap gap-1.5">{Person.Interests.map((Key) => <li key={Key}><Badge>{T(Interests[Key as keyof typeof Interests] ?? Key)}</Badge></li>)}</ul>}
 				</div>

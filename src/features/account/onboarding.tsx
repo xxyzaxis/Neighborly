@@ -50,7 +50,7 @@ export function WelcomeStep(Props: { Next: string; NeedsTerms: boolean; Invited:
 	const Legal = (Label: string, Href: string) => <a href={Href} target="_blank" className="font-medium text-brand-ink underline underline-offset-2">{Label}</a>;
 	return (
 		<form method="post" onSubmit={Submit}>
-			{Props.Invited && <Notice Tone="brand" className="mb-6" Title={T("You are joining {name}", { name: Props.Invited.Name })}>{!Props.IsConfirmed ? T("We keep your invitation. You join as soon as your email is confirmed.") : Props.Invited.NeedsApproval ? T("We ask the administrators for you as soon as you continue.") : T("You are in as soon as you continue. You do not need the code again.")}</Notice>}
+			{Props.Invited && <Notice Tone="brand" className="mb-6" Title={T("You are joining {name}", { name: Props.Invited.Name })}>{!Props.IsConfirmed ? T("We keep your invitation. You join as soon as your email is confirmed.") : Props.Invited.NeedsApproval ? T("We ask the administrators for you as soon as you continue.") : Props.Next.startsWith("/join/") ? T("You are in as soon as you continue. You do not need the code again.") : T("You are in as soon as you continue.")}</Notice>}
 			<dl className="divide-y divide-line border-y border-line">
 				{[
 					[T("Your name, not your address"), T("Neighbors see the name and photo you choose. Never your email or where exactly you live.")],
@@ -206,7 +206,7 @@ export function ProfileStep(Props: { Next: string; Name: string; Bio: string; Ph
 	return (
 		<form method="post" className="space-y-6" onSubmit={async (Event) => {
 			Event.preventDefault();
-			const Outcome = await Run(() => SaveProfile({ Name, Bio, ...(PhotoId?.includes("/") ? {} : { PhotoId }) }, "interests"), { IsInline: true });
+			const Outcome = await Run(() => SaveProfile({ Name, Bio }, "interests"), { IsInline: true });
 			if (Outcome.Ok) GoTo("interests");
 		}}>
 			<PhotoField Name={Name} Value={PhotoId} OnChange={SetPhotoId} />

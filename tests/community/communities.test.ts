@@ -20,7 +20,7 @@ describe("communities", () => {
 		const Place = await MakePlace("Žltá Lehota", 48.123456, 17.123456);
 		const Input = { Kind: "building" as const, Name: "Žltá 7", PlaceId: Place.Id, Privacy: "private" as const, Starters: [{ Category: "announcement" as const, Title: "Welcome", Body: "Hello" }] };
 		const First = await CreateCommunity(Founder, Input);
-		const Second = await CreateCommunity(Founder, Input);
+		const Second = await CreateCommunity(Founder, { ...Input, Description: "The other house with this name." });
 		expect(First.Slug).toBe("zlta-7");
 		expect(Second.Slug).not.toBe(First.Slug);
 		expect((await Seat(First.Id, Founder.Id))!.Role).toBe("owner");

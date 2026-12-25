@@ -25,6 +25,13 @@ export function DescribeAction(T: Translate, Row: Pick<AuditEntry, "Action" | "S
 		"business.claim_approved": () => T("Confirmed the owner of {name}", { name }),
 		"business.claim_rejected": () => T("Declined a request to manage {name}", { name }),
 		"business.removed": () => T("Removed {name} from the directory", { name }),
+		"business.handed_over": () => T("Handed {name} over to {person}", { name, person }),
+		"business.owner_left": () => T("{person} stopped managing {name}", { name, person }),
+		"business.owner_removed": () => T("Removed {person} as the manager of {name}", { name, person }),
+		"pilot.granted": () => T("Started a pilot for {name}", { name }),
+		"pilot.revoked": () => T("Ended the pilot of {name}", { name }),
+		"pilot.requested": () => T("Asked for a pilot for {name}", { name }),
+		"pilot.declined": () => T("Declined the pilot for {name}", { name }),
 		"review.removed": () => T("Removed a review of {name}", { name }),
 		"review.restored": () => T("Restored a review of {name}", { name }),
 		"sponsorship.approved": () => T("Approved the advertisement {name}", { name }),
@@ -42,6 +49,8 @@ export function DescribeAction(T: Translate, Row: Pick<AuditEntry, "Action" | "S
 		"organization.role_changed": () => T("Changed the role of {person} in {name}", { person, name }),
 		"organization.verified": () => T("Marked {name} as verified", { name }),
 		"organization.unverified": () => T("Removed the verified mark of {name}", { name }),
+		"ticket.closed": () => T("Closed a support request"),
+		"ticket.reopened": () => T("Opened a support request again"),
 		"ticket.answered": () => T("Answered a support request"),
 		"user.role_changed": () => T("Changed the platform role of {person}", { person }),
 		"user.suspended": () => T("Suspended the account of {person}", { person }),
@@ -60,6 +69,6 @@ export function ListFacts(T: Translate, Data: Record<string, unknown>) {
 }
 
 export function AreaLabel(T: Translate, Area: string) {
-	const Known: Record<string, string> = { account: T("Accounts"), ambassador: T("Ambassadors"), announcement: T("Announcements"), appeal: T("Appeals"), billing: T("Billing"), business: T("Businesses"), community: T("Communities"), event: T("Events"), facility: T("Shared spaces"), flag: T("Feature flags"), invitation: T("Invitations"), issue: T("Issues"), member: T("Members"), moderation: T("Moderation"), organization: T("Organizations"), payment: T("Payments"), platform: T("Neighborly team"), poll: T("Polls"), post: T("Posts"), review: T("Reviews"), sponsorship: T("Sponsorships"), subscription: T("Subscriptions"), ticket: T("Support"), user: T("Users") };
+	const Known: Record<string, string> = { account: T("Accounts"), ambassador: T("Ambassadors"), announcement: T("Announcements"), appeal: T("Appeals"), billing: T("Billing"), business: T("Businesses"), community: T("Communities"), event: T("Events"), facility: T("Shared spaces"), flag: T("Feature flags"), invitation: T("Invitations"), issue: T("Issues"), member: T("Members"), moderation: T("Moderation"), organization: T("Organizations"), payment: T("Payments"), pilot: T("Pilots"), platform: T("Neighborly team"), poll: T("Polls"), post: T("Posts"), review: T("Reviews"), sponsorship: T("Sponsorships"), subscription: T("Subscriptions"), ticket: T("Support"), user: T("Users") };
 	return Known[Area] ?? Area;
 }

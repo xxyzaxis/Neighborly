@@ -8,6 +8,7 @@ import { SafeNext } from "@/features/account/next";
 import { Auth } from "@/server/auth";
 import { Db, Tables } from "@/server/db";
 import { AcceptTerms, ChangePassword, DeleteAccount, FinishOnboarding, ListSessions, ListSubscriptions, ParseRegistration, PlanDeletion, RemoveConnection, RevokeSession } from "@/server/services/account";
+import { JoinCommunity, LeaveCommunity } from "@/server/services/communities";
 import { StartExport } from "@/server/services/export";
 import { LoadViewer, type Viewer } from "@/server/session";
 
@@ -127,6 +128,15 @@ describe("export", () => {
 		expect(Data.messagesSent).toMatchObject([{ body: "from me" }]);
 		const Text = JSON.stringify(Data);
 		for (const Secret of ["Not mine", "from them", Other.Email, "\"password\"", "\"token\""]) expect(Text).not.toContain(Secret);
+	});
+
+	it("lists a community the person left when something of theirs is still there", async () => {
+		const [Kept, Empty] = [await MakeCommunity({ Name: "Old house", Privacy: "public" }), await MakeCommunity({ Privacy: "public" })];
+		const Person = await MakeMember(Kept.Id);
+		await JoinCommunity(Person, Empty.Id);
+		await MakePost(Person, Kept.Id, { Body: "Still here" });
+		for (const Community of [Kept, Empty]) await LeaveCommunity(Person, Community.Id);
+		expect((await ReadExport(Person)).communitiesYouLeft).toMatchObject([{ community: "Old house", kind: "left" }]);
 	});
 
 	it("has a place for every table that knows the person", async () => {

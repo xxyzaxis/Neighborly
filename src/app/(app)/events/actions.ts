@@ -8,8 +8,8 @@ export async function CreateEvent(Input: Events.EventFields) {
 	return RunAction(async () => Events.CreateEvent(await RequireViewer(), Input));
 }
 
-export async function UpdateEvent(Id: string, Input: Events.EventFields, Scope: Events.EventScope) {
-	return RunAction(async () => Events.UpdateEvent(await RequireViewer(), Id, Input, Scope));
+export async function UpdateEvent(Id: string, Input: Events.EventFields, Scope: Events.EventScope, Before?: Record<string, unknown>) {
+	return RunAction(async () => Events.UpdateEvent(await RequireViewer(), Id, Input, Scope, Before));
 }
 
 export async function CancelEvent(Id: string, Scope: Events.EventScope) {

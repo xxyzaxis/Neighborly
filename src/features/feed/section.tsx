@@ -24,11 +24,12 @@ export function ReadFeedQuery(Params: { mode?: string | string[]; category?: str
 	};
 }
 
-export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string | null; Mode: FeedMode; Category: PostCategory | null; Base: string; SkipIds?: string[]; HasSponsored?: boolean; Around?: ReactNode }) {
+export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string | null; Mode: FeedMode; Category: PostCategory | null; Base: string; SkipIds?: string[]; HasSponsored?: boolean; Around?: (ShownIds: string[]) => ReactNode }) {
 	const [T, Mine] = await Promise.all([GetT(), ListMyCommunities(Props.Viewer.Id)]);
 	const SkipIds = Props.Mode === "for_you" || Props.Mode === "latest" ? (Props.SkipIds ?? []) : [];
 	const Query = { CommunityId: Props.CommunityId, Mode: Props.Mode, Category: Props.Category };
 	const Page = await ListFeed(Props.Viewer, Query, SkipIds);
+	const Around = Props.Around?.([...SkipIds, ...Page.Items.flatMap((Item) => [Item.Id, Item.Attachment?.Id ?? ""])]);
 	const Labels = { for_you: T("For you"), latest: T("Latest"), announcements: T("Announcements"), following: T("Following") };
 	const HrefOf = (Mode: string) => {
 		const Text = new URLSearchParams([...(Mode === "for_you" ? [] : [["mode", Mode]]), ...(Props.Category ? [["category", Props.Category]] : [])]).toString();
@@ -49,9 +50,9 @@ export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string |
 					Communities={Mine.map((Community) => ({ Id: Community.Id, Name: Community.Name }))}
 					HasCommunity={!Props.CommunityId && Mine.length > 1}
 					Sponsored={Props.HasSponsored && CanAdvertise(Props.Mode, Props.Category) && Page.Items.length > 5 ? <Suspense><SponsoredSlot CommunityIds={Props.CommunityId ? [Props.CommunityId] : Mine.map((Community) => Community.Id)} /></Suspense> : undefined}
-					Around={Props.Mode === "for_you" && !Props.Category ? Props.Around : undefined}
+					Around={Props.Mode === "for_you" && !Props.Category ? Around : undefined}
 				/>
-			) : <>{Props.Mode === "for_you" && !Props.Category && Props.Around}<FeedEmpty Mode={Props.Mode} Category={Props.Category} Base={Props.Base} HasHighlights={(Props.SkipIds ?? []).length > 0} /></>}
+			) : <>{Props.Mode === "for_you" && !Props.Category && Around}<FeedEmpty Mode={Props.Mode} Category={Props.Category} Base={Props.Base} HasHighlights={(Props.SkipIds ?? []).length > 0} /></>}
 		</section>
 	);
 }

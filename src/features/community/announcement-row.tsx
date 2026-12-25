@@ -4,16 +4,18 @@ import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
 
 import { useT } from "@/i18n/client";
+import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
 import { Menu, type MenuItem } from "@/ui/menu";
 import { useAction } from "@/ui/toast";
 
 import { EditAnnouncement, Remind } from "./actions";
 
-export function AnnouncementMenu(Props: { Id: string; Title: string; View: "live" | "scheduled" | "expired"; IsPinned: boolean; IsUrgent: boolean; Audience: number; Missing: number; IsConfirming: boolean; WasReminded: boolean }) {
+export function AnnouncementMenu(Props: { Id: string; Title: string; View: "live" | "scheduled" | "expired" | "deleted"; IsPinned: boolean; IsUrgent: boolean; Audience: number; Missing: number; IsConfirming: boolean; WasReminded: boolean }) {
 	const T = useT();
-	const { Run } = useAction();
+	const { Run, IsWorking } = useAction();
 	const [Asked, SetAsked] = useState<"end" | "delete" | "publish" | "remind" | null>(null);
+	if (Props.View === "deleted") return <Button Size="sm" IsLoading={IsWorking} aria-label={T("Restore {name}", { name: Props.Title })} onClick={() => Run(() => EditAnnouncement(Props.Id, "restore"), { Success: T("Announcement restored.") })}>{T("Restore")}</Button>;
 	const Items: MenuItem[] = [
 		{ Label: T("Open"), Href: `/p/${Props.Id}` },
 		...(Props.View === "live" ? [...(Props.Missing > 0 ? [{ Label: Props.IsConfirming ? T("Remind those who have not confirmed") : T("Remind those who have not read it"), Hint: Props.WasReminded ? T("Sent in the last 24 hours") : undefined, OnSelect: () => SetAsked("remind") }] : []), { Label: T("Correct or change"), Href: `/create?edit=${Props.Id}` }, { Label: Props.IsPinned ? T("Unpin") : T("Pin to the top"), OnSelect: () => void Run(() => EditAnnouncement(Props.Id, Props.IsPinned ? "unpin" : "pin"), { Success: Props.IsPinned ? T("Unpinned.") : T("Pinned to the top.") }) }, { Label: T("End now"), OnSelect: () => SetAsked("end") }] : []),

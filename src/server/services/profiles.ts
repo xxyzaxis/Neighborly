@@ -7,7 +7,7 @@ import { Interests } from "@/lib/catalog";
 
 import { Db, Tables } from "../db";
 import { AppError } from "../errors";
-import { AttachMedia, DeleteMediaFiles } from "../media";
+import { AttachMedia } from "../media";
 import { IsBlockedBetween } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
@@ -34,16 +34,14 @@ export async function UpdateProfile(Actor: Viewer, Input: Partial<z.input<typeof
 	const Values = ProfileInput.partial().parse(Input);
 	await RateLimit(`profile:${Actor.Id}`, 60, 3600);
 	const Previous = Actor.Image && !Actor.Image.includes("/") ? Actor.Image : null;
-	const IsPhotoChanged = Values.PhotoId !== undefined && Values.PhotoId !== Previous;
+	const IsPhotoChanged = Values.PhotoId !== undefined && Values.PhotoId !== Actor.Image;
 	await Db.transaction(async (Connection) => {
 		if (IsPhotoChanged && Values.PhotoId) await AttachMedia(Actor, [Values.PhotoId], "community", null, Connection);
 		if (Values.Name !== undefined || IsPhotoChanged) await Connection.update(Tables.user).set({ ...(Values.Name === undefined ? {} : { name: Values.Name }), ...(IsPhotoChanged ? { image: Values.PhotoId } : {}), updatedAt: new Date() }).where(eq(Tables.user.id, Actor.Id));
 		const Profile = { ...(Values.Bio === undefined ? {} : { Bio: Values.Bio }), ...(Values.Interests === undefined ? {} : { Interests: [...new Set(Values.Interests)] }) };
 		if (Object.keys(Profile).length > 0) await Connection.update(Tables.Profiles).set(Profile).where(eq(Tables.Profiles.UserId, Actor.Id));
 	});
-	if (!IsPhotoChanged || !Previous) return;
-	const Removed = await Db.delete(Tables.Media).where(and(eq(Tables.Media.Id, Previous), eq(Tables.Media.OwnerId, Actor.Id))).returning({ Key: Tables.Media.Key });
-	await DeleteMediaFiles(Removed.map((Row) => Row.Key));
+	if (IsPhotoChanged && Previous) await Db.update(Tables.Media).set({ Scope: "private", ScopeId: null, CreatedAt: new Date() }).where(and(eq(Tables.Media.Id, Previous), eq(Tables.Media.OwnerId, Actor.Id)));
 }
 
 export async function GetPrivacy(Actor: Viewer) {

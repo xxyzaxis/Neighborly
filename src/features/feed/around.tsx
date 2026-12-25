@@ -80,9 +80,10 @@ export async function AroundPanel(Props: { Data: Around; Base?: string }) {
 	);
 }
 
-export async function AroundStrip(Props: { Data: Around }) {
+export async function AroundStrip(Props: { Data: Around; ShownIds: string[] }) {
 	const T = await GetT();
-	const { Data } = Props;
+	const Fresh = <Item extends { Id: string }>(Items: Item[]) => Items.filter((Item) => !Props.ShownIds.includes(Item.Id));
+	const Data = { Questions: Fresh(Props.Data.Questions), Events: Fresh(Props.Data.Events), Help: Fresh(Props.Data.Help), Listings: Fresh(Props.Data.Listings) };
 	if (Data.Questions.length + Data.Events.length + Data.Help.length + Data.Listings.length === 0) return null;
 	const Tile = "flex h-full w-[min(15rem,78vw)] items-center gap-3 rounded-lg border border-line bg-surface p-2.5 active:bg-hover";
 	return (

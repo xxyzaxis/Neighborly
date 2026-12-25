@@ -19,6 +19,7 @@ import { HasRole, InAudience, IsBlockedBetween, ListMyCommunities, NotBlocked, R
 import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireVersion, VersionOf } from "../versions";
 import { EntranceName } from "./admission";
 import { CheckPostClaim } from "./flagging";
 import { MarkOpened } from "./notifications";
@@ -29,6 +30,23 @@ const IsId = (Value: string) => z.uuid().safeParse(Value).success;
 
 export function VisiblePosts(ViewerId: string) {
 	return and(isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), lte(Posts.PublishAt, sql`now()`), or(eq(Posts.IsOfficial, true), NotBlocked(ViewerId, Posts.AuthorId)), ReachesEntrance(ViewerId))!;
+}
+
+type Files = { MediaIds: string[]; DocumentIds: string[] };
+
+function ReadState(Post: typeof Posts.$inferSelect, Files: Files) {
+	return { Title: Post.Title, Body: Post.Body, AboutOn: Post.AboutOn, Entrance: Post.Entrance, ...Files };
+}
+
+function EditState(Post: typeof Posts.$inferSelect, Files: Files) {
+	const IsPublished = Post.PublishAt <= new Date();
+	return { ...ReadState(Post, Files), Area: Post.Area, Category: Post.Category, CommentsEnabled: Post.CommentsEnabled, Priority: Post.Priority, ExpiresAt: Post.ExpiresAt?.toISOString() ?? null, PublishAt: IsPublished ? null : Post.PublishAt.toISOString(), IsPublished };
+}
+
+async function LoadFiles(Connection: Executor, PostId: string): Promise<Files> {
+	const Media = await Connection.select({ Id: Tables.PostMedia.MediaId }).from(Tables.PostMedia).where(eq(Tables.PostMedia.PostId, PostId)).orderBy(asc(Tables.PostMedia.Position));
+	const Documents = await Connection.select({ Id: Tables.PostDocuments.MediaId }).from(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, PostId)).orderBy(asc(Tables.PostDocuments.Position));
+	return { MediaIds: Media.map((Row) => Row.Id), DocumentIds: Documents.map((Row) => Row.Id) };
 }
 
 export async function FindPost(Actor: Viewer, PostId: string) {
@@ -114,8 +132,11 @@ export async function HydratePosts(Actor: Viewer, Ids: string[], Reasons: Map<st
 		const CanModerate = Membership !== undefined && HasRole(Membership.Role, "moderator");
 		const LinkedId = Post.EventId ?? Post.ListingId ?? Post.HelpRequestId ?? Post.IssueId ?? Post.LostItemId;
 		const Folded = Post.Body.includes("@") ? Fold(Post.Body) : "";
+		const Files = { MediaIds: Media.filter((Row) => Row.PostId === Post.Id).map((Row) => Row.Id), DocumentIds: Documents.filter((Row) => Row.PostId === Post.Id).map((Row) => Row.Id) };
 		return {
 			Id: Post.Id,
+			Version: VersionOf(ReadState(Post, Files)),
+			EditVersion: VersionOf(EditState(Post, Files)),
 			Community: { Id: Community.Id, Name: Community.Name, Slug: Community.Slug, Kind: Community.Kind, IsPublic: Community.Privacy === "public" },
 			Author,
 			Category: Post.Category,
@@ -276,9 +297,9 @@ export async function CountRecipients(Actor: Viewer, CommunityId: string, Entran
 	return CountAudience(CommunityId, EntranceName.parse(Entrance), Actor.Id);
 }
 
-async function SetDocuments(Connection: Executor, Actor: Viewer, PostId: string, CommunityId: string, Ids: string[]) {
+async function SetDocuments(Connection: Executor, Actor: Viewer, PostId: string, CommunityId: string, Ids: string[], HasAttached = false) {
 	const Existing = await Connection.select({ Id: Tables.PostDocuments.MediaId }).from(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, PostId));
-	await AttachMedia(Actor, Ids.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", CommunityId, Connection, true);
+	if (!HasAttached) await AttachMedia(Actor, Ids.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", CommunityId, Connection, true);
 	await Connection.delete(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, PostId));
 	if (Ids.length > 0) await Connection.insert(Tables.PostDocuments).values(Ids.map((MediaId, Position) => ({ PostId, MediaId, Position })));
 }
@@ -332,11 +353,26 @@ export async function CreatePost(Actor: Viewer, Raw: PostInput) {
 	return { Id: Post.Id, IsScheduled };
 }
 
-const EditInput = z.object({ ...Content, Change: z.enum(["small", "important"]).default("small"), Category: z.enum(Object.keys(PostCategories) as [PostCategory, ...PostCategory[]]).optional() });
+const EditInput = z.object({ ...Content, Version: z.string().max(40).optional(), IsEverywhere: z.boolean().default(false), Change: z.enum(["small", "important"]).default("small"), Category: z.enum(Object.keys(PostCategories) as [PostCategory, ...PostCategory[]]).optional() });
 
-export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeof EditInput>) {
+async function ListCopies(Actor: Viewer, Post: typeof Posts.$inferSelect) {
+	if (!Post.BatchId) return [];
+	const Rows = await Db.select({ Post: Posts }).from(Posts)
+		.innerJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Posts.CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active"), ne(Tables.Memberships.Role, "member")))
+		.innerJoin(Tables.Communities, and(eq(Tables.Communities.Id, Posts.CommunityId), isNull(Tables.Communities.DeletedAt)))
+		.where(and(eq(Posts.BatchId, Post.BatchId), ne(Posts.Id, Post.Id), eq(Posts.Title, Post.Title), eq(Posts.Body, Post.Body), isNull(Posts.DeletedAt), isNull(Posts.RemovedAt))).limit(200);
+	return Rows.map((Row) => Row.Post);
+}
+
+export async function CountCopies(Actor: Viewer, PostId: string) {
+	const { Post, IsStaff } = await FindPost(Actor, PostId);
+	return IsStaff ? (await ListCopies(Actor, Post)).length : 0;
+}
+
+export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeof EditInput>, HasAttached = false) {
 	const Input = EditInput.parse(Raw);
 	const { Post, Community, IsMine, IsStaff } = await FindPost(Actor, PostId);
+	const Copies = Input.IsEverywhere && Post.IsOfficial ? await ListCopies(Actor, Post) : [];
 	if (Post.IsOfficial) await RequireWriter(Actor, Post.CommunityId, "moderator");
 	else await RequireAuthor(Actor, Post);
 	if (!IsMine && !(Post.IsOfficial && IsStaff)) throw new AppError("You do not have permission to do that.", "forbidden");
@@ -358,10 +394,14 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 	const Existing = await Db.select({ Id: Tables.PostMedia.MediaId }).from(Tables.PostMedia).where(eq(Tables.PostMedia.PostId, Post.Id));
 	await RateLimit(`post-edit:${Actor.Id}`, 60, 3600);
 	await Db.transaction(async (Connection) => {
-		await AttachMedia(Actor, Input.MediaIds.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", Post.CommunityId, Connection);
+		const [Current] = await Connection.select().from(Posts).where(eq(Posts.Id, Post.Id)).for("update");
+		if (!Current || Current.DeletedAt || Current.RemovedAt) throw new AppError("Not found.", "not_found");
+		RequireVersion(Input.Version, EditState(Current, await LoadFiles(Connection, Post.Id)));
+		if (Post.IsOfficial && Current.PublishAt > new Date() !== IsPending) throw new AppError("This announcement has just been published. Open it again to change it.", "conflict");
+		if (!HasAttached) await AttachMedia(Actor, Input.MediaIds.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", Post.CommunityId, Connection);
 		await Connection.delete(Tables.PostMedia).where(eq(Tables.PostMedia.PostId, Post.Id));
 		if (Input.MediaIds.length > 0) await Connection.insert(Tables.PostMedia).values(Input.MediaIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position })));
-		await SetDocuments(Connection, Actor, Post.Id, Post.CommunityId, Input.DocumentIds);
+		await SetDocuments(Connection, Actor, Post.Id, Post.CommunityId, Input.DocumentIds, HasAttached);
 		const When = Input.PublishAt && Input.PublishAt > new Date() ? Input.PublishAt : new Date();
 		await Connection.update(Posts).set({
 			Title: Input.Title,
@@ -389,15 +429,22 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 	});
 	if (IsPending) await AnnouncePost(Post.Id);
 	await CheckPostClaim(Post.Id);
-	return { Id: Post.Id };
+	for (const Copy of Copies) await EditPost(Actor, Copy.Id, { ...Raw, Entrance: Copy.Entrance, Version: undefined, IsEverywhere: false }, true);
+	return { Id: Post.Id, Copies: Copies.length };
 }
 
-export async function DeletePost(Actor: Viewer, PostId: string) {
-	const { Post, IsMine, IsStaff } = await FindPost(Actor, PostId);
+export async function DeletePost(Actor: Viewer, PostId: string, IsEverywhere = false) {
+	const { Post, Community, IsMine, IsStaff } = await FindPost(Actor, PostId);
 	if (!IsMine && !(Post.IsOfficial && IsStaff)) throw new AppError("You do not have permission to do that.", "forbidden");
 	RequireStandalone(Post);
-	await Db.update(Posts).set({ DeletedAt: new Date() }).where(eq(Posts.Id, Post.Id));
-	if (Post.IsOfficial) await Audit(Actor.Id, "announcement.deleted", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id });
+	const Gone = [Post, ...(IsEverywhere && Post.IsOfficial ? await ListCopies(Actor, Post) : [])];
+	const DeletedAt = new Date();
+	await Db.transaction(async (Connection) => {
+		const Deleted = await Connection.update(Posts).set({ DeletedAt }).where(and(inArray(Posts.Id, Gone.map((Row) => Row.Id)), isNull(Posts.DeletedAt))).returning({ Id: Posts.Id });
+		if (!Post.IsOfficial || Deleted.length === 0) return;
+		for (const Row of Gone.filter((Item) => Deleted.some((Done) => Done.Id === Item.Id))) await Audit(Actor.Id, "announcement.deleted", { CommunityId: Row.CommunityId, TargetType: "post", TargetId: Row.Id, Data: { Title: Row.Title } }, Connection);
+		if (Post.AuthorId && !IsMine) await Notify([Post.AuthorId], { Kind: "moderation", Template: "{name} deleted your announcement {title}. It can be restored for 30 days.", Params: { name: Actor.Name, title: Post.Title }, Href: `/c/${Community.Slug}/manage/announcements?view=deleted`, ActorId: Actor.Id, CommunityId: Post.CommunityId }, Connection);
+	});
 }
 
 export async function RestorePost(Actor: Viewer, PostId: string) {
@@ -407,9 +454,10 @@ export async function RestorePost(Actor: Viewer, PostId: string) {
 	if (Post.IsOfficial) await RequireWriter(Actor, Post.CommunityId, "moderator");
 	else await RequireAuthor(Actor, Post);
 	RequireStandalone(Post);
-	if (Post.DeletedAt.getTime() < Date.now() - 600_000) throw new AppError("It is too late to bring this back.", "conflict");
-	await Db.update(Posts).set({ DeletedAt: null }).where(eq(Posts.Id, Post.Id));
-	if (Post.IsOfficial) await Audit(Actor.Id, "announcement.restored", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id });
+	if (Post.DeletedAt.getTime() < Date.now() - (Post.IsOfficial ? 30 * 86_400_000 : 600_000)) throw new AppError("It is too late to bring this back.", "conflict");
+	const Together = and(eq(Posts.BatchId, Post.BatchId ?? Post.Id), eq(Posts.DeletedAt, Post.DeletedAt), isNull(Posts.RemovedAt), sql`exists (select 1 from memberships seat where seat.community_id = posts.community_id and seat.user_id = ${Actor.Id} and seat.status = 'active' and seat.role <> 'member')`);
+	const Restored = await Db.update(Posts).set({ DeletedAt: null }).where(or(eq(Posts.Id, Post.Id), Together)).returning({ Id: Posts.Id, CommunityId: Posts.CommunityId, Title: Posts.Title });
+	if (Post.IsOfficial) for (const Row of Restored) await Audit(Actor.Id, "announcement.restored", { CommunityId: Row.CommunityId, TargetType: "post", TargetId: Row.Id, Data: { Title: Row.Title } });
 }
 
 async function TellAudience(Connection: Executor, Post: typeof Posts.$inferSelect, Message: { Template: string; GroupKey: string }, CommunityName: string, ExceptId: string | null, Missing: "read" | "confirmed" | null = null) {
@@ -524,11 +572,23 @@ export async function SharePost(Actor: Viewer, PostId: string, Raw: { CommunityI
 	return { Id: Row!.Id };
 }
 
-export async function MarkAnnouncement(Actor: Viewer, PostId: string, IsAcknowledged: boolean) {
+export async function MarkAnnouncement(Actor: Viewer, PostId: string, IsAcknowledged: boolean, Seen?: string) {
 	const { Post, IsMine } = await FindPost(Actor, PostId);
 	if (!Post.IsOfficial) return;
-	const Inserted = await Db.insert(Tables.AnnouncementReads).values({ PostId: Post.Id, UserId: Actor.Id, AcknowledgedAt: IsAcknowledged ? new Date() : null }).onConflictDoNothing().returning({ Id: Tables.AnnouncementReads.PostId });
-	if (Inserted.length === 0 && IsAcknowledged) await Db.update(Tables.AnnouncementReads).set({ AcknowledgedAt: new Date() }).where(and(eq(Tables.AnnouncementReads.PostId, Post.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id), isNull(Tables.AnnouncementReads.AcknowledgedAt)));
+	const Inserted = await Db.transaction(async (Connection) => {
+		const [Current] = await Connection.select().from(Posts).where(eq(Posts.Id, Post.Id)).for("share");
+		if (Seen !== undefined) {
+			const State = ReadState(Current!, await LoadFiles(Connection, Post.Id));
+			if (VersionOf(State) !== Seen) {
+				if (!IsAcknowledged) return null;
+				throw new AppError("This notice has changed. Read the new text and confirm it again.", "changed", undefined, undefined, { Version: VersionOf(State), Current: State });
+			}
+		}
+		const Rows = await Connection.insert(Tables.AnnouncementReads).values({ PostId: Post.Id, UserId: Actor.Id, AcknowledgedAt: IsAcknowledged ? new Date() : null }).onConflictDoNothing().returning({ Id: Tables.AnnouncementReads.PostId });
+		if (Rows.length === 0 && IsAcknowledged) await Connection.update(Tables.AnnouncementReads).set({ AcknowledgedAt: new Date() }).where(and(eq(Tables.AnnouncementReads.PostId, Post.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id), isNull(Tables.AnnouncementReads.AcknowledgedAt)));
+		return Rows;
+	});
+	if (!Inserted) return;
 	await MarkOpened(Actor, `/p/${Post.Id}`);
 	if (Inserted.length > 0 && !IsMine) await Track("announcement_viewed", Actor, Post.CommunityId, true);
 }

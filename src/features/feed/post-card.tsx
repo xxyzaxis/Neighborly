@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { DeleteNotice } from "@/features/community/delete-notice";
 import { ReportDialog } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
 import { PostCategories } from "@/lib/catalog";
@@ -47,7 +48,7 @@ export function PostCard(Props: PostCardProps) {
 	const ShowToast = useToast();
 	const { Run } = useAction();
 	const [Post, SetPost] = useState(Props.Post);
-	const [Open, SetOpen] = useState<"share" | "why" | "report" | "block" | "remove" | null>(null);
+	const [Open, SetOpen] = useState<"share" | "why" | "report" | "block" | "remove" | "delete" | null>(null);
 	const [Translated, SetTranslated] = useState<{ Title: string; Body: string } | null>(null);
 	const [IsTranslated, SetIsTranslated] = useState(false);
 	const [IsTranslating, SetIsTranslating] = useState(false);
@@ -73,11 +74,11 @@ export function PostCard(Props: PostCardProps) {
 		if (Props.IsFull) Router.push(Href);
 		Props.OnBack?.(Post);
 	};
-	const Delete = async () => {
-		const Outcome = await Run(() => RemovePost(Post.Id));
+	const Delete = async (IsEverywhere = false) => {
+		const Outcome = await Run(() => RemovePost(Post.Id, IsEverywhere));
 		if (!Outcome.Ok) return;
 		Leave();
-		ShowToast(T("Post deleted"), { Action: { Label: T("Undo"), OnSelect: Undo(() => BringBackPost(Post.Id)) } });
+		ShowToast(Post.IsOfficial ? T("Announcement deleted. You can restore it for 30 days under Announcements.") : T("Post deleted"), { Action: { Label: T("Undo"), OnSelect: Undo(() => BringBackPost(Post.Id)) } });
 	};
 	const Hide = async () => {
 		const Outcome = await Run(() => ToggleHidden(Post.Id, true));
@@ -111,7 +112,7 @@ export function PostCard(Props: PostCardProps) {
 		...(Post.CanShare ? [{ Label: T("Share with another community"), Icon: <Share2 />, OnSelect: () => SetOpen("share") }] : []),
 		{ Label: Post.IsFollowing ? T("Stop following discussion") : T("Follow discussion"), Icon: Post.IsFollowing ? <BellOff /> : <BellRing />, OnSelect: () => void Patch({ IsFollowing: !Post.IsFollowing }, () => ToggleFollow(Post.Id, !Post.IsFollowing), Post.IsFollowing ? T("You will not get more replies from this discussion") : T("You will be told about new replies")) },
 		...(Post.Reasons.length > 0 ? [{ Label: T("Why am I seeing this?"), Icon: <CircleHelp />, OnSelect: () => SetOpen("why") }] : []),
-		...(Post.CanEdit ? ["divider" as const, { Label: T("Edit"), Icon: <Pencil />, Href: `/create?edit=${Post.Id}` }, { Label: T("Delete"), Icon: <Trash2 />, IsDangerous: true, OnSelect: Delete }] : []),
+		...(Post.CanEdit ? ["divider" as const, { Label: T("Edit"), Icon: <Pencil />, Href: `/create?edit=${Post.Id}` }, { Label: T("Delete"), Icon: <Trash2 />, IsDangerous: true, OnSelect: () => (Post.IsOfficial ? SetOpen("delete") : void Delete()) }] : []),
 		...(IsLinked && Post.IsMine ? ["divider" as const, { Label: Post.Attachment?.Kind === "event" ? T("Change or cancel event") : Post.Attachment?.Kind === "listing" ? T("Edit or remove listing") : T("Open to edit or remove"), Icon: <SquareArrowOutUpRight />, Href }] : []),
 		...(!Post.IsMine ? ["divider" as const, { Label: T("Hide this post"), Icon: <EyeOff />, OnSelect: Hide }] : []),
 		...(IsOther && !Post.IsOfficial ? [
@@ -170,7 +171,7 @@ export function PostCard(Props: PostCardProps) {
 						{IsLong && <Link href={Href} className="mt-1 inline-flex min-h-8 items-center text-sm font-medium text-brand-ink hover:underline">{T("Read more")}</Link>}
 					</div>
 				)}
-				{Post.IsOfficial && !IsLinked && !IsLong && !Props.IsPreview && !Post.IsScheduled && !Post.IsMine && <ReadMarker PostId={Post.Id} />}
+				{Post.IsOfficial && !IsLinked && !IsLong && !Props.IsPreview && !Post.IsScheduled && !Post.IsMine && <ReadMarker PostId={Post.Id} Version={Post.Version} />}
 				{Post.IsOfficial && !IsLinked && !Props.IsPreview && !Post.CanTranslate && Post.Language !== T.Language && <p className="flex items-center gap-2 text-sm text-muted"><Languages className="size-4 shrink-0" aria-hidden />{Post.Language === "en" ? T("Written in English. Translation is not available here.") : T("Written in Slovak. Translation is not available here.")}</p>}
 				{Post.CanTranslate && !Props.IsPreview && (
 					<p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
@@ -197,6 +198,7 @@ export function PostCard(Props: PostCardProps) {
 			{!Props.IsPreview && (
 				<>
 					<ShareDialog Post={Post} Communities={Props.Communities} IsOpen={Open === "share"} OnClose={() => SetOpen(null)} />
+					{Post.IsOfficial && Post.CanEdit && <DeleteNotice Post={Post} IsOpen={Open === "delete"} OnClose={() => SetOpen(null)} OnConfirm={Delete} />}
 					<WhyDialog Post={Post} IsOpen={Open === "why"} OnClose={() => SetOpen(null)} />
 					<ReportDialog Target={{ PostId: Post.Id }} Person={IsOther ? { Id: Author.Id, Name } : null} CommunityId={Post.Community.Id} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 					<RemoveDialog Target={{ PostId: Post.Id }} IsOpen={Open === "remove"} OnClose={() => SetOpen(null)} OnDone={Leave} />

@@ -20,6 +20,7 @@ export default async function PlatformPage() {
 		{ Count: Queues.Claims, Text: T.Count(Queues.Claims, "{n} business claim", "{n} business claims"), Href: "/platform/businesses", Needs: 1 },
 		{ Count: Queues.Sponsorships, Text: T.Count(Queues.Sponsorships, "{n} sponsorship to review", "{n} sponsorships to review"), Href: "/platform/sponsorships", Needs: 1 },
 		{ Count: Queues.Ambassadors, Text: T.Count(Queues.Ambassadors, "{n} ambassador application", "{n} ambassador applications"), Href: "/platform/ambassadors", Needs: 1 },
+		{ Count: Queues.Pilots, Text: T.Count(Queues.Pilots, "{n} request for a pilot plan", "{n} requests for a pilot plan"), Href: "/platform/pilots", Needs: 2 },
 		{ Count: Queues.Failing, Text: T.Count(Queues.Failing, "{n} subscription with a failed payment", "{n} subscriptions with a failed payment"), Href: "/platform/subscriptions?show=failing", Needs: 2 },
 		{ Count: Queues.Webhooks, Text: T.Count(Queues.Webhooks, "{n} payment event with a problem", "{n} payment events with a problem"), Href: "/platform/subscriptions?show=webhooks", Needs: 2 },
 	].filter((Item) => Item.Count > 0 && Item.Needs <= Rank);

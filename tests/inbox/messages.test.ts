@@ -8,7 +8,7 @@ import { AnswerRequest, ClearThread, DeleteMessage, ListConversations, MarkThrea
 import type { Viewer } from "@/server/session";
 import { CountUnread } from "@/server/shell";
 
-import { MakeCommunity, MakeMember, MakeUser } from "../support/factory";
+import { Join, MakeCommunity, MakeMember, MakeUser } from "../support/factory";
 
 let Home: string;
 let Ana: Viewer;
@@ -123,6 +123,68 @@ describe("who may write to whom", () => {
 		await Send(Blocked.Receiver, Blocked.ConversationId, "Back again");
 		expect((await ReadThread(Blocked.Receiver, Blocked.ConversationId)).Messages.map((Item) => Item.Body)).toEqual(["Hello", "Hi", "Back again"]);
 		expect((await ReadThread(Blocked.Sender, Blocked.ConversationId)).Messages.filter((Item) => Item.IsSeen).map((Item) => Item.Body)).toEqual(["Hello"]);
+	});
+
+	describe("a declined request", () => {
+		const Decline = async (Count = 1) => {
+			const [Stranger, Receiver] = [await MakeUser(), await MakeMember(Home)];
+			const { ConversationId } = await Start(Stranger, Receiver);
+			await AnswerRequest(Receiver, ConversationId, false);
+			for (let Sent = 1; Sent < Count; Sent++) await Send(Stranger, ConversationId, `Unseen ${Sent}`);
+			return { Stranger, Receiver, ConversationId };
+		};
+		const Bodies = async (Reader: Viewer, ConversationId: string) => (await ReadThread(Reader, ConversationId)).Messages.map((Item) => Item.Body);
+
+		it("is lifted when both later share a community, without the earlier unseen messages", async () => {
+			for (const Write of [(From: Viewer, To: Viewer, _Id: string) => Start(From, To, { Body: "We are neighbors now" }), (From: Viewer, _To: Viewer, Id: string) => Send(From, Id, "We are neighbors now")]) {
+				const { Stranger, Receiver, ConversationId } = await Decline(3);
+				await expect(Write(Stranger, Receiver, ConversationId)).rejects.toThrow("accept your request");
+				await Join(Stranger, Home);
+				expect((await ReadThread(Stranger, ConversationId)).IsPending).toBe(false);
+				expect((await ListConversations(Receiver)).Items).toHaveLength(0);
+				await Write(Stranger, Receiver, ConversationId);
+				expect((await ListConversations(Receiver)).Items.map((Item) => Item.Preview)).toEqual(["We are neighbors now"]);
+				expect(await Bodies(Receiver, ConversationId)).toEqual(["Hello", "We are neighbors now"]);
+				expect((await CountUnread(Receiver.Id)).Messages).toBe(1);
+			}
+		});
+
+		it("comes back as a request for someone who takes no messages", async () => {
+			const { Stranger, Receiver, ConversationId } = await Decline(3);
+			await Allow(Receiver, "nobody");
+			await Join(Stranger, Home);
+			await Start(Stranger, Receiver, { Body: "Again" });
+			expect((await ListConversations(Receiver, "requests")).Items.map((Item) => Item.Id)).toEqual([ConversationId]);
+			expect((await ReadThread(Stranger, ConversationId)).IsPending).toBe(true);
+		});
+
+		it("is lifted when the person who declined writes first, in any conversation", async () => {
+			const { Stranger, Receiver, ConversationId } = await Decline(2);
+			const Lamp = { ListingId: await MakeListing(Receiver) };
+			const Second = await Start(Receiver, Stranger, { Body: "About the lamp", Context: Lamp }).catch(() => Start(Receiver, Stranger, { Body: "About the lamp" }));
+			expect(Second.ConversationId).not.toBe(ConversationId);
+			await Send(Stranger, ConversationId, "Thank you");
+			expect(await Bodies(Receiver, ConversationId)).toEqual(["Hello", "Thank you"]);
+		});
+
+		it("stays when they already shared a community at the time", async () => {
+			const Receiver = await MakeMember(Home);
+			await Allow(Receiver, "requests");
+			const { ConversationId } = await Start(Ana, Receiver);
+			await AnswerRequest(Receiver, ConversationId, false);
+			await Send(Ana, ConversationId, "Hello?");
+			expect(await Bodies(Receiver, ConversationId)).toEqual(["Hello"]);
+			expect((await ReadThread(Ana, ConversationId)).IsPending).toBe(true);
+		});
+
+		it("does not get past a block", async () => {
+			const { Stranger, Receiver, ConversationId } = await Decline(1);
+			await Db.insert(Tables.Blocks).values({ BlockerId: Receiver.Id, BlockedId: Stranger.Id });
+			await Join(Stranger, Home);
+			await Send(Stranger, ConversationId, "Hello?");
+			expect(await Bodies(Receiver, ConversationId)).toEqual(["Hello"]);
+			expect((await CountUnread(Receiver.Id)).Messages).toBe(0);
+		});
 	});
 
 	it("keeps an old conversation usable after a request about something else was declined", async () => {

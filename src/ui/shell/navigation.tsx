@@ -150,7 +150,7 @@ export function TopBar(Props: { Person: Person }) {
 	const T = useT();
 	const Unread = useUnread();
 	return (
-		<header className="sticky top-0 z-30 flex h-[calc(var(--bar-height)+env(safe-area-inset-top))] items-center short:static gap-1 border-b border-line bg-canvas px-2 pt-[env(safe-area-inset-top)] lg:hidden">
+		<header data-top-bar className="sticky top-0 z-30 flex h-[calc(var(--bar-height)+env(safe-area-inset-top))] items-center short:static gap-1 border-b border-line bg-canvas px-2 pt-[env(safe-area-inset-top)] lg:hidden">
 			<div className="min-w-0 flex-1 max-w-72"><CommunitySwitcher IsCompact /></div>
 			<div className="ml-auto flex shrink-0 items-center">
 				<Link href="/search" aria-label={T("Search")} className="flex size-[min(2.75rem,12.5vw)] items-center justify-center rounded-md text-muted"><Search className="size-[min(1.25rem,6vw)]" /></Link>

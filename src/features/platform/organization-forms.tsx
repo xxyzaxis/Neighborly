@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { AddColleagueAction, CreateOrganizationAction, DeleteOrganizationAction, LinkCommunityAction, RemoveColleagueAction, SearchColleaguesAction, SetColleagueRoleAction, UnlinkCommunityAction, UpdateOrganizationAction } from "@/app/(app)/organizations/actions";
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { OrganizationKinds, type OrganizationKind } from "@/lib/catalog";
 import { Button } from "@/ui/button";
@@ -19,11 +20,13 @@ export function OrganizationForm(Props: { Slug?: string; Name?: string; Kind?: O
 	const Router = useRouter();
 	const { Run, IsWorking, ErrorFor } = useAction();
 	const [Values, SetValues] = useState({ Name: Props.Name ?? "", Kind: Props.Kind ?? ("property_manager" as OrganizationKind), Description: Props.Description ?? "" });
+	const Saved = useBase(Values);
 	return (
 		<form className="max-w-lg space-y-5" onSubmit={async (Event) => {
 			Event.preventDefault();
 			if (Props.Slug) {
-				const Outcome = await Run(() => UpdateOrganizationAction(Props.Slug!, Values), { Success: T("Saved") });
+				const Outcome = await Run(() => UpdateOrganizationAction(Props.Slug!, Values, Saved.Base), { Success: T("Saved") });
+				Saved.Check(Outcome);
 				if (Outcome.Ok) Props.OnDone?.();
 				return;
 			}
@@ -33,6 +36,7 @@ export function OrganizationForm(Props: { Slug?: string; Name?: string; Kind?: O
 			<Field Label={T("Name of the organization")} Error={ErrorFor("Name")} Hint={Props.IsVerified ? T("If you change the name or the kind, the organization has to be verified again.") : undefined}><Input value={Values.Name} maxLength={80} required autoComplete="organization" onChange={(Event) => SetValues({ ...Values, Name: Event.target.value })} /></Field>
 			<Field Label={T("Kind")} Error={ErrorFor("Kind")}><Select value={Values.Kind} onChange={(Event) => SetValues({ ...Values, Kind: Event.target.value as OrganizationKind })}>{Object.entries(OrganizationKinds).map(([Key, Label]) => <option key={Key} value={Key}>{T(Label)}</option>)}</Select></Field>
 			<Field Label={T("What it looks after")} IsOptional={T("optional")} Error={ErrorFor("Description")}><Textarea value={Values.Description} maxLength={500} onChange={(Event) => SetValues({ ...Values, Description: Event.target.value })} /></Field>
+			<ConflictNotice Current={Saved.Conflict} Mine={Values} OnKeep={Saved.Keep} Labels={{ Name: T("Name of the organization"), Kind: { Label: T("Kind"), Show: (Value) => T(OrganizationKinds[Value as OrganizationKind]) }, Description: T("What it looks after") }} />
 			<Button Kind="primary" type="submit" IsLoading={IsWorking}>{Props.Slug ? T("Save") : T("Create organization")}</Button>
 		</form>
 	);
@@ -130,7 +134,11 @@ export function ColleagueMenu(Props: { Slug: string; Person: { Id: string; Name:
 	const Router = useRouter();
 	const { Run } = useAction();
 	const [IsRemoving, SetIsRemoving] = useState(false);
-	const Set = (Role: "member" | "admin" | "owner") => Run(() => SetColleagueRoleAction(Props.Slug, Props.Person.Id, Role), { Success: T("Role changed") });
+	const [Wanted, SetWanted] = useState<"member" | "admin" | "owner" | null>(null);
+	const Set = (Role: "member" | "admin" | "owner") => {
+		if (Role !== Props.Person.Role) SetWanted(Role);
+	};
+	const Explain = { member: T("They see the portal and its numbers, and lose access to people, links, and billing."), admin: T("They can manage people, links, and billing."), owner: T("They get the same rights as you, including deleting the organization. They can also remove you.") };
 	if (!Props.IsOwner && !Props.CanRemove) return <span className="size-9" />;
 	return (
 		<>
@@ -142,6 +150,7 @@ export function ColleagueMenu(Props: { Slug: string; Person: { Id: string; Name:
 					{ Label: Props.IsSelf ? T("Leave the organization") : T("Remove"), IsDangerous: true, OnSelect: () => SetIsRemoving(true) },
 				]}
 			/>
+			<ConfirmDialog IsOpen={Wanted !== null} OnClose={() => SetWanted(null)} Title={T("Change the role of {name}?", { name: Props.Person.Name })} Description={Props.IsSelf ? T("This is your own role. You may lose rights that only another owner can give back.") : Explain[Wanted ?? "member"]} ConfirmLabel={T("Change role")} OnConfirm={() => Run(() => SetColleagueRoleAction(Props.Slug, Props.Person.Id, Wanted!), { Success: T("Role changed") })} />
 			<ConfirmDialog IsOpen={IsRemoving} OnClose={() => SetIsRemoving(false)} Title={Props.IsSelf ? T("Leave the organization?") : T("Remove {name}?", { name: Props.Person.Name })} Description={T("Roles in the communities themselves do not change.")} ConfirmLabel={Props.IsSelf ? T("Leave") : T("Remove")} IsDangerous OnConfirm={async () => {
 				const Outcome = await Run(() => RemoveColleagueAction(Props.Slug, Props.Person.Id));
 				if (Outcome.Ok && Props.IsSelf) Router.push("/organizations");

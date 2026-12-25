@@ -13,7 +13,7 @@ export async function RunAction<Data>(Work: () => Promise<Data>): Promise<Result
 	} catch (Caught) {
 		unstable_rethrow(Caught);
 		const T = await GetT();
-		if (Caught instanceof AppError) return { Ok: false, Error: T(Caught.message, Caught.Params), Code: Caught.Code, Field: Caught.Field };
+		if (Caught instanceof AppError) return { Ok: false, Error: T(Caught.message, Caught.Params), Code: Caught.Code, Field: Caught.Field, ...(Caught.Details ? { Details: Caught.Details } : {}) };
 		if (Caught instanceof ZodError) {
 			const Issue = Caught.issues[0];
 			return { Ok: false, Error: T(Issue?.message ?? "Check the form and try again."), Code: "invalid", Field: Issue?.path.join(".") };

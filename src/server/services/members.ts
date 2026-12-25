@@ -11,6 +11,7 @@ import { HasRole, NotBlocked, RequireMember, RequireWriter, type Role } from "..
 import { GetCommunityPlan } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
 import { EndSeat, ForgetFormer, HomeInput, RevokeInvitationsOf } from "./admission";
 import { EndActivity } from "./departure";
 import { FoldText } from "./places";
@@ -113,7 +114,7 @@ export async function DecideRequests(Actor: Viewer, CommunityId: string, UserIds
 			} else await EndSeat(Connection, CommunityId, Row.Id, "declined", Text);
 		}
 		if (Changed.length === 0) throw new AppError("Someone else has already answered this request.", "conflict");
-		for (const Row of Changed) await Audit(Actor.Id, IsApproved ? "member.approved" : "member.declined", { CommunityId, TargetType: "user", TargetId: Row.Id, Data: { UserId: Row.Id, IsVerified: IsApproved && IsVerified } }, Connection);
+		for (const Row of Changed) await Audit(Actor.Id, IsApproved ? (IsVerified ? "member.approved_verified" : "member.approved") : "member.declined", { CommunityId, TargetType: "user", TargetId: Row.Id, Data: { UserId: Row.Id, IsVerified: IsApproved && IsVerified } }, Connection);
 		const Told = Changed.map((Row) => Row.Id);
 		if (IsApproved) {
 			await Notify(Told.filter((Id) => !Later.has(Id)), { Kind: "membership", CommunityId, Template: "Welcome. You are now a member of {community}.", Params: { community: Community.Name }, Href: `/c/${Community.Slug}` }, Connection);
@@ -122,7 +123,7 @@ export async function DecideRequests(Actor: Viewer, CommunityId: string, UserIds
 	});
 }
 
-export async function SetHome(Actor: Viewer, CommunityId: string, UserId: string, Raw: HomeInput) {
+export async function SetHome(Actor: Viewer, CommunityId: string, UserId: string, Raw: HomeInput, Before?: Base) {
 	const { Membership } = await RequireWriter(Actor, CommunityId, "moderator");
 	const Home = HomeInput.parse(Raw);
 	await RateLimit(`members:${Actor.Id}`, 300, 3600);
@@ -130,6 +131,7 @@ export async function SetHome(Actor: Viewer, CommunityId: string, UserId: string
 		const Seat = await LoadSeat(Connection, CommunityId, UserId);
 		if (Seat.Status === "banned") throw new AppError("This person is not a member anymore.", "conflict");
 		if (UserId !== Actor.Id && Seat.Role !== "member" && HasRole(Seat.Role, Membership.Role) && Membership.Role !== "owner") throw new AppError("You cannot act on someone with the same or a higher role.", "forbidden");
+		RequireUnchanged(Before, { Flat: Seat.Flat, Entrance: Seat.Entrance });
 		await Connection.update(Tables.Memberships).set(Home).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId)));
 		await Audit(Actor.Id, "member.home_changed", { CommunityId, TargetType: "user", TargetId: UserId, Data: { UserId } }, Connection);
 	});

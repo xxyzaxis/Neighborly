@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { Button, IconButton } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
@@ -19,13 +20,16 @@ export function PhotosForm(Props: { BusinessId: string; LogoId: string | null; C
 	const [LogoId, SetLogoId] = useState(Props.LogoId);
 	const [CoverId, SetCoverId] = useState(Props.CoverId);
 	const [GalleryIds, SetGalleryIds] = useState(Props.GalleryIds);
+	const Mine = { LogoId, CoverId, GalleryIds };
+	const Saved = useBase({ LogoId: Props.LogoId, CoverId: Props.CoverId, GalleryIds: Props.GalleryIds });
 	const { Run, IsWorking } = useAction();
 	return (
 		<div className="space-y-6">
 			<ImagePicker Label={T("Cover photo")} Hint={T("Wide photos work best.")} Limit={1} Value={CoverId ? [CoverId] : []} OnChange={(Next) => SetCoverId(Next[0] ?? null)} />
 			<ImagePicker Label={T("Logo")} Limit={1} Value={LogoId ? [LogoId] : []} OnChange={(Next) => SetLogoId(Next[0] ?? null)} />
 			<ImagePicker Label={T("Gallery")} Hint={T("{n} of {total} photos used", { n: GalleryIds.length, total: Props.Limit })} Limit={Props.Limit} Value={GalleryIds} OnChange={SetGalleryIds} />
-			<Button Kind="primary" IsLoading={IsWorking} onClick={() => Run(() => SavePhotos(Props.BusinessId, { LogoId, CoverId, GalleryIds }), { Success: T("Photos saved") })}>{T("Save photos")}</Button>
+			<ConflictNotice Current={Saved.Conflict} Mine={Mine} OnKeep={Saved.Keep} Labels={{ CoverId: { Label: T("Cover photo") }, LogoId: { Label: T("Logo") }, GalleryIds: { Label: T("Gallery") } }} />
+			<Button Kind="primary" IsLoading={IsWorking} onClick={async () => Saved.Check(await Run(() => SavePhotos(Props.BusinessId, Mine, Saved.Base), { Success: T("Photos saved") }), Mine)}>{T("Save photos")}</Button>
 		</div>
 	);
 }
@@ -37,6 +41,8 @@ export function ServicesForm(Props: { BusinessId: string; Initial: Service[]; Li
 	const NextKey = useRef(Props.Initial.length);
 	const [Rows, SetRows] = useState(() => Props.Initial.map((Item, Key) => ({ ...Item, Key })));
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
+	const Saved = useBase({ Services: Props.Initial });
+	const Mine = Rows.map(({ Key: _Key, ...Row }) => Row);
 	const Change = (Position: number, Changes: Partial<Service>) => SetRows((Before) => Before.map((Row, Index) => (Index === Position ? { ...Row, ...Changes } : Row)));
 	const Move = (Position: number, By: number) => SetRows((Before) => {
 		const Next = [...Before];
@@ -44,7 +50,11 @@ export function ServicesForm(Props: { BusinessId: string; Initial: Service[]; Li
 		return Next;
 	});
 	return (
-		<form noValidate onSubmit={(Event) => { Event.preventDefault(); void Run(() => SaveServices(Props.BusinessId, Rows.map(({ Key: _Key, ...Row }) => Row)), { Success: T("Services saved"), IsInline: true }); }}>
+		<form noValidate onSubmit={async (Event) => {
+			Event.preventDefault();
+			const Outcome = await Run(() => SaveServices(Props.BusinessId, Mine, Saved.Base), { Success: T("Services saved"), IsInline: true });
+			Saved.Check(Outcome, Outcome.Ok ? { Services: Outcome.Data } : undefined);
+		}}>
 			<ul className="divide-y divide-line border-t border-line">
 				{Rows.map((Row, Position) => (
 					<li key={Row.Key} className="flex gap-3 py-4">
@@ -62,7 +72,8 @@ export function ServicesForm(Props: { BusinessId: string; Initial: Service[]; Li
 				))}
 				{Rows.length === 0 && <li className="py-6 text-muted">{T("List what you do and what it costs. It answers the first question most people have.")}</li>}
 			</ul>
-			{Failure && <p role="alert" className="mb-3 text-sm text-danger">{Failure.Error}</p>}
+			<ConflictNotice Current={Saved.Conflict} Mine={{ Services: Mine }} OnKeep={Saved.Keep} Labels={{ Services: { Label: T("Services"), Show: (Value) => (Value as Service[]).map((Item) => [Item.Name, Item.PriceLabel].filter(Boolean).join(", ")).join("\n") } }} />
+			{Failure && !Saved.Conflict && <p role="alert" className="mb-3 text-sm text-danger">{Failure.Error}</p>}
 			<div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
 				<Button Icon={<Plus />} disabled={Rows.length >= Props.Limit} onClick={() => SetRows((Before) => [...Before, { Key: NextKey.current++, Name: "", Description: "", PriceLabel: "" }])}>{T("Add service")}</Button>
 				<Button type="submit" Kind="primary" IsLoading={IsWorking}>{T("Save services")}</Button>

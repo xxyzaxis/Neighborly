@@ -58,8 +58,9 @@ export default async function EscalationsPage(Props: { searchParams: Search }) {
 								</div>
 								<div className="space-y-3">
 									{Case.Person && <Link href={`/platform/users/${encodeURIComponent(Case.Person.Id)}`} className="flex items-center gap-2.5 hover:underline"><Avatar Name={Case.Person.Name} Image={Case.Person.Image} Size="sm" /><span className="min-w-0"><span className="block truncate font-medium">{Case.Person.Name}</span><span className="block text-sm text-muted">{Case.Prior.some((Item) => !Item.IsReversed) ? T.Count(Case.Prior.filter((Item) => !Item.IsReversed).length, "{n} earlier decision", "{n} earlier decisions") : Case.Prior.length > 0 ? T("Earlier decisions, all reversed") : T("No earlier decisions")}</span></span></Link>}
+									{Case.IsAccountDeleted && <p className="text-sm"><span className="block font-medium">{T("Deleted account")}</span><span className="text-muted">{T("The reported text is kept until 12 months after the case is closed.")}</span></p>}
 									{Case.Prior.length > 0 && <ul className="text-sm text-muted">{Case.Prior.slice(0, 3).map((Item) => <li key={Item.Id}>{ActionLabel(T, Item.Kind)} · {FormatDate(Item.CreatedAt, T.Language)}{Item.IsReversed && ` · ${T("reversed")}`}</li>)}</ul>}
-									{Filter === "open" && (Case.IsOwnReport ? <p className="text-sm text-muted">{T("You reported this yourself, so someone else has to decide.")}</p> : <EscalationButton ReportId={Case.Id} HasContent={Case.Kind !== "person" && !Case.IsDeleted} IsRemoved={Case.IsRemoved} HasPerson={Case.Person !== null} HasCommunity={Case.Community !== null} />)}
+									{Filter === "open" && (Case.IsOwnReport ? <p className="text-sm text-muted">{T("You reported this yourself, so someone else has to decide.")}</p> : <EscalationButton ReportId={Case.Id} HasContent={Case.Kind !== "person" && !Case.IsDeleted} IsRemoved={Case.IsRemoved} HasPerson={Case.Person !== null} HasCommunity={Case.Community !== null} IsAccountDeleted={Case.IsAccountDeleted} />)}
 								</div>
 							</div>
 						</li>

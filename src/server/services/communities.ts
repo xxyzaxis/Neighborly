@@ -14,6 +14,7 @@ import { FindMembership, HasRole, InAudience, NotBlocked, ReachesEntrance, Requi
 import { GetCommunityPlan, RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
 import { AdmitConfirmed, Admit, FindFormer, HomeInput, TellOfJoin } from "./admission";
 import { CountContributions, DeleteContributions, EndActivity } from "./departure";
 import { FoldText, GetPlace } from "./places";
@@ -73,6 +74,14 @@ export async function ListMine(Actor: Viewer) {
 		.where(and(eq(Tables.Memberships.UserId, Actor.Id), ne(Tables.Memberships.Status, "banned"), isNull(Tables.Communities.DeletedAt)))
 		.orderBy(sql`${Tables.Memberships.Status} = 'pending'`, sql`array_position(array['building','neighborhood','municipality','group']::community_kind[], ${Tables.Communities.Kind})`, Tables.Communities.Name)
 		.limit(200);
+}
+
+export async function ListWaitingRequests(Actor: Viewer, CommunityIds: string[]) {
+	if (CommunityIds.length === 0) return [];
+	return Db.select({ Id: Tables.Communities.Id, Slug: Tables.Communities.Slug, Name: Tables.Communities.Name, Total: sql<number>`(select count(*)::int from memberships w where w.community_id = ${Tables.Communities.Id} and w.status = 'pending' and not w.awaits_email)` })
+		.from(Tables.Memberships).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
+		.where(and(eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active"), ne(Tables.Memberships.Role, "member"), inArray(Tables.Communities.Id, CommunityIds), isNull(Tables.Communities.DeletedAt), sql`exists (select 1 from memberships w where w.community_id = ${Tables.Communities.Id} and w.status = 'pending' and not w.awaits_email)`))
+		.orderBy(Tables.Communities.Name).limit(5);
 }
 
 export async function FindCommunities(Actor: Viewer, Input: { Query?: string; PlaceId?: string | null; Kind?: string; Page?: number }) {
@@ -152,7 +161,8 @@ export async function MatchesDomain(Actor: Viewer, CommunityId: string, Connecti
 }
 
 export async function NotifyRequest(Actor: Viewer, Community: Pick<Community, "Id" | "Name" | "Slug">) {
-	await Notify(await ListMemberIds(Community.Id, "moderator"), { Kind: "membership", ActorId: Actor.Id, CommunityId: Community.Id, Template: "{actor} asked to join {community}.", Params: { actor: Actor.Name, community: Community.Name }, Href: `/c/${Community.Slug}/manage/members?view=requests`, GroupKey: `requests:${Community.Id}` });
+	const Others = await Db.$count(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Community.Id), eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, false), ne(Tables.Memberships.UserId, Actor.Id)));
+	await Notify(await ListMemberIds(Community.Id, "moderator"), { Kind: "membership", ActorId: Actor.Id, CommunityId: Community.Id, ...(Others > 0 ? { Template: "{actor} and others are waiting to join {community}. Requests to answer: {n}" } : { Template: "{actor} asked to join {community}." }), Params: { actor: Actor.Name, community: Community.Name, n: String(Others + 1) }, Href: `/c/${Community.Slug}/manage/members?view=requests`, GroupKey: `requests:${Community.Id}` });
 }
 
 const RequestNote = Line(300, "Keep the note under 300 characters.");
@@ -228,6 +238,9 @@ export async function CreateCommunity(Actor: Viewer, Raw: z.input<typeof CreateI
 	if (!Place && Input.Kind !== "group") throw new AppError("Choose a place from the list.", "invalid", "PlaceId");
 	await RateLimit(`community:${Actor.Id}`, 5, 86_400);
 	const Created = await Db.transaction(async (Connection) => {
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`found:${Actor.Id}`}))`);
+		const [Repeat] = await Connection.select().from(Tables.Communities).where(and(eq(Tables.Communities.CreatedBy, Actor.Id), eq(Tables.Communities.Name, Input.Name), eq(Tables.Communities.Kind, Input.Kind), eq(Tables.Communities.Description, Input.Description), eq(Tables.Communities.Rules, Input.Rules), isNull(Tables.Communities.DeletedAt), sql`${Tables.Communities.CreatedAt} > now() - interval '2 minutes'`)).limit(1);
+		if (Repeat) return Repeat;
 		const { Starters, ...Fields } = Input;
 		const Position = Place ? { Lat: Math.round(Place.Lat * 1000) / 1000, Lng: Math.round(Place.Lng * 1000) / 1000 } : {};
 		const [Row] = await Connection.insert(Tables.Communities).values({ ...Fields, PlaceId: Place?.Id ?? null, ...Position, Slug: await PickSlug(Connection, Input.Name), CreatedBy: Actor.Id }).returning();
@@ -289,7 +302,7 @@ export async function GetSettings(Actor: Viewer, CommunityId: string) {
 	};
 }
 
-export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z.input<typeof UpdateInput>) {
+export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z.input<typeof UpdateInput>, Before?: Base) {
 	const { Community, Membership } = await RequireWriter(Actor, CommunityId, "admin");
 	const { Domains, ...Input } = UpdateInput.parse(Raw);
 	await RateLimit(`community-edit:${Actor.Id}`, 60, 3600);
@@ -300,7 +313,14 @@ export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z
 	if (Domains?.some((Domain) => ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "seznam.cz", "email.cz", "azet.sk", "zoznam.sk", "centrum.sk", "centrum.cz", "post.sk", "pobox.sk", "atlas.sk", "gmx.com", "gmx.net", "aol.com"].includes(Domain))) throw new AppError("That is a public email service, so anyone could use it. Enter a domain that belongs to your organization.", "invalid", "Domains");
 	const Place = Changed.PlaceId ? await GetPlace(Changed.PlaceId) : null;
 	if (Changed.PlaceId && !Place) throw new AppError("Choose a place from the list.", "invalid", "PlaceId");
-	await Db.transaction(async (Connection) => {
+	const Sent = Object.keys({ ...Input, ...(Domains ? { Domains } : {}) });
+	const ReadState = async (Connection: Executor) => {
+		const [Row] = await Connection.select().from(Tables.Communities).where(eq(Tables.Communities.Id, CommunityId)).for("update");
+		const Rows = await Connection.select({ Domain: Tables.CommunityEmailDomains.Domain }).from(Tables.CommunityEmailDomains).where(eq(Tables.CommunityEmailDomains.CommunityId, CommunityId)).orderBy(Tables.CommunityEmailDomains.Domain);
+		return Object.fromEntries(Object.entries({ ...Row!, Domains: Rows.map((Item) => Item.Domain) }).filter(([Key]) => Sent.includes(Key)));
+	};
+	const Saved = await Db.transaction(async (Connection) => {
+		RequireUnchanged(Before, await ReadState(Connection));
 		const NewMedia = [Changed.LogoId, Changed.CoverId].filter((Id): Id is string => Boolean(Id));
 		await AttachMedia(Actor, NewMedia, "public", null, Connection);
 		const Position = Changed.PlaceId === undefined ? {} : { Lat: Place ? Math.round(Place.Lat * 1000) / 1000 : null, Lng: Place ? Math.round(Place.Lng * 1000) / 1000 : null };
@@ -312,8 +332,10 @@ export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z
 		}
 		const Fields = [...Object.keys(Changed), ...(Domains ? ["Domains"] : [])];
 		if (Fields.length > 0) await Audit(Actor.Id, "community.updated", { CommunityId, TargetType: "community", TargetId: CommunityId, Data: { Fields, ...(Changed.Privacy ? { From: Community.Privacy, To: Changed.Privacy } : {}) } }, Connection);
+		return ReadState(Connection);
 	});
 	if (Changed.Privacy === "public") await AdmitConfirmed();
+	return Saved;
 }
 
 export async function LeaveOrganization(Actor: Viewer, CommunityId: string) {
@@ -377,21 +399,21 @@ export async function ListUpcoming(Actor: Viewer, CommunityId: string, Limit = 2
 		.limit(Math.min(50, Limit));
 }
 
-export async function ListAnnouncements(Actor: Viewer, CommunityId: string, View: "live" | "scheduled" | "expired" = "live", Page = 0) {
+export async function ListAnnouncements(Actor: Viewer, CommunityId: string, View: "live" | "scheduled" | "expired" | "deleted" = "live", Page = 0) {
 	await RequireMember(Actor, CommunityId, "moderator");
-	const When = View === "scheduled" ? sql`${Tables.Posts.PublishAt} > now()` : View === "expired" ? sql`${Tables.Posts.PublishAt} <= now() and ${Tables.Posts.ExpiresAt} <= now()` : sql`${Tables.Posts.PublishAt} <= now() and (${Tables.Posts.ExpiresAt} is null or ${Tables.Posts.ExpiresAt} > now())`;
-	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Category: Tables.Posts.Category, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, AboutOn: Tables.Posts.AboutOn, Entrance: Tables.Posts.Entrance, RemindedAt: Tables.Posts.RemindedAt, Audience: sql<number>`(select count(*)::int from memberships m where ${InAudience(sql`m`, sql`posts`)})`, Reads: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and ${InAudience(sql`m`, sql`posts`)})`, Confirmed: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and r.acknowledged_at is not null and ${InAudience(sql`m`, sql`posts`)})` })
+	const When = View === "deleted" ? sql`${Tables.Posts.DeletedAt} > now() - interval '30 days'` : View === "scheduled" ? sql`${Tables.Posts.PublishAt} > now()` : View === "expired" ? sql`${Tables.Posts.PublishAt} <= now() and ${Tables.Posts.ExpiresAt} <= now()` : sql`${Tables.Posts.PublishAt} <= now() and (${Tables.Posts.ExpiresAt} is null or ${Tables.Posts.ExpiresAt} > now())`;
+	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Category: Tables.Posts.Category, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, DeletedAt: Tables.Posts.DeletedAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, AboutOn: Tables.Posts.AboutOn, Entrance: Tables.Posts.Entrance, RemindedAt: Tables.Posts.RemindedAt, Audience: sql<number>`(select count(*)::int from memberships m where ${InAudience(sql`m`, sql`posts`)})`, Reads: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and ${InAudience(sql`m`, sql`posts`)})`, Confirmed: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and r.acknowledged_at is not null and ${InAudience(sql`m`, sql`posts`)})` })
 		.from(Tables.Posts)
 		.leftJoin(Tables.user, eq(Tables.user.id, Tables.Posts.AuthorId))
-		.where(and(eq(Tables.Posts.CommunityId, CommunityId), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Posts.EventId), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), When))
-		.orderBy(View === "scheduled" ? Tables.Posts.PublishAt : desc(Tables.Posts.PublishAt))
+		.where(and(eq(Tables.Posts.CommunityId, CommunityId), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Posts.EventId), isNull(Tables.Posts.RemovedAt), View === "deleted" ? undefined : isNull(Tables.Posts.DeletedAt), When))
+		.orderBy(View === "scheduled" ? Tables.Posts.PublishAt : View === "deleted" ? desc(Tables.Posts.DeletedAt) : desc(Tables.Posts.PublishAt))
 		.limit(21)
 		.offset(Math.max(0, Page) * 20);
-	const Totals = await Db.execute<{ live: number; scheduled: number; expired: number }>(sql`
-		select (count(*) filter (where publish_at <= now() and (expires_at is null or expires_at > now())))::int as live, (count(*) filter (where publish_at > now()))::int as scheduled, (count(*) filter (where publish_at <= now() and expires_at <= now()))::int as expired
-		from posts where community_id = ${CommunityId} and is_official and event_id is null and removed_at is null and deleted_at is null`);
+	const Totals = await Db.execute<{ live: number; scheduled: number; expired: number; deleted: number }>(sql`
+		select (count(*) filter (where deleted_at is null and publish_at <= now() and (expires_at is null or expires_at > now())))::int as live, (count(*) filter (where deleted_at is null and publish_at > now()))::int as scheduled, (count(*) filter (where deleted_at is null and publish_at <= now() and expires_at <= now()))::int as expired, (count(*) filter (where deleted_at > now() - interval '30 days'))::int as deleted
+		from posts where community_id = ${CommunityId} and is_official and event_id is null and removed_at is null`);
 	const Total = Totals.rows[0]!;
-	return { Rows: Rows.slice(0, 20).map((Row) => ({ ...Row, Body: Row.Body.slice(0, 200) })), HasMore: Rows.length > 20, Counts: { Live: Total.live, Scheduled: Total.scheduled, Expired: Total.expired } };
+	return { Rows: Rows.slice(0, 20).map((Row) => ({ ...Row, Body: Row.Body.slice(0, 200) })), HasMore: Rows.length > 20, Counts: { Live: Total.live, Scheduled: Total.scheduled, Expired: Total.expired, Deleted: Total.deleted } };
 }
 
 export async function ChangeAnnouncement(Actor: Viewer, PostId: string, Change: "end" | "delete" | "publish") {
@@ -400,6 +422,7 @@ export async function ChangeAnnouncement(Actor: Viewer, PostId: string, Change: 
 	await RequireWriter(Actor, Post.CommunityId, "moderator");
 	const IsScheduled = Post.PublishAt > new Date();
 	if ((Change === "delete" || Change === "publish") && !IsScheduled) throw new AppError("This announcement is already published. You can end it instead.", "conflict");
+	if (Change === "end" && Post.ExpiresAt && Post.ExpiresAt <= new Date()) return;
 	if (Change === "end" && IsScheduled) throw new AppError("This announcement is not published yet.", "conflict");
 	const Changes = { end: { ExpiresAt: new Date(), PinnedAt: null }, delete: { DeletedAt: new Date() }, publish: { PublishAt: new Date() } }[Change];
 	await Db.update(Tables.Posts).set(Changes).where(eq(Tables.Posts.Id, Post.Id));
@@ -409,8 +432,10 @@ export async function ChangeAnnouncement(Actor: Viewer, PostId: string, Change: 
 
 const ManyInput = z.object({
 	CommunityIds: z.array(z.uuid()).min(1, "Choose at least one community.").max(200),
-	Title: z.string().trim().min(3, "Give the announcement a title.").max(120, "Keep the title under 120 characters."),
-	Body: z.string().trim().min(1, "Write the announcement.").max(5000, "Keep the announcement under 5000 characters."),
+	Title: z.string().trim().min(3, "Give the announcement a title.").max(140, "Keep the title under 140 characters."),
+	Body: z.string().trim().max(8000, "Keep the text under 8,000 characters.").default(""),
+	Category: z.enum(["announcement", "safety"]).default("announcement"),
+	CommentsEnabled: z.boolean().default(true),
 	Priority: z.enum(["normal", "important", "urgent"]).default("normal"),
 	PublishAt: z.coerce.date().nullable().default(null),
 	ExpiresAt: z.coerce.date().nullable().default(null),
@@ -436,9 +461,13 @@ export async function PublishToMany(Actor: Viewer, Raw: z.input<typeof ManyInput
 	}
 	await RateLimit(`announce-many:${Actor.Id}`, 20, 86_400);
 	const Created = await Db.transaction(async (Connection) => {
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`announce:${Actor.Id}`}))`);
+		const [Repeat] = await Connection.select({ Id: Tables.Posts.Id }).from(Tables.Posts).where(and(eq(Tables.Posts.AuthorId, Actor.Id), inArray(Tables.Posts.CommunityId, Ids), eq(Tables.Posts.Title, Input.Title), eq(Tables.Posts.Body, Input.Body), isNull(Tables.Posts.DeletedAt), sql`${Tables.Posts.CreatedAt} > now() - interval '10 minutes'`)).limit(1);
+		if (Repeat) return [];
+		const BatchId = Ids.length > 1 ? crypto.randomUUID() : null;
 		await AttachMedia(Actor, Input.MediaIds, "community", Ids[0]!, Connection);
 		await AttachMedia(Actor, Input.DocumentIds, "community", Ids[0]!, Connection, true);
-		const Posts = await Connection.insert(Tables.Posts).values(Ids.map((CommunityId) => ({ CommunityId, AuthorId: Actor.Id, Category: "announcement" as const, IsOfficial: true, Language: Actor.Language, Title: Input.Title, Body: Input.Body, Priority: Input.Priority, PublishAt: Input.PublishAt ?? new Date(), ExpiresAt: Input.ExpiresAt, AboutOn: Input.AboutOn }))).returning({ Id: Tables.Posts.Id, CommunityId: Tables.Posts.CommunityId });
+		const Posts = await Connection.insert(Tables.Posts).values(Ids.map((CommunityId) => ({ CommunityId, AuthorId: Actor.Id, BatchId, Category: Input.Category, CommentsEnabled: Input.CommentsEnabled, IsOfficial: true, Language: Actor.Language, Title: Input.Title, Body: Input.Body, Priority: Input.Priority, PublishAt: Input.PublishAt ?? new Date(), ExpiresAt: Input.ExpiresAt, AboutOn: Input.AboutOn }))).returning({ Id: Tables.Posts.Id, CommunityId: Tables.Posts.CommunityId });
 		if (Input.MediaIds.length > 0) await Connection.insert(Tables.PostMedia).values(Posts.flatMap((Post) => Input.MediaIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position }))));
 		if (Input.DocumentIds.length > 0) await Connection.insert(Tables.PostDocuments).values(Posts.flatMap((Post) => Input.DocumentIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position }))));
 		for (const Post of Posts) await Audit(Actor.Id, "announcement.published", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id, Data: { Title: Input.Title, Communities: Ids.length } }, Connection);

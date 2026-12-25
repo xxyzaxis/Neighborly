@@ -88,6 +88,7 @@ async function CanRead(Item: typeof Tables.Media.$inferSelect, Reader: Viewer | 
 	if (Item.Scope === "public") return true;
 	if (!Reader) return false;
 	if (Item.OwnerId === Reader.Id) return true;
+	if (await IsReported(Item.Id, Reader.Id)) return true;
 	if (Item.Scope === "community" && !Item.ScopeId) return Reader.PlatformRole !== "user" || (await IsAcquainted(Reader.Id, Item));
 	if ((Reader.PlatformRole === "moderator" || Reader.PlatformRole === "admin") && (await IsEscalated(Item.Id))) return true;
 	if (Item.Scope === "community" && Item.ScopeId) {
@@ -118,6 +119,11 @@ async function IsInReadablePost(MediaId: string, ReaderId: string) {
 	const Found = await Db.execute(sql`
 		select 1 from post_media x join posts on posts.id = x.post_id join communities c on c.id = posts.community_id join memberships m on m.community_id = posts.community_id and m.user_id = ${ReaderId} and m.status = 'active'
 		where x.media_id = ${MediaId} and posts.is_official and c.deleted_at is null and posts.removed_at is null and posts.deleted_at is null and (posts.publish_at <= now() or m.role <> 'member') and ${ReachesEntrance(ReaderId)} limit 1`);
+	return Found.rows.length > 0;
+}
+
+async function IsReported(MediaId: string, ReaderId: string) {
+	const Found = await Db.execute(sql`select 1 from reports r join memberships m on m.community_id = r.community_id and m.user_id = ${ReaderId} and m.status = 'active' and m.role <> 'member' where r.snapshot -> 'MediaIds' ? ${MediaId}::text and r.target_user_id is distinct from ${ReaderId} limit 1`);
 	return Found.rows.length > 0;
 }
 

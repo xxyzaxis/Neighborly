@@ -1,7 +1,9 @@
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { ConfirmEmail } from "@/features/account/confirm-email";
+import { SafeNext, WithNext } from "@/features/account/next";
 import { Pwa } from "@/features/inbox/pwa";
 import { Opened } from "@/features/inbox/opened";
 import { GetT } from "@/server/i18n";
@@ -15,7 +17,7 @@ import { UnreadProvider } from "@/ui/shell/unread";
 
 export default async function AppLayout(Props: { children: ReactNode }) {
 	const Viewer = await RequirePageViewer();
-	if (!Viewer.OnboardedAt) redirect("/onboarding");
+	if (!Viewer.OnboardedAt) redirect(WithNext("/onboarding", SafeNext((await headers()).get("x-path"))));
 	const [T, Scope, Unread] = await Promise.all([GetT(), GetScope(Viewer.Id), CountUnread(Viewer.Id)]);
 	const Communities = Scope.Communities.map((Community) => ({ Id: Community.Id, Slug: Community.Slug, Name: Community.Name, Kind: Community.Kind, LogoId: Community.LogoId, CanManage: Community.Role !== "member" }));
 	const Person = { Id: Viewer.Id, Name: Viewer.Name, Image: Viewer.Image, IsPlatform: Viewer.PlatformRole !== "user", Theme: Viewer.Theme };

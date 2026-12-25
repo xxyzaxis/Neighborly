@@ -7,7 +7,7 @@ import { useT } from "@/i18n/client";
 import { Cx } from "@/ui/cx";
 import { Select } from "@/ui/form";
 
-type Counts = { Claims: number; Sponsorships: number; Escalations: number; Appeals: number; Tickets: number; Ambassadors: number; Failing: number };
+type Counts = { Claims: number; Sponsorships: number; Escalations: number; Appeals: number; Tickets: number; Ambassadors: number; Failing: number; Pilots: number };
 
 export function PlatformNav(Props: { Role: "support" | "moderator" | "admin"; Counts: Counts }) {
 	const T = useT();
@@ -30,6 +30,7 @@ export function PlatformNav(Props: { Role: "support" | "moderator" | "admin"; Co
 		{ Label: T("Money"), Items: [
 			{ Label: T("Revenue"), Href: "/platform/revenue", Needs: 2, Count: 0 },
 			{ Label: T("Subscriptions"), Href: "/platform/subscriptions", Needs: 2, Count: Props.Counts.Failing },
+			{ Label: T("Pilots"), Href: "/platform/pilots", Needs: 2, Count: Props.Counts.Pilots },
 			{ Label: T("Sponsorships"), Href: "/platform/sponsorships", Needs: 1, Count: Props.Counts.Sponsorships },
 		] },
 		{ Label: T("System"), Items: [

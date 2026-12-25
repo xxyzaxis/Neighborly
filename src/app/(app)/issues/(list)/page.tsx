@@ -10,6 +10,7 @@ import { IssueTrack } from "@/features/market/issue-track";
 import { MakeHref } from "@/features/market/labels";
 import { First } from "@/features/market/load";
 import { IssueCategories } from "@/lib/catalog";
+import { DayAsDate } from "@/lib/zoned";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { ListIssues } from "@/server/services/issues";
@@ -18,7 +19,7 @@ import { LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { Empty, PageHeader, Picture, Tabs } from "@/ui/display";
 import { InCommunity } from "@/ui/shell/place";
-import { Ago } from "@/ui/time";
+import { Ago, FormatDate } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Reported issues") };
@@ -31,7 +32,9 @@ export default async function IssuesPage(Props: { searchParams: Promise<Record<s
 	const Chosen = Scope.Communities.find((Item) => Item.Id === Query.community);
 	const State = Query.state === "closed" ? "closed" : "open";
 	const Page = Math.max(1, Number.parseInt(Query.page ?? "1", 10) || 1);
-	const Found = await ListIssues(Viewer, { CommunityIds: Chosen ? [Chosen.Id] : Scope.Ids, State, Category: Query.category as "other", Page });
+	const Found = await ListIssues(Viewer, { CommunityIds: Chosen ? [Chosen.Id] : Scope.Ids, State, Category: Query.category as "other", Show: Query.show as "overdue", Page });
+	const RunsAny = Scope.Communities.some((Item) => Item.Role !== "member" && (!Chosen || Item.Id === Chosen.Id));
+	const Show = RunsAny && (Query.show === "overdue" || Query.show === "mine") ? Query.show : undefined;
 	const At = (Values: Record<string, string | undefined>) => MakeHref("/issues", { ...Query, page: undefined, ...Values });
 	const Points = Found.Items.flatMap((Issue) => (Issue.Lat === null || Issue.Lng === null ? [] : [{ Id: Issue.Id, Kind: "issue" as const, Lat: Issue.Lat, Lng: Issue.Lng, Title: Issue.Title, Subtitle: Issue.Location, Href: `/issues/${Issue.Id}`, MediaId: Issue.CoverId }]));
 	return (
@@ -46,7 +49,8 @@ export default async function IssuesPage(Props: { searchParams: Promise<Record<s
 						const Icon = IssueIcons[Key as keyof typeof IssueIcons];
 						return { Label: T(Label), Href: At({ category: Key }), IsOn: Query.category === Key, Icon: <Icon aria-hidden /> };
 					})]} />
-					{Found.Items.length === 0 ? (
+					{RunsAny && State === "open" && <Chips Label={T("For the team")} className="mt-2" Items={[{ Label: T("All reports"), Href: At({ show: undefined }), IsOn: !Show }, { Label: `${T("Past their date")} (${Found.OverdueCount})`, Href: At({ show: "overdue" }), IsOn: Show === "overdue" }, { Label: `${T("Mine to finish")} (${Found.MineCount})`, Href: At({ show: "mine" }), IsOn: Show === "mine" }]} />}
+					{Found.Items.length === 0 && Show ? <p className="border-y border-line py-6 text-muted">{Show === "overdue" ? T("Nothing is past its date.") : T("No open report is yours.")}</p> : Found.Items.length === 0 ? (
 						<Empty Icon={State === "open" ? <CircleCheckBig /> : <TriangleAlert />} Title={State === "open" ? T("Nothing broken, as far as we know") : T("Nothing closed yet")} Text={State === "open" ? T("Seen a dark lamp or an overflowing bin? A report with a photo takes a minute.") : T("Resolved reports will stay here, so everyone can see what got fixed.")} Action={State === "open" ? <LinkButton href={Chosen ? `/issues/new?community=${Chosen.Id}` : "/issues/new"}>{T("Report an issue")}</LinkButton> : undefined} />
 					) : (
 						<ul className="divide-y divide-line">
@@ -59,6 +63,7 @@ export default async function IssuesPage(Props: { searchParams: Promise<Record<s
 											<h2 lang={DetectLanguage(Issue.Title, T.Language)} className="mt-0.5 text-base"><Link href={`/issues/${Issue.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Issue.Title}</Link></h2>
 											<IssueTrack T={T} Status={Issue.Status} ForwardedTo={Issue.ForwardedTo} className="mt-2.5" />
 											<p className="mt-1.5 text-sm text-muted">{T("Last change")} <Ago Value={Issue.ChangedAt} Language={T.Language} />{Scope.Ids.length > 1 && <> · {Issue.CommunityName}</>}</p>
+											{(Issue.Assignee || Issue.DueOn) && <p className={Cx("mt-0.5 text-sm", Issue.IsOverdue ? "font-medium text-danger" : "text-muted")}>{[Issue.Assignee, Issue.DueOn && T("finish by {date}", { date: FormatDate(DayAsDate(Issue.DueOn), T.Language) })].filter(Boolean).join(" · ")}</p>}
 										</div>
 										{Issue.CoverId && <Picture MediaId={Issue.CoverId} Alt="" Width={480} className="size-20 shrink-0 rounded-md bg-sunken object-cover sm:size-24" />}
 									</li>

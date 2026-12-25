@@ -51,7 +51,7 @@ describe("names of verified businesses", () => {
 	it("keeps the old name live until staff decides, and records every step", async () => {
 		const Shop = await MakeBusiness();
 		const Fake = "Lipová Town Office";
-		expect(await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Name: Fake, Category: "health", Description: "New text" }))).toEqual({ IsWaiting: true });
+		expect(await UpdateBusiness(Owner, Shop.Id, Form(Shop, { Name: Fake, Category: "health", Description: "New text" }))).toMatchObject({ IsWaiting: true });
 		expect(await Load(Shop.Id)).toMatchObject({ Name: Shop.Name, Category: "repair", Description: "New text" });
 		await expect(ListChanges(Owner)).rejects.toMatchObject({ Code: "not_found" });
 		const Waiting = (await ListChanges(Admin)).find((Item) => Item.Name === Fake)!;
@@ -73,7 +73,7 @@ describe("names of verified businesses", () => {
 		await UpdateBusiness(Moderator, Shop.Id, Form(Shop, { Name: "Mine now" }));
 		const Waiting = (await ListChanges(Moderator)).find((Item) => Item.Name === "Mine now")!;
 		await expect(DecideChange(Moderator, Waiting.Id, { IsApproved: true })).rejects.toMatchObject({ Code: "forbidden" });
-		expect(await UpdateBusiness(Moderator, Shop.Id, Form(Shop))).toEqual({ IsWaiting: false });
+		expect(await UpdateBusiness(Moderator, Shop.Id, Form(Shop))).toMatchObject({ IsWaiting: false });
 		expect((await ListChanges(Admin)).some((Item) => Item.Id === Waiting.Id)).toBe(false);
 	});
 	it("flags the name of a verified community", async () => {

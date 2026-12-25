@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert, CircleCheck, X } from "lucide-react";
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useT } from "@/i18n/client";
 import type { Result } from "@/server/errors";
@@ -49,21 +49,52 @@ export function FocusProblem(Scope: ParentNode) {
 	}, 50);
 }
 
+const Sent = new WeakMap<EventTarget, { At: number; Working: number }>();
+
+function StopRepeat(Event: SubmitEvent) {
+	const Form = Event.target!;
+	const Last = Sent.get(Form);
+	const Now = performance.now();
+	if (Last && (Last.Working > 0 || Now - Last.At < 400)) {
+		Event.preventDefault();
+		Event.stopImmediatePropagation();
+	} else Sent.set(Form, { At: Now, Working: 0 });
+}
+
+function HoldForm() {
+	const Form = document.activeElement?.closest("form");
+	const Entry = Form && Sent.get(Form);
+	if (!Entry || performance.now() - Entry.At > 1000) return () => {};
+	Entry.Working++;
+	return () => {
+		Entry.Working--;
+	};
+}
+
 export function ToastProvider(Props: { children: ReactNode }) {
 	const T = useT();
 	const [Toasts, SetToasts] = useState<Toast[]>([]);
 	const NextId = useRef(1);
+	useEffect(() => {
+		const Forget = (Event: SubmitEvent) => void (Event.defaultPrevented || Sent.delete(Event.target!));
+		document.addEventListener("submit", StopRepeat, true);
+		document.addEventListener("submit", Forget);
+		return () => {
+			document.removeEventListener("submit", StopRepeat, true);
+			document.removeEventListener("submit", Forget);
+		};
+	}, []);
 	const Dismiss = (Id: number) => SetToasts((All) => All.filter((Item) => Item.Id !== Id));
 	const ShowToast = useCallback<Show>((Text, Options) => {
 		Announce(Text);
 		const Id = NextId.current++;
-		SetToasts((All) => [...All.slice(-2), { Id, Text, Kind: Options?.Kind ?? "success", Action: Options?.Action }]);
+		SetToasts((All) => [...All.filter((Item) => (Item.Action || Item.Kind === "error") && Item.Text !== Text).slice(-1), { Id, Text, Kind: Options?.Kind ?? "success", Action: Options?.Action }]);
 		setTimeout(() => Dismiss(Id), Options?.Action || Options?.Kind === "error" ? 8000 : 4500);
 	}, []);
 	return (
 		<Context value={ShowToast}>
 			{Props.children}
-			<div popover="manual" ref={(Element) => { if (Element && Toasts.length > 0 && !Element.matches(":popover-open")) Element.showPopover(); }} className="pointer-events-none fixed inset-x-0 top-auto bottom-[calc(var(--bottom-bar)+1rem)] m-auto mb-0 flex w-full max-w-md flex-col gap-2 overflow-visible bg-transparent px-4 lg:bottom-6">
+			<div popover="manual" ref={(Element) => { if (Element && Toasts.length > 0 && !Element.matches(":popover-open")) Element.showPopover(); }} data-toasts className="pointer-events-none fixed inset-x-0 top-(--toast-top) m-auto mt-0 flex w-full max-w-md flex-col gap-2 overflow-visible bg-transparent px-4 lg:top-auto lg:bottom-6 lg:mt-auto lg:mb-0">
 				{Toasts.map((Item) => (
 					<div key={Item.Id} className="pointer-events-auto flex animate-rise items-center gap-3 rounded-md bg-ink py-2 pr-2 pl-3.5 text-sm text-canvas shadow-float">
 						{Item.Kind === "error" ? <CircleAlert className="size-4 shrink-0" aria-hidden /> : <CircleCheck className="size-4 shrink-0" aria-hidden />}
@@ -90,9 +121,10 @@ export function useAction() {
 	const Run = async <Data,>(Work: () => Promise<Result<Data>>, Options?: { Success?: string; Announce?: string; IsInline?: boolean }): Promise<Result<Data>> => {
 		const Scope = document.activeElement?.closest("form, dialog[open]") ?? document;
 		const Restore = KeepFocus();
+		const Release = HoldForm();
 		SetIsWorking(true);
 		SetFailure(null);
-		const Outcome = await Work().catch((Caught): Result<Data> => {
+		const Outcome = await Work().finally(Release).catch((Caught): Result<Data> => {
 			if (typeof Caught?.digest === "string" && Caught.digest.startsWith("NEXT_")) throw Caught;
 			return { Ok: false, Error: T("Could not reach Neighborly. Check your connection and try again."), Code: "network" };
 		});

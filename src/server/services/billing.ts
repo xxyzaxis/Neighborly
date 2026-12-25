@@ -14,9 +14,10 @@ import { AppError } from "../errors";
 import { Notify } from "../notify";
 import { LogError } from "../observability";
 import { RequireGoodStanding, RequireMember } from "../permissions";
-import { GetCommunityPlan } from "../plans";
+import { GetCommunityPlan, IsLive } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { GetPilotState } from "./pilots";
 
 export type PaidPlan = "pro" | "plus" | "organization" | "business_pro";
 export type Interval = "month" | "year";
@@ -27,7 +28,7 @@ type Row = typeof Tables.Subscriptions.$inferSelect;
 export const PlansFor: Record<BillingTarget["Kind"], PaidPlan[]> = { community: ["pro", "plus"], business: ["business_pro"], organization: ["organization"] };
 const PlansOnContract: Record<BillingTarget["Kind"], string[]> = { community: ["municipal"], business: [], organization: ["municipal"] };
 const ChoiceSchema = z.object({ Plan: z.enum(["pro", "plus", "organization", "business_pro"], "Choose a plan."), Interval: z.enum(["month", "year"], "Choose monthly or yearly billing.") });
-const TargetSchema = z.object({ Kind: z.enum(["community", "business", "organization"]), Id: z.uuid() });
+export const TargetSchema = z.object({ Kind: z.enum(["community", "business", "organization"]), Id: z.uuid() });
 
 let Client: Stripe | null = null;
 
@@ -83,7 +84,7 @@ export async function DescribeTarget(Target: BillingTarget, Connection: Executor
 	return Found ? { Name: Found.Name, Href: `/organizations/${Found.Slug}/billing` } : null;
 }
 
-async function RequirePayer(Actor: Viewer, Input: BillingTarget) {
+export async function RequirePayer(Actor: Viewer, Input: BillingTarget) {
 	const Target = TargetSchema.parse(Input);
 	const About = await DescribeTarget(Target);
 	if (!About) throw new AppError("Not found.", "not_found");
@@ -103,7 +104,7 @@ function TargetColumn(Target: BillingTarget) {
 	return Target.Kind === "community" ? Tables.Subscriptions.CommunityId : Target.Kind === "business" ? Tables.Subscriptions.BusinessId : Tables.Subscriptions.OrganizationId;
 }
 
-function TargetValues(Target: BillingTarget) {
+export function TargetValues(Target: BillingTarget) {
 	return Target.Kind === "community" ? { CommunityId: Target.Id } : Target.Kind === "business" ? { BusinessId: Target.Id } : { OrganizationId: Target.Id };
 }
 
@@ -124,8 +125,8 @@ function IsRunning(Found: Row | null) {
 async function FindCover(Target: BillingTarget) {
 	if (Target.Kind !== "community") return null;
 	const [Parent] = await Db.select({ Name: Tables.Organizations.Name }).from(Tables.Communities).innerJoin(Tables.Organizations, eq(Tables.Organizations.Id, Tables.Communities.OrganizationId)).where(eq(Tables.Communities.Id, Target.Id));
-	const { Plan } = await GetCommunityPlan(Target.Id);
-	return Parent && (Plan === "organization" || Plan === "municipal") ? { Name: Parent.Name, Plan } : null;
+	const { Plan, PilotUntil } = await GetCommunityPlan(Target.Id);
+	return Parent && (Plan === "organization" || Plan === "municipal") ? { Name: Parent.Name, Plan, PilotUntil } : null;
 }
 
 export async function GetBilling(Actor: Viewer, Input: BillingTarget) {
@@ -134,12 +135,19 @@ export async function GetBilling(Actor: Viewer, Input: BillingTarget) {
 	const Invoices = Found ? await Db.select({ Id: Tables.Payments.Id, AmountCents: Tables.Payments.AmountCents, Currency: Tables.Payments.Currency, Status: Tables.Payments.Status, InvoiceUrl: Tables.Payments.InvoiceUrl, CreatedAt: Tables.Payments.CreatedAt }).from(Tables.Payments).where(eq(Tables.Payments.SubscriptionId, Found.Id)).orderBy(desc(Tables.Payments.CreatedAt)).limit(24) : [];
 	const IsShown = Found && Found.Status !== "incomplete";
 	const Cover = Found?.Plan === "municipal" ? null : await FindCover(Target);
+	const { Pilot, Request, Ended } = await GetPilotState(Target);
+	const IsPaid = Found !== null && IsLive(Found);
 	return {
 		IsOpen: IsBillingOpen(),
 		Name: About.Name,
 		Href: About.Href,
 		Subscription: IsShown ? { Plan: Found.Plan, Interval: Found.Interval as Interval, Status: Found.Status, CurrentPeriodEnd: Found.CurrentPeriodEnd, GraceEndsAt: Found.Status === "past_due" && Found.CurrentPeriodEnd ? new Date(Found.CurrentPeriodEnd.getTime() + 14 * 86_400_000) : null, CancelAtPeriodEnd: Found.CancelAtPeriodEnd, IsManaged: IsRunning(Found) } : null,
 		CoveredBy: Cover?.Name ?? null,
+		CoverPilotUntil: Cover?.PilotUntil ?? null,
+		Pilot: IsPaid ? null : Pilot,
+		PilotEnded: IsPaid ? null : Ended,
+		PilotRequest: Request,
+		CanAskForPilot: !IsBillingOpen() && !IsPaid && !Pilot && !Cover && Request?.Status !== "pending",
 		CoverPlan: Cover?.Plan ?? ("organization" as const),
 		HasCustomer: Boolean(Found?.StripeCustomerId),
 		Invoices,
@@ -161,7 +169,7 @@ export async function StartCheckout(Actor: Viewer, Input: BillingTarget, Wanted:
 	const { Target, About } = await RequirePayer(Actor, Input);
 	const Chosen = ChoiceSchema.parse(Wanted);
 	if (!PlansFor[Target.Kind].includes(Chosen.Plan)) throw new AppError("Choose a plan.");
-	if (await FindCover(Target)) throw new AppError("The organization's plan already covers this community. You do not need another one.", "conflict");
+	if (await FindCover(Target).then((Cover) => Cover && !Cover.PilotUntil)) throw new AppError("The organization's plan already covers this community. You do not need another one.", "conflict");
 	const Api = GetStripe();
 	await RateLimit(`checkout:${Actor.Id}`, 20, 3600);
 	await Db.insert(Tables.Subscriptions).values({ ...TargetValues(Target), Plan: Chosen.Plan, Interval: Chosen.Interval, BilledBy: Actor.Id }).onConflictDoNothing();

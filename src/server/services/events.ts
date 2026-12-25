@@ -18,6 +18,7 @@ import { Notify } from "../notify";
 import { HasRole, NotBlocked, ReachesEntrance, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, VersionOf, type Base } from "../versions";
 import { CreateCompanionPost, UpdateCompanionPost } from "./spine";
 
 const Time = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -108,16 +109,19 @@ export async function CreateEvent(Actor: Viewer, Raw: EventFields) {
 	if (Times.at(-1)!.StartsAt.getTime() > Date.now() + 1100 * 86_400_000) throw new AppError("Choose a date within the next three years.", "invalid", "Date");
 	await RateLimit(`event-create:${Actor.Id}`, 10, 3600);
 	const SeriesId = Total > 1 ? crypto.randomUUID() : null;
-	const Id = await Db.transaction(async (Connection) => {
+	const { Id, IsNew } = await Db.transaction(async (Connection) => {
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`event:${Actor.Id}`}))`);
+		const [Repeat] = await Connection.select().from(Tables.Events).where(and(eq(Tables.Events.OrganizerId, Actor.Id), eq(Tables.Events.CommunityId, Input.CommunityId), eq(Tables.Events.Title, Input.Title), eq(Tables.Events.Description, Input.Description), eq(Tables.Events.StartsAt, Times[0]!.StartsAt), isNull(Tables.Events.CancelledAt), isNull(Tables.Events.RemovedAt), sql`${Tables.Events.CreatedAt} > now() - interval '10 minutes'`)).limit(1);
+		if (Repeat && VersionOf({ ...Shared(Input), Ends: Times[0]!.EndsAt, Recurrence: Input.Recurrence }) === VersionOf({ ...Shared({ ...Input, ...ToFields(Repeat) }), Ends: Repeat.EndsAt, Recurrence: Repeat.Recurrence })) return { Id: Repeat.Id, IsNew: false };
 		if (Input.CoverId) await AttachMedia(Actor, [Input.CoverId], Input.Visibility === "public" ? "public" : "community", Input.Visibility === "public" ? null : Input.CommunityId, Connection);
 		const Rows = await Connection.insert(Tables.Events).values(Times.map((Moment) => ({ ...Shared(Input), ...Moment, CommunityId: Input.CommunityId, OrganizerId: Actor.Id, SeriesId, Recurrence: Input.Recurrence }))).returning({ Id: Tables.Events.Id, StartsAt: Tables.Events.StartsAt });
 		Rows.sort((First, Second) => First.StartsAt.getTime() - Second.StartsAt.getTime());
 		await Connection.insert(Tables.EventAttendees).values(Rows.map((Row) => ({ EventId: Row.Id, UserId: Actor.Id, Status: "going" as const, RemindedAt: new Date() })));
 		await CreateCompanionPost(Connection, Actor, { CommunityId: Input.CommunityId, Category: "event", Title: Input.Title, Body: Input.Description, Area: Input.Venue, IsOfficial: Input.IsOfficial, EventId: Rows[0]!.Id });
-		if (Input.IsOfficial) await Audit(Actor.Id, "event.create", { CommunityId: Input.CommunityId, TargetType: "event", TargetId: Rows[0]!.Id }, Connection);
-		return Rows[0]!.Id;
+		if (Input.IsOfficial) await Audit(Actor.Id, "event.create", { CommunityId: Input.CommunityId, TargetType: "event", TargetId: Rows[0]!.Id, Data: { Title: Input.Title } }, Connection);
+		return { Id: Rows[0]!.Id, IsNew: true };
 	});
-	await Track("event_create", Actor, Input.CommunityId);
+	if (IsNew) await Track("event_create", Actor, Input.CommunityId);
 	return { Id };
 }
 
@@ -178,7 +182,14 @@ async function NotifyAttendees(Connection: Transaction, Actor: Viewer, Events: P
 	for (const Event of Events) await Notify([...FirstEvent].filter(([, EventId]) => EventId === Event.Id).map(([UserId]) => UserId), { Kind: "event", Template: Notice.Template, Params: { title: Notice.Title, name: Actor.Name }, Href: `/events/${Event.Id}`, ActorId: Actor.Id, CommunityId: Notice.CommunityId, Priority: "important" }, Connection);
 }
 
-export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, Scope: EventScope = "one") {
+export function ToFields(Event: Pick<EventRow, "CommunityId" | "Title" | "Description" | "Category" | "CoverId" | "StartsAt" | "EndsAt" | "TimeZone" | "Venue" | "Lat" | "Lng" | "Capacity" | "AllowMaybe" | "ShowAttendees" | "Visibility" | "Recurrence" | "IsOfficial" | "NeedsVolunteers">): EventFields {
+	const Start = ToWall(Event.StartsAt, Event.TimeZone);
+	const End = ToWall(Event.EndsAt, Event.TimeZone);
+	const IsShort = Event.EndsAt.getTime() - Event.StartsAt.getTime() < 86_400_000;
+	return { CommunityId: Event.CommunityId, Title: Event.Title, Description: Event.Description, Category: (Event.Category in EventCategories ? Event.Category : "gathering") as keyof typeof EventCategories, CoverId: Event.CoverId, Date: Start.Date, StartTime: Start.Time, EndTime: End.Time, EndDate: IsShort ? null : End.Date, TimeZone: Event.TimeZone, Venue: Event.Venue, Lat: Event.Lat, Lng: Event.Lng, Capacity: Event.Capacity, AllowMaybe: Event.AllowMaybe, ShowAttendees: Event.ShowAttendees, Visibility: Event.Visibility, Recurrence: Event.Recurrence, Occurrences: 2, IsOfficial: Event.IsOfficial, NeedsVolunteers: Event.NeedsVolunteers };
+}
+
+export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, Scope: EventScope = "one", Before?: Base) {
 	const Input = EventInput.parse(Raw);
 	const { Event, CanManage } = await LoadManaged(Actor, Id);
 	if (!CanManage) throw NotFound();
@@ -188,6 +199,8 @@ export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, S
 	return Db.transaction(async (Connection) => {
 		const Targets = await Connection.select().from(Tables.Events).where(and(InScope(Event, Scope), isNull(Tables.Events.CancelledAt), gt(Tables.Events.EndsAt, new Date()))).orderBy(asc(Tables.Events.StartsAt)).for("no key update");
 		if (Targets.length === 0) throw new AppError("This event is over or cancelled and can no longer be changed.", "conflict");
+		const Mine = Targets.find((Target) => Target.Id === Id);
+		if (Mine) RequireUnchanged(Before, ToFields(Mine));
 		if (Input.CoverId && Input.CoverId !== Event.CoverId) await AttachMedia(Actor, [Input.CoverId], Input.Visibility === "public" ? "public" : "community", Input.Visibility === "public" ? null : Event.CommunityId, Connection);
 		else if (Input.CoverId && Input.Visibility !== Event.Visibility) {
 			const IsUsedPublicly = Input.Visibility === "community" && (await Connection.select({ Id: Tables.Events.Id }).from(Tables.Events).where(and(eq(Tables.Events.CoverId, Input.CoverId), eq(Tables.Events.Visibility, "public"), sql`${Tables.Events.Id} not in ${Targets.map((Target) => Target.Id)}`)).limit(1)).length > 0;
@@ -217,7 +230,7 @@ export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, S
 			await NotifyAttendees(Connection, Actor, Changed, { Template: "The time or place of {title} has changed. Check the new details.", Title: Input.Title, CommunityId: Event.CommunityId });
 			await Connection.update(Tables.EventAttendees).set({ RemindedAt: new Date() }).where(inArray(Tables.EventAttendees.EventId, Changed.map((Target) => Target.Id)));
 		}
-		if (Event.OrganizerId !== Actor.Id) await Audit(Actor.Id, "event.update", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Occurrences: Ids.length } }, Connection);
+		if (Event.OrganizerId !== Actor.Id) await Audit(Actor.Id, "event.update", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Title: Input.Title, Occurrences: Ids.length } }, Connection);
 		return { Id, Updated: Ids.length };
 	});
 }
@@ -232,7 +245,7 @@ export async function CancelEvent(Actor: Viewer, Id: string, Scope: EventScope =
 		Cancelled.sort((First, Second) => First.StartsAt.getTime() - Second.StartsAt.getTime());
 		await NotifyAttendees(Connection, Actor, Cancelled, { Template: Cancelled.length > 1 ? "All upcoming dates of {title} have been cancelled." : "{title} has been cancelled.", Title: Event.Title, CommunityId: Event.CommunityId });
 		await RollSeriesPosts(Connection);
-		if (Event.OrganizerId !== Actor.Id) await Audit(Actor.Id, "event.cancel", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Occurrences: Cancelled.length } }, Connection);
+		if (Event.OrganizerId !== Actor.Id) await Audit(Actor.Id, "event.cancel", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: Id, Data: { Title: Event.Title, Occurrences: Cancelled.length } }, Connection);
 		return { Cancelled: Cancelled.length };
 	});
 }
@@ -459,13 +472,19 @@ export async function MessageAttendees(Actor: Viewer, EventId: string, Raw: { Te
 	const Input = z.object({ Text: z.string().trim().min(3, "Write a short message first.").max(500, "Keep the message under 500 characters."), IsEveryone: z.boolean() }).parse(Raw);
 	const { Event } = await LoadManaged(Actor, EventId);
 	await RequireWriter(Actor, Event.CommunityId);
-	await RateLimit(`event-message:${EventId}`, 5, 86_400);
-	const Rows = await Db.select({ Id: Tables.EventAttendees.UserId }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, EventId), inArray(Tables.EventAttendees.Status, Input.IsEveryone ? ["going", "maybe", "waitlist"] : ["going"])));
-	const Recipients = Rows.map((Row) => Row.Id).filter((Id) => Id !== Actor.Id);
-	if (Recipients.length === 0) throw new AppError("Nobody has answered yet, so there is no one to notify.", "conflict");
-	await Notify(Recipients, { Kind: "event", Template: "{name} about {title}: {message}", Params: { name: Actor.Name, title: Event.Title, message: Input.Text }, Href: `/events/${EventId}`, ActorId: Actor.Id, CommunityId: Event.CommunityId, Priority: "important" });
-	await Audit(Actor.Id, "event.message", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: EventId, Data: { Recipients: Recipients.length } });
-	return { Sent: Recipients.length };
+	const Key = VersionOf(Input);
+	return Db.transaction(async (Connection) => {
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`event-message:${EventId}`}))`);
+		const [Repeat] = await Connection.select({ Data: Tables.AuditLogs.Data }).from(Tables.AuditLogs).where(and(eq(Tables.AuditLogs.Action, "event.message"), eq(Tables.AuditLogs.ActorId, Actor.Id), eq(Tables.AuditLogs.TargetId, EventId), sql`${Tables.AuditLogs.Data} ->> 'Key' = ${Key}`, sql`${Tables.AuditLogs.CreatedAt} > now() - interval '10 minutes'`)).limit(1);
+		if (Repeat) return { Sent: Number(Repeat.Data.Recipients) };
+		await RateLimit(`event-message:${EventId}`, 5, 86_400);
+		const Rows = await Connection.select({ Id: Tables.EventAttendees.UserId }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, EventId), inArray(Tables.EventAttendees.Status, Input.IsEveryone ? ["going", "maybe", "waitlist"] : ["going"])));
+		const Recipients = Rows.map((Row) => Row.Id).filter((Id) => Id !== Actor.Id);
+		if (Recipients.length === 0) throw new AppError("Nobody has answered yet, so there is no one to notify.", "conflict");
+		await Notify(Recipients, { Kind: "event", Template: "{name} about {title}: {message}", Params: { name: Actor.Name, title: Event.Title, message: Input.Text }, Href: `/events/${EventId}`, ActorId: Actor.Id, CommunityId: Event.CommunityId, Priority: "important" }, Connection);
+		await Audit(Actor.Id, "event.message", { CommunityId: Event.CommunityId, TargetType: "event", TargetId: EventId, Data: { Title: Event.Title, Recipients: Recipients.length, Key } }, Connection);
+		return { Sent: Recipients.length };
+	});
 }
 
 function InvitedAlready(EventId: string, UserColumn: unknown) {
@@ -500,7 +519,7 @@ export async function InviteNeighbors(Actor: Viewer, EventId: string, UserIds: s
 
 export async function GetPublicEvent(Id: string) {
 	if (!z.uuid().safeParse(Id).success) return null;
-	const [Row] = await Db.select({ Id: Tables.Events.Id, Title: Tables.Events.Title, Description: Tables.Events.Description, Category: Tables.Events.Category, CoverId: Tables.Events.CoverId, StartsAt: Tables.Events.StartsAt, EndsAt: Tables.Events.EndsAt, TimeZone: Tables.Events.TimeZone, Venue: Tables.Events.Venue, Lat: Tables.Events.Lat, Lng: Tables.Events.Lng, Capacity: Tables.Events.Capacity, IsOfficial: Tables.Events.IsOfficial, NeedsVolunteers: Tables.Events.NeedsVolunteers, CancelledAt: Tables.Events.CancelledAt, CreatedAt: Tables.Events.CreatedAt, UpdatedAt: Tables.Events.UpdatedAt, CommunityId: Tables.Communities.Id, CommunityName: Tables.Communities.Name, CommunitySlug: Tables.Communities.Slug, CommunityPrivacy: Tables.Communities.Privacy, Going: AllGoing })
+	const [Row] = await Db.select({ Id: Tables.Events.Id, Title: Tables.Events.Title, Description: Tables.Events.Description, Category: Tables.Events.Category, CoverId: Tables.Events.CoverId, StartsAt: Tables.Events.StartsAt, EndsAt: Tables.Events.EndsAt, TimeZone: Tables.Events.TimeZone, Venue: Tables.Events.Venue, Lat: Tables.Events.Lat, Lng: Tables.Events.Lng, Capacity: Tables.Events.Capacity, IsOfficial: Tables.Events.IsOfficial, NeedsVolunteers: Tables.Events.NeedsVolunteers, CancelledAt: Tables.Events.CancelledAt, CreatedAt: Tables.Events.CreatedAt, UpdatedAt: Tables.Events.UpdatedAt, CommunityId: Tables.Communities.Id, CommunityName: Tables.Communities.Name, CommunitySlug: Tables.Communities.Slug, CommunityPrivacy: Tables.Communities.Privacy, CommunityKind: Tables.Communities.Kind, Going: AllGoing })
 		.from(Tables.Events)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Events.CommunityId))
 		.where(and(eq(Tables.Events.Id, Id), eq(Tables.Events.Visibility, "public"), isNull(Tables.Communities.DeletedAt), IsListed));

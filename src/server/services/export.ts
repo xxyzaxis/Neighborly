@@ -16,7 +16,10 @@ const Sections: Section[] = [
 	{ Name: "signInMethods", Order: "id", Query: (Id) => sql`select id, provider_id, account_id, scope, created_at from account where user_id = ${Id}` },
 	{ Name: "devices", Order: "id", Query: (Id) => sql`select id, ip_address, user_agent, created_at, updated_at, expires_at from session where user_id = ${Id}` },
 	{ Name: "memberships", Order: "community_id", Query: (Id) => sql`select m.community_id, c.name as community, m.role, m.status, m.flat, m.entrance, m.request_note, m.verified_at, m.verified_method, m.restricted_until, m.muted, m.created_at from memberships m join communities c on c.id = m.community_id where m.user_id = ${Id}` },
-	{ Name: "communitiesYouLeft", Order: "community_id", Query: (Id) => sql`select f.community_id, c.name as community, f.kind, f.ended_at from former_members f join communities c on c.id = f.community_id where f.user_id = ${Id}` },
+	{ Name: "communitiesYouLeft", Order: "community_id", Query: (Id) => sql`select f.community_id, c.name as community, f.kind, f.ended_at from former_members f join communities c on c.id = f.community_id where f.user_id = ${Id}
+		union all select c.id, c.name, 'left', null::timestamptz from communities c where not exists (select 1 from memberships m where m.community_id = c.id and m.user_id = ${Id}) and not exists (select 1 from former_members f where f.community_id = c.id and f.user_id = ${Id}) and (
+			exists (select 1 from posts x where x.community_id = c.id and x.author_id = ${Id}) or exists (select 1 from comments x join posts p on p.id = x.post_id where p.community_id = c.id and x.author_id = ${Id}) or exists (select 1 from events x where x.community_id = c.id and x.organizer_id = ${Id})
+			or exists (select 1 from listings x where x.community_id = c.id and x.seller_id = ${Id}) or exists (select 1 from help_requests x where x.community_id = c.id and x.author_id = ${Id}) or exists (select 1 from audit_logs x where x.community_id = c.id and x.actor_id = ${Id} and x.action = 'member.left'))` },
 	{ Name: "organizations", Order: "organization_id", Query: (Id) => sql`select m.organization_id, g.name as organization, m.role, m.created_at from organization_members m join organizations g on g.id = m.organization_id where m.user_id = ${Id}` },
 	{ Name: "invitationsCreated", Order: "id", Query: (Id) => sql`select id, code, community_id, label, email, max_uses, uses, expires_at, revoked_at, created_at from invitations where created_by = ${Id}` },
 	{ Name: "posts", Order: "id", Query: (Id) => sql`select p.id, c.name as community, p.category, p.title, p.body, p.area, p.is_official, p.publish_at, p.edited_at, p.deleted_at, p.removed_at, p.created_at, (select array_agg(media_id) from post_media x where x.post_id = p.id) as photos, (select array_agg(media_id) from post_documents x where x.post_id = p.id) as documents from posts p join communities c on c.id = p.community_id where p.author_id = ${Id}` },
@@ -64,11 +67,13 @@ const Sections: Section[] = [
 	{ Name: "usageEvents", Order: "id", Query: (Id) => sql`select id, kind, community_id, created_at from analytics_events where user_id = ${Id}` },
 	{ Name: "activityLog", Order: "id", Query: (Id) => sql`select id, action, community_id, target_type, created_at from audit_logs where actor_id = ${Id}` },
 	{ Name: "subscriptionsYouPayFor", Order: "id", Query: (Id) => sql`select id, community_id, business_id, organization_id, plan, interval, status, current_period_end, cancel_at_period_end, created_at from subscriptions where billed_by = ${Id}` },
+	{ Name: "planRequests", Order: "id", Query: (Id) => sql`select id, community_id, business_id, organization_id, note, status, decision_note, decided_at, created_at from plan_requests where requested_by = ${Id}` },
+	{ Name: "planGrantsYouGave", Order: "id", Query: (Id) => sql`select id, community_id, business_id, organization_id, plan, reason, ends_at, revoked_at, created_at from plan_grants where granted_by = ${Id}` },
 	{ Name: "uploads", Order: "id", Query: (Id) => sql`select id, name, mime, width, height, bytes, alt, created_at, ${Env.APP_URL}::text || case when mime = 'application/pdf' then '/api/documents/' else '/api/media/' end || id as url from media where owner_id = ${Id}` },
 ];
 
 export async function* WriteExport(Actor: Viewer): AsyncGenerator<string> {
-	yield `{\n"format": "neighborly-export-1",\n"createdAt": ${JSON.stringify(new Date().toISOString())},\n"note": ${JSON.stringify("Messages other people sent you are their personal data and are not included. Photos can be downloaded from the listed links while you are signed in. Save them before you delete your account.")}`;
+	yield `{\n"format": "neighborly-export-1",\n"createdAt": ${JSON.stringify(new Date().toISOString())},\n"note": ${JSON.stringify("Messages other people sent you are their personal data and are not included. Communities you left are listed when something of yours is still there or an administrator ended your membership. We keep no other list of them. Photos can be downloaded from the listed links while you are signed in. Save them before you delete your account.")}`;
 	for (const Part of Sections) {
 		yield `,\n${JSON.stringify(Part.Name)}: [`;
 		let After: string | null = null;

@@ -2,6 +2,7 @@
 
 import { Check, ChevronRight, CircleAlert, Megaphone, Pin, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { Translate } from "@/i18n";
@@ -12,10 +13,10 @@ import { useUnread } from "@/ui/shell/unread";
 import { Ago } from "@/ui/time";
 import { useAction, useToast } from "@/ui/toast";
 
-import { MarkRead, ToggleDismissed } from "./actions";
+import { MarkRead, ReadPost, ToggleDismissed } from "./actions";
 import { LangFor, PostHref, type PostView } from "./types";
 
-export function ReadMarker(Props: { PostId: string }) {
+export function ReadMarker(Props: { PostId: string; Version?: string }) {
 	const Element = useRef<HTMLSpanElement>(null);
 	useEffect(() => {
 		let Timer: ReturnType<typeof setTimeout> | undefined;
@@ -24,7 +25,7 @@ export function ReadMarker(Props: { PostId: string }) {
 			if (!Entry?.isIntersecting) return;
 			Timer = setTimeout(() => {
 				Watcher.disconnect();
-				void MarkRead(Props.PostId, false).catch(() => null);
+				void MarkRead(Props.PostId, false, Props.Version).catch(() => null);
 			}, 1500);
 		});
 		if (Element.current) Watcher.observe(Element.current);
@@ -32,18 +33,24 @@ export function ReadMarker(Props: { PostId: string }) {
 			clearTimeout(Timer);
 			Watcher.disconnect();
 		};
-	}, [Props.PostId]);
+	}, [Props.PostId, Props.Version]);
 	return <span ref={Element} aria-hidden className="block h-px" />;
 }
 
-export function AcknowledgeButton(Props: { Post: PostView; OnDone?: () => void }) {
+export function AcknowledgeButton(Props: { Post: PostView; OnDone?: () => void; OnChanged?: (Post: PostView) => void }) {
 	const T = useT();
 	const { Run, IsWorking } = useAction();
+	const Router = useRouter();
 	const [IsDone, SetIsDone] = useState(Props.Post.IsAcknowledged);
 	const { Refresh } = useUnread();
 	if (IsDone) return <span className="inline-flex min-h-8 items-center gap-1.5 text-sm font-medium text-brand-ink"><Check className="size-4" aria-hidden />{T("You confirmed reading this")}</span>;
 	return <Button Size="sm" Icon={<Check />} IsLoading={IsWorking} onClick={async () => {
-		const Outcome = await Run(() => MarkRead(Props.Post.Id, true), { Announce: T("You confirmed reading this") });
+		const Outcome = await Run(() => MarkRead(Props.Post.Id, true, Props.Post.Version), { Announce: T("You confirmed reading this") });
+		if (!Outcome.Ok && Outcome.Code === "changed") {
+			const Fresh = Props.OnChanged && (await ReadPost(Props.Post.Id).catch(() => null));
+			if (Fresh?.Ok) Props.OnChanged!(Fresh.Data);
+			else Router.refresh();
+		}
 		if (!Outcome.Ok) return;
 		SetIsDone(true);
 		void Refresh();
@@ -57,10 +64,13 @@ export function Highlights(Props: { Items: PostView[]; HasCommunity: boolean }) 
 	const { Run } = useAction();
 	const [ReadIds, SetReadIds] = useState<string[]>([]);
 	const [GoneIds, SetGoneIds] = useState<string[]>([]);
-	const Shown = Props.Items.filter((Item) => !GoneIds.includes(Item.Id)).slice(0, 4);
+	const [Fresh, SetFresh] = useState<PostView[]>([]);
+	useEffect(() => SetFresh([]), [Props.Items]);
+	const Items = Props.Items.map((Item) => Fresh.find((Other) => Other.Id === Item.Id) ?? Item);
+	const Shown = Items.filter((Item) => !GoneIds.includes(Item.Id)).slice(0, 4);
 	if (Shown.length === 0) return null;
 	const IsRead = (Item: PostView) => Item.IsAcknowledged || ReadIds.includes(Item.Id);
-	const Lead = Props.Items.find((Item) => Item.Priority !== "normal" && !Item.IsAcknowledged)?.Id;
+	const Lead = Items.find((Item) => Item.Priority !== "normal" && !Item.IsAcknowledged)?.Id;
 	const Bring = (Item: PostView) => SetGoneIds((Ids) => Ids.filter((Id) => Id !== Item.Id));
 	const Dismiss = async (Item: PostView) => {
 		SetGoneIds((Ids) => [...Ids, Item.Id]);
@@ -74,7 +84,7 @@ export function Highlights(Props: { Items: PostView[]; HasCommunity: boolean }) 
 		<section aria-label={T("Important right now")} className="overflow-hidden rounded-lg border border-line bg-surface">
 			<ul className="divide-y divide-line">
 				{Shown.map((Item) => Item.Id === Lead && !IsRead(Item)
-					? <Urgent key={Item.Id} Item={Item} OnRead={() => SetReadIds((Ids) => [...Ids, Item.Id])} />
+					? <Urgent key={`${Item.Id}-${Item.Version}`} Item={Item} IsChanged={Fresh.includes(Item)} OnChanged={(Next) => SetFresh((All) => [...All.filter((Other) => Other.Id !== Next.Id), Next])} OnRead={() => SetReadIds((Ids) => [...Ids, Item.Id])} />
 					: <Line key={Item.Id} Item={Item} IsRead={IsRead(Item)} HasCommunity={Props.HasCommunity} OnDismiss={Item.Priority === "normal" || IsRead(Item) ? () => void Dismiss(Item) : undefined} />)}
 			</ul>
 		</section>
@@ -106,7 +116,7 @@ function Line(Props: { Item: PostView; IsRead: boolean; HasCommunity: boolean; O
 	);
 }
 
-function Urgent(Props: { Item: PostView; OnRead: () => void }) {
+function Urgent(Props: { Item: PostView; IsChanged: boolean; OnChanged: (Item: PostView) => void; OnRead: () => void }) {
 	const T = useT();
 	const { Item } = Props;
 	const Text = useRef<HTMLParagraphElement>(null);
@@ -117,7 +127,7 @@ function Urgent(Props: { Item: PostView; OnRead: () => void }) {
 	const Icon = IsUrgent ? CircleAlert : Megaphone;
 	return (
 		<li className={Cx("px-4 py-3", IsUrgent ? "bg-danger-soft" : "bg-amber-soft")}>
-			{Item.IsOfficial && IsWhole && <ReadMarker PostId={Item.Id} />}
+			{Item.IsOfficial && IsWhole && <ReadMarker PostId={Item.Id} Version={Item.Version} />}
 			<div className="flex gap-3">
 				<Icon className={Cx("mt-0.5 size-5 shrink-0", IsUrgent ? "text-danger" : "text-amber")} aria-hidden />
 				<div className="min-w-0 flex-1">
@@ -125,9 +135,10 @@ function Urgent(Props: { Item: PostView; OnRead: () => void }) {
 						<span className={Cx("font-semibold", IsUrgent ? "text-danger" : "text-amber")}>{KindOf(T, Item)}</span>
 						<span className="text-ink/75"><span aria-hidden>· </span>{Item.Community.Name}<span aria-hidden> · </span><Ago Value={Item.PublishAt} Language={T.Language} /></span>
 					</p>
+					{Props.IsChanged && <p role="status" className="mt-1 text-sm font-medium">{T("This notice has changed. This is the new text.")}</p>}
 					<h2 lang={LangFor(Item, T.Language)} className="mt-0.5 text-base leading-snug wrap-anywhere"><Link href={Href} className="hover:underline">{Item.Title || Item.Body.slice(0, 120)}</Link></h2>
 					{Item.Title && Item.Body && <p ref={Text} lang={LangFor(Item, T.Language)} className="mt-1 line-clamp-2 wrap-anywhere text-ink/85 sm:line-clamp-3">{Item.Body}</p>}
-					<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">{!IsWhole ? <LinkButton Size="sm" href={Href}>{T("Read all of it")}</LinkButton> : <>{Item.IsOfficial && <AcknowledgeButton Post={Item} OnDone={Props.OnRead} />}<Link href={Href} className="inline-flex min-h-8 items-center text-sm font-medium hover:underline pointer-coarse:min-h-11">{T("Details")}</Link></>}</div>
+					<div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">{!IsWhole ? <LinkButton Size="sm" href={Href}>{T("Read all of it")}</LinkButton> : <>{Item.IsOfficial && <AcknowledgeButton Post={Item} OnDone={Props.OnRead} OnChanged={Props.OnChanged} />}<Link href={Href} className="inline-flex min-h-8 items-center text-sm font-medium hover:underline pointer-coarse:min-h-11">{T("Details")}</Link></>}</div>
 				</div>
 			</div>
 		</li>

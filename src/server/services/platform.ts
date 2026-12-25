@@ -18,8 +18,9 @@ import { RequirePlatform } from "../permissions";
 import type { Viewer } from "../session";
 import { IsBillingOpen, MonthlyCents, PlanDetails, TargetOf } from "./billing";
 import { CountMeaningful } from "./metrics";
-import { ReasonText } from "./moderation";
+import { ReasonText, SettleAppeals } from "./moderation";
 import { ListPriorityUserIds } from "./support";
+import { CountPlatformAppeals } from "./appeals";
 
 const PageSize = 30;
 const Escape = (Text: string) => Text.trim().slice(0, 80).replace(/[\\%_]/g, "\\$&");
@@ -28,17 +29,18 @@ const Rank = { user: 0, support: 1, moderator: 2, admin: 3 };
 
 export async function CountQueues(Actor: Viewer) {
 	RequirePlatform(Actor, "support");
-	const Rows = await Db.execute<Record<"claims" | "sponsorships" | "escalations" | "appeals" | "tickets" | "ambassadors" | "failing" | "webhooks", number>>(sql`
+	const Rows = await Db.execute<Record<"claims" | "sponsorships" | "escalations" | "appeals" | "tickets" | "pilots" | "ambassadors" | "failing" | "webhooks", number>>(sql`
 		select (select count(*)::int from business_claims where status = 'pending') + (select count(*)::int from business_changes c join businesses b on b.id = c.business_id where c.status = 'pending' and b.removed_at is null) as claims,
 			(select count(*)::int from sponsorships where status = 'pending' or (status = 'approved' and paused_at is not null and stopped_at is null)) as sponsorships,
 			(select count(*)::int from reports where status = 'escalated' or (status = 'open' and (community_id is null or created_at < now() - interval '14 days'))) as escalations,
-			(select count(*)::int from appeals where status = 'open') as appeals,
+			${CountPlatformAppeals} as appeals,
 			(select count(*)::int from support_tickets where status = 'open') as tickets,
+			(select count(*)::int from plan_requests where status = 'pending') as pilots,
 			(select count(*)::int from ambassador_applications where status = 'pending') as ambassadors,
 			(select count(*)::int from subscriptions where status in ('past_due', 'unpaid')) as failing,
 			(select count(*)::int from webhook_events where error is not null and created_at > now() - interval '7 days') as webhooks`);
 	const Row = Rows.rows[0]!;
-	return { Claims: Row.claims, Sponsorships: Row.sponsorships, Escalations: Row.escalations, Appeals: Row.appeals, Tickets: Row.tickets, Ambassadors: Row.ambassadors, Failing: Row.failing, Webhooks: Row.webhooks };
+	return { Claims: Row.claims, Sponsorships: Row.sponsorships, Escalations: Row.escalations, Appeals: Row.appeals, Tickets: Row.tickets, Pilots: Row.pilots, Ambassadors: Row.ambassadors, Failing: Row.failing, Webhooks: Row.webhooks };
 }
 
 export async function GetPlatformOverview(Actor: Viewer) {
@@ -149,7 +151,8 @@ export async function SuspendUser(Actor: Viewer, UserId: string, Input: { Reason
 	const Until = z.date("Choose an end date.").parse(Input.Until);
 	if (Until.getTime() < Date.now() + 3_600_000) throw new AppError("Choose an end date in the future.", "invalid", "Until");
 	if (Until.getTime() > Date.now() + 366 * 86_400_000) throw new AppError("The longest suspension is one year.", "invalid", "Until");
-	await RequireLowerPerson(Actor, UserId);
+	const Target = await RequireLowerPerson(Actor, UserId);
+	if (Target.SuspendedReason === Reason && Target.SuspendedUntil?.getTime() === Until.getTime()) return;
 	await Db.transaction(async (Connection) => {
 		await Connection.update(Tables.Profiles).set({ SuspendedUntil: Until, SuspendedReason: Reason }).where(eq(Tables.Profiles.UserId, UserId));
 		const [Action] = await Connection.insert(Tables.ModerationActions).values({ ModeratorId: Actor.Id, TargetUserId: UserId, Kind: "suspend", Reason, ExpiresAt: Until }).returning();
@@ -165,7 +168,8 @@ export async function UnsuspendUser(Actor: Viewer, UserId: string, Note: string)
 	if (!Target.SuspendedUntil || Target.SuspendedUntil < new Date()) throw new AppError("This account is not suspended.", "conflict");
 	await Db.transaction(async (Connection) => {
 		await Connection.update(Tables.Profiles).set({ SuspendedUntil: null, SuspendedReason: null }).where(eq(Tables.Profiles.UserId, UserId));
-		await Connection.update(Tables.ModerationActions).set({ ReversedAt: new Date() }).where(and(eq(Tables.ModerationActions.TargetUserId, UserId), eq(Tables.ModerationActions.Kind, "suspend"), isNull(Tables.ModerationActions.ReversedAt)));
+		const Lifted = await Connection.update(Tables.ModerationActions).set({ ReversedAt: new Date() }).where(and(eq(Tables.ModerationActions.TargetUserId, UserId), eq(Tables.ModerationActions.Kind, "suspend"), isNull(Tables.ModerationActions.ReversedAt))).returning({ Id: Tables.ModerationActions.Id });
+		await SettleAppeals(Connection, Lifted.map((Row) => Row.Id));
 		await Connection.insert(Tables.ModerationActions).values({ ModeratorId: Actor.Id, TargetUserId: UserId, Kind: "unsuspend", Reason });
 		await Audit(Actor.Id, "user.unsuspended", { TargetType: "user", TargetId: UserId, Data: { Reason } }, Connection);
 		await Notify([UserId], { Kind: "moderation", Template: "Your account is active again. You can post and message.", Href: "/home" }, Connection);
@@ -220,7 +224,9 @@ export async function ListCommunitiesForPlatform(Actor: Viewer, Filter: { Query?
 
 export async function VerifyCommunity(Actor: Viewer, CommunityId: string, IsVerified: boolean) {
 	RequirePlatform(Actor, "admin");
-	const [Row] = await Db.update(Tables.Communities).set({ VerifiedAt: IsVerified ? new Date() : null }).where(and(eq(Tables.Communities.Id, z.uuid().parse(CommunityId)), isNull(Tables.Communities.DeletedAt))).returning();
+	const Where = and(eq(Tables.Communities.Id, z.uuid().parse(CommunityId)), isNull(Tables.Communities.DeletedAt));
+	const [Row] = await Db.update(Tables.Communities).set({ VerifiedAt: IsVerified ? new Date() : null }).where(and(Where, IsVerified ? isNull(Tables.Communities.VerifiedAt) : isNotNull(Tables.Communities.VerifiedAt))).returning();
+	if (!Row && (await Db.$count(Tables.Communities, Where)) > 0) return;
 	if (!Row) throw new AppError("Not found.", "not_found");
 	await Audit(Actor.Id, IsVerified ? "community.verified" : "community.unverified", { CommunityId, TargetType: "community", TargetId: CommunityId });
 	await Notify(await ListMemberIds(CommunityId, "admin"), { Kind: "membership", Template: IsVerified ? "{community} is now a verified community" : "{community} is no longer a verified community", Params: { community: Row.Name }, Href: `/c/${Row.Slug}`, CommunityId });
@@ -254,14 +260,16 @@ export async function ListOrganizationsForPlatform(Actor: Viewer) {
 		Kind: Tables.Organizations.Kind,
 		VerifiedAt: Tables.Organizations.VerifiedAt,
 		CreatedAt: Tables.Organizations.CreatedAt,
-		Communities: sql<number>`(select count(*)::int from communities c where c.organization_id = ${Tables.Organizations.Id} and c.deleted_at is null)`,
-		Owner: sql<string | null>`(select u.name from organization_members m join "user" u on u.id = m.user_id where m.organization_id = ${Tables.Organizations.Id} and m.role = 'owner' limit 1)`,
+		Communities: sql<number>`(select count(*)::int from communities c where c.organization_id = organizations.id and c.deleted_at is null)`,
+		Owner: sql<string | null>`(select u.name from organization_members m join "user" u on u.id = m.user_id where m.organization_id = organizations.id and m.role = 'owner' limit 1)`,
 	}).from(Tables.Organizations).orderBy(desc(Tables.Organizations.CreatedAt)).limit(200);
 }
 
 export async function VerifyOrganization(Actor: Viewer, OrganizationId: string, IsVerified: boolean) {
 	RequirePlatform(Actor, "admin");
-	const [Row] = await Db.update(Tables.Organizations).set({ VerifiedAt: IsVerified ? new Date() : null }).where(eq(Tables.Organizations.Id, z.uuid().parse(OrganizationId))).returning();
+	const Where = eq(Tables.Organizations.Id, z.uuid().parse(OrganizationId));
+	const [Row] = await Db.update(Tables.Organizations).set({ VerifiedAt: IsVerified ? new Date() : null }).where(and(Where, IsVerified ? isNull(Tables.Organizations.VerifiedAt) : isNotNull(Tables.Organizations.VerifiedAt))).returning();
+	if (!Row && (await Db.$count(Tables.Organizations, Where)) > 0) return;
 	if (!Row) throw new AppError("Not found.", "not_found");
 	await Audit(Actor.Id, IsVerified ? "organization.verified" : "organization.unverified", { TargetType: "organization", TargetId: OrganizationId, Data: { Name: Row.Name } });
 }
@@ -291,8 +299,12 @@ export async function AnswerTicket(Actor: Viewer, TicketId: string, Text: string
 export async function SetTicketStatus(Actor: Viewer, TicketId: string, Status: "open" | "closed") {
 	RequirePlatform(Actor, "support");
 	const Wanted = z.enum(["open", "closed"]).parse(Status);
-	const [Ticket] = await Db.update(Tables.SupportTickets).set({ Status: Wanted, ClosedAt: Wanted === "closed" ? new Date() : null }).where(eq(Tables.SupportTickets.Id, z.uuid().parse(TicketId))).returning();
+	const Where = eq(Tables.SupportTickets.Id, z.uuid().parse(TicketId));
+	const [Ticket] = await Db.update(Tables.SupportTickets).set({ Status: Wanted, ClosedAt: Wanted === "closed" ? new Date() : null }).where(and(Where, eq(Tables.SupportTickets.Status, Wanted === "closed" ? "open" : "closed"))).returning();
+	if (!Ticket && (await Db.$count(Tables.SupportTickets, Where)) > 0) return;
 	if (!Ticket) throw new AppError("Not found.", "not_found");
+	if (Wanted === "closed" && Ticket.UserId) await Notify([Ticket.UserId], { Kind: "moderation", Template: "Your message to Neighborly support was closed without an answer. Write again if you still need help.", Href: "/settings/support" });
+	else if (Wanted === "closed") await QueueEmail(null, Ticket.Email, { Subject: "Your message to Neighborly support was closed", Intro: "We closed your message without an answer. If you still need help, write to us again.", Outro: "You wrote to us: {question}", Values: { question: Ticket.Body.length > 400 ? `${Ticket.Body.slice(0, 400)}…` : Ticket.Body } });
 	await Audit(Actor.Id, Wanted === "closed" ? "ticket.closed" : "ticket.reopened", { TargetType: "ticket", TargetId: TicketId });
 }
 

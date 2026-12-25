@@ -1,8 +1,10 @@
 import { CalendarClock, CalendarX2, HandHelping, Landmark, MapPin, Users } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { JoinButton } from "@/features/community/join-button";
 import { DateLeaf } from "@/features/events/date-leaf";
 import { CalendarMenu, LocalTime, ShareButton } from "@/features/events/event-menus";
 import { GoogleCalendarUrl } from "@/features/events/google";
@@ -30,7 +32,10 @@ export async function generateMetadata(Props: { params: Promise<{ Id: string }> 
 export default async function PublicEventPage(Props: { params: Promise<{ Id: string }> }) {
 	const [Event, T, Viewer] = await Promise.all([Load((await Props.params).Id), GetT(), GetViewer()]);
 	if (!Event) notFound();
-	const IsMember = Viewer ? (await FindMembership(Viewer.Id, Event.CommunityId))?.Membership.Status === "active" : false;
+	const Seat = Viewer ? (await FindMembership(Viewer.Id, Event.CommunityId))?.Membership : undefined;
+	const IsMember = Seat?.Status === "active";
+	const Next = `?next=${encodeURIComponent(`/e/${Event.Id}?join=1`)}`;
+	const Invitation = Event.CommunityPrivacy === "private" ? T("Ask to join {name}", { name: Event.CommunityName }) : T("Join {community} to take part", { community: Event.CommunityName });
 	const IsOver = Event.EndsAt <= new Date();
 	const Left = Event.Capacity === null ? null : Math.max(0, Event.Capacity - Event.Going);
 	return (
@@ -55,7 +60,10 @@ export default async function PublicEventPage(Props: { params: Promise<{ Id: str
 			</header>
 			{Event.CancelledAt ? <Notice Tone="danger" Icon={<CalendarX2 aria-hidden />} Title={T("This event is cancelled")} className="mt-7" /> : IsOver ? <Notice Title={T("This event is over")} className="mt-7" /> : (
 				<div className="mt-7 flex flex-wrap items-center gap-2 border-y border-line py-4">
-					{IsMember ? <LinkButton Kind="primary" href={`/events/${Event.Id}`}>{T("Answer the invitation")}</LinkButton> : <LinkButton Kind="primary" href={`/c/${Event.CommunitySlug}`}>{T("Join {community} to take part", { community: Event.CommunityName })}</LinkButton>}
+					{IsMember ? <LinkButton Kind="primary" href={`/events/${Event.Id}`}>{T("Answer the invitation")}</LinkButton> : !Viewer && Event.CommunityPrivacy !== "invite" ? <><LinkButton Kind="primary" href={`/register${Next}`}>{Invitation}</LinkButton><Link href={`/login${Next}`} className="inline-flex min-h-11 items-center px-2 font-medium text-brand-ink underline-offset-4 hover:underline">{T("I have an account")}</Link></>
+						: Event.CommunityPrivacy === "invite" && !Seat ? <p className="w-full text-muted">{T("Only members of {community} can answer here. They come in with an invitation.", { community: Event.CommunityName })}</p>
+						: Seat?.Status === "banned" ? <LinkButton href="/settings/appeals">{T("See the reason")}</LinkButton>
+						: <JoinButton CommunityId={Event.CommunityId} Slug={Event.CommunitySlug} Name={Event.CommunityName} Kind={Event.CommunityKind} IsPublic={Event.CommunityPrivacy === "public"} Status={Seat?.Status ?? null} AwaitsEmail={Seat?.AwaitsEmail} IsLead Label={Invitation} To={`/events/${Event.Id}`} />}
 					<div><CalendarMenu EventId={Event.Id} GoogleUrl={GoogleCalendarUrl(Event, `${Env.APP_URL}/e/${Event.Id}`)} /></div>
 					<ShareButton Title={Event.Title} Path={`/e/${Event.Id}`} IsPublic CommunityName={Event.CommunityName} />
 				</div>

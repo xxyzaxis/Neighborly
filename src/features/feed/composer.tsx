@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { ConflictNotice } from "@/features/editing/conflict";
 import { LimitNotice } from "@/features/market/community-field";
 import { useT } from "@/i18n/client";
 import { PostCategories, type PostCategory } from "@/lib/catalog";
@@ -53,7 +54,7 @@ type Form = {
 const ToLocal = (Value: Date) => Object.values(ToWall(Value, "Europe/Bratislava")).join("T");
 const ToIso = (Value: string) => (Value ? FromWall(Value.slice(0, 10), Value.slice(11, 16), "Europe/Bratislava").toISOString() : null);
 
-export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[]; Kind: ComposeKind; CommunityId: string; Editing: PostView | null; HasAssist: boolean; Shared?: SharedContent; IsCommunityAsked?: boolean; ManyHref?: string | null }) {
+export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[]; Kind: ComposeKind; CommunityId: string; Editing: PostView | null; HasAssist: boolean; Shared?: SharedContent; IsCommunityAsked?: boolean; ManyHref?: string | null; Copies?: number }) {
 	const T = useT();
 	const Router = useRouter();
 	const ShowToast = useToast();
@@ -83,6 +84,10 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	};
 	const [Form, SetForm] = useState(Blank);
 	const [IsRestored, SetIsRestored] = useState(false);
+	const [Version, SetVersion] = useState(Editing?.EditVersion);
+	const [Conflict, SetConflict] = useState<{ Version?: string; Current: Record<string, unknown> } | null>(null);
+	const [IsOut, SetIsOut] = useState(Editing ? !Editing.IsScheduled : false);
+	const [IsEverywhere, SetIsEverywhere] = useState(false);
 	const [IsReady, SetIsReady] = useState(false);
 	const [IsPreviewing, SetIsPreviewing] = useState(false);
 	const [IsSuggestionHidden, SetIsSuggestionHidden] = useState(false);
@@ -91,6 +96,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	const [IsDrafting, SetIsDrafting] = useState(false);
 	const [Waiting, SetWaiting] = useState(Props.Shared?.Files ?? 0);
 	const [Asked, SetAsked] = useState<number | null>(null);
+	const [HasBlanks, SetHasBlanks] = useState(false);
 	const [IsChangeMissing, SetIsChangeMissing] = useState(false);
 	const SharedPhotos = useRef<HTMLInputElement>(null);
 	const { Upload, Pending } = useUpload();
@@ -101,9 +107,10 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	useEffect(() => {
 		if (Props.Shared) return;
 		try {
-			const Stored = JSON.parse(localStorage.getItem(Key) ?? "null") as (Form & { SavedAt: number }) | null;
+			const Stored = JSON.parse(localStorage.getItem(Key) ?? "null") as (Form & { SavedAt: number; Version?: string }) | null;
 			if (Stored && Date.now() - Stored.SavedAt < 14 * 86_400_000) {
-				const { SavedAt: _Unused, ...Rest } = Stored;
+				const { SavedAt: _Unused, Version: Started, ...Rest } = Stored;
+				if (Editing && Started) SetVersion(Started);
 				const Community = (Props.IsCommunityAsked ? null : Props.Communities.find((Item) => Item.Id === Rest.CommunityId)) ?? Props.Communities.find((Item) => Item.Id === Props.CommunityId)!;
 				SetForm({ ...Blank, ...Rest, Kind: Editing ? Blank.Kind : Props.Kind === "post" && (Rest.Kind !== "announcement" || Community.IsStaff) ? Rest.Kind : Props.Kind, CommunityId: Editing ? Blank.CommunityId : Community.Id });
 				SetIsRestored(true);
@@ -117,7 +124,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 		if (!IsReady || IsDone.current) return;
 		const Timer = setTimeout(() => {
 			if (IsDone.current) return;
-			if (HasContent && JSON.stringify(Form) !== JSON.stringify(Blank)) localStorage.setItem(Key, JSON.stringify({ ...Form, SavedAt: Date.now() }));
+			if (HasContent && JSON.stringify(Form) !== JSON.stringify(Blank)) localStorage.setItem(Key, JSON.stringify({ ...Form, Version, SavedAt: Date.now() }));
 			else localStorage.removeItem(Key);
 		}, 400);
 		return () => clearTimeout(Timer);
@@ -133,7 +140,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	}, [Form.Kind, Form.CommunityId, Form.Title, Form.Title ? "" : Form.Body]);
 	const Community = Props.Communities.find((Item) => Item.Id === Form.CommunityId)!;
 	const IsOfficial = Form.Kind === "announcement";
-	const IsCorrecting = IsOfficial && Boolean(Editing) && !Editing?.IsScheduled;
+	const IsCorrecting = IsOfficial && Boolean(Editing) && IsOut;
 	const IsLimited = Boolean(Community.Limit) && !Editing;
 	const MoveTo = (Id: string) => {
 		const Next = Props.Communities.find((Item) => Item.Id === Id);
@@ -144,9 +151,17 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	const Discard = () => {
 		localStorage.removeItem(Key);
 		SetForm(Blank);
+		SetVersion(Editing?.EditVersion);
+		SetConflict(null);
 		SetIsRestored(false);
 	};
-	const Submit = async () => {
+	const Blanks = (Props.Shared?.Body ?? "").split("\n").filter((Line) => Line.trimEnd().endsWith("…"));
+	const Submit = async (IsSure = false) => {
+		if (!IsSure && Blanks.some((Line) => Form.Body.split("\n").some((Written) => Written.trimEnd() === Line.trimEnd()))) {
+			SetIsPreviewing(false);
+			SetHasBlanks(true);
+			return;
+		}
 		if (IsCorrecting && !Form.Change) {
 			SetIsPreviewing(false);
 			SetIsChangeMissing(true);
@@ -162,8 +177,9 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	const Publish = async () => {
 		const Shared = { Title: Form.Title, Body: Form.Body, Area: Form.Area, MediaIds: Form.MediaIds, DocumentIds: Form.Documents.map((Item) => Item.Id), CommentsEnabled: Form.CommentsEnabled, Priority: Form.Priority, ExpiresAt: IsOfficial ? ToIso(Form.ExpiresAt) : null, PublishAt: IsOfficial ? ToIso(Form.PublishAt) : null, AboutOn: (IsOfficial && Form.AboutOn) || null, Entrance: IsOfficial ? Form.Entrance : "" };
 		const Outcome = Editing
-			? await Run(() => SavePostEdit(Editing.Id, { ...Shared, Category: Form.Category, Change: Form.Change || "small" }), { IsInline: true })
+			? await Run(() => SavePostEdit(Editing.Id, { ...Shared, Category: Form.Category, Change: Form.Change || "small", Version, IsEverywhere }), { IsInline: true })
 			: await Run(() => PublishPost({ ...Shared, Kind: Form.Kind, CommunityId: Form.CommunityId, Category: Form.Category === "safety" || Form.Category === "news" ? Form.Category : "general", Poll: Form.Kind === "poll" ? { Options: Form.Options, Multiple: Form.Multiple, VerifiedOnly: Form.VerifiedOnly, ClosesAt: new Date(Date.now() + Number(Form.Days) * 86_400_000).toISOString() } : null }), { IsInline: true });
+		SetConflict(!Outcome.Ok && Outcome.Code === "changed" ? (Outcome.Details ?? null) : null);
 		if (!Outcome.Ok) {
 			SetIsPreviewing(false);
 			requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid=true], [data-problem]")?.focus());
@@ -321,7 +337,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 						<Field Label={T("The day it is about")} IsOptional={T("optional")} Hint={T("For example the day of the water shutdown. It shows in the calendar on that day.")} Error={ErrorFor("AboutOn")}>
 							<Input type="date" value={Form.AboutOn} onChange={(Event) => Set("AboutOn", Event.target.value)} />
 						</Field>
-						{(!Editing || Editing.IsScheduled) && (
+						{(!Editing || !IsOut) && (
 							<Field Label={T("Publish")} IsOptional={T("optional")} Hint={Community.IsScheduling ? T("Leave empty to publish now.") : T("Scheduling is part of Community Pro. Publishing now is always free.")} Error={ErrorFor("PublishAt")}>
 								<Input type="datetime-local" disabled={!Community.IsScheduling} min={ToLocal(new Date())} value={Form.PublishAt} onChange={(Event) => Set("PublishAt", Event.target.value)} />
 							</Field>
@@ -362,12 +378,32 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 					{IsChangeMissing && <p role="alert" className="mt-1 text-sm text-danger">{T("Choose whether this is a small correction or an important change.")}</p>}
 				</fieldset>
 			)}
+			{Conflict && (
+				<ConflictNotice
+					Current={Conflict.Current}
+					Mine={{ ...Form, DocumentIds: Form.Documents.map((Item) => Item.Id), AboutOn: Form.AboutOn || null, ExpiresAt: ToIso(Form.ExpiresAt), PublishAt: IsOut ? null : ToIso(Form.PublishAt), IsPublished: IsOut }}
+					Labels={{ IsPublished: { Label: T("Published"), Show: (Value) => (Value ? T("It has gone out in the meantime. Members have the earlier text.") : T("Not yet")) }, Title: Texts.Title, Body: T("Text"), AboutOn: T("The day it is about"), Entrance: { Label: T("For which entrance"), Show: (Value) => (Value ? T("Entrance {name}", { name: String(Value) }) : T("The whole building")) }, Priority: { Label: T("Priority"), Show: (Value) => ({ normal: T("Normal"), important: T("Important"), urgent: T("Urgent") })[Value as "normal"] }, MediaIds: { Label: T("Photos") }, DocumentIds: { Label: T("Documents") }, ExpiresAt: { Label: T("Relevant until") }, PublishAt: { Label: T("Publish") }, Area: T("Approximate place"), CommentsEnabled: { Label: T("Allow comments") } }}
+					OnTake={() => {
+						IsDone.current = true;
+						localStorage.removeItem(Key);
+						location.reload();
+					}}
+					OnKeep={() => {
+						SetVersion(Conflict.Version);
+						if (Conflict.Current.IsPublished === true) SetIsOut(true);
+						SetConflict(null);
+					}}
+				/>
+			)}
+			{Editing && IsOfficial && Boolean(Props.Copies) && <Checkbox Label={T.Count(Props.Copies!, "Change it in {n} other community where the same text was sent", "Change it in {n} other communities where the same text was sent")} checked={IsEverywhere} onChange={(Event) => SetIsEverywhere(Event.target.checked)} />}
+			{IsEverywhere && <p className="-mt-3 text-sm text-muted">{T("Buildings where it was edited on its own stay as they are.")}</p>}
 			<div data-action-bar className="sticky bottom-(--bottom-bar) z-10 -mx-4 flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-4 py-3 sm:mx-0 sm:px-0 short:static @max-[15rem]:static">
-				{Failure && <p role="alert" data-problem tabIndex={-1} className="basis-full text-sm font-medium text-danger outline-none">{Failure.Error}</p>}
+				{Failure && !Conflict && <p role="alert" data-problem tabIndex={-1} className="basis-full text-sm font-medium text-danger outline-none">{Failure.Error}</p>}
 				<Button type="submit" Kind="primary" IsLoading={IsWorking} disabled={!HasContent || IsLimited}>{SubmitLabel}</Button>
 				<Button Icon={<Eye />} disabled={!HasContent} onClick={() => SetIsPreviewing(true)}>{T("Preview")}</Button>
 				{!Editing && <span className="ml-auto min-w-0 text-right text-sm leading-tight"><span className="block truncate font-medium">{T("To {name}", { name: Community.Name })}</span>{!Props.Shared && HasContent && <span className="block text-xs text-muted max-sm:sr-only">{T("Draft kept on this device")}</span>}</span>}
 			</div>
+			<ConfirmDialog IsOpen={HasBlanks} OnClose={() => SetHasBlanks(false)} Title={T("Publish it with the blanks?")} Description={T("Some sentences still end with three dots. Finish them or delete them first.")} ConfirmLabel={T("Publish anyway")} CancelLabel={T("Keep editing")} OnConfirm={() => Submit(true)} />
 			<ConfirmDialog
 				IsOpen={Asked !== null}
 				OnClose={() => SetAsked(null)}
@@ -377,7 +413,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 				IsDangerous
 				OnConfirm={Publish}
 			/>
-			<Dialog IsOpen={IsPreviewing} OnClose={() => SetIsPreviewing(false)} Size="lg" Title={T("Preview")} Footer={<><Button onClick={() => SetIsPreviewing(false)}>{T("Keep editing")}</Button><Button Kind="primary" IsLoading={IsWorking} disabled={IsLimited} onClick={Submit}>{SubmitLabel}</Button></>}>
+			<Dialog IsOpen={IsPreviewing} OnClose={() => SetIsPreviewing(false)} Size="lg" Title={T("Preview")} Footer={<><Button onClick={() => SetIsPreviewing(false)}>{T("Keep editing")}</Button><Button Kind="primary" IsLoading={IsWorking} disabled={IsLimited} onClick={() => Submit()}>{SubmitLabel}</Button></>}>
 				{IsOfficial && Form.Priority !== "normal" && <Badge Tone={Form.Priority === "urgent" ? "danger" : "amber"} className="mb-3">{Form.Priority === "urgent" ? T("Urgent") : T("Important")}</Badge>}
 				<PostCard Post={PreviewPost} Communities={[]} IsPreview />
 			</Dialog>

@@ -5,7 +5,7 @@ import { MapView } from "@/features/discover/map-view";
 import { Discussion } from "@/features/feed/discussion";
 import { DetectLanguage, LangOf } from "@/features/feed/text";
 import { Gallery } from "@/features/market/gallery";
-import { ConfirmFixed, StaffUpdate } from "@/features/market/issue-steps";
+import { ConfirmFixed, PlanForm, StaffUpdate } from "@/features/market/issue-steps";
 import { ItemMenu } from "@/features/market/item-menu";
 import { OrNotFound } from "@/features/market/load";
 import { IssueCategories, IssueStatuses } from "@/lib/catalog";
@@ -63,13 +63,14 @@ export default async function IssuePage(Props: { params: Promise<{ Id: string }>
 							})}
 							{!IsClosed && <li className="mt-6 flex items-center gap-4 text-muted"><span aria-hidden className="mx-2 size-4 rounded-full border-2 border-dashed border-line-strong" />{Issue.Status === "submitted" ? T("Waiting for an administrator to look at it") : Issue.Status === "reviewed" ? T("Not forwarded to anyone yet") : T("Waiting for the recipient. We only know what administrators write here.")}</li>}
 						</ol>
-						{Issue.IsMine && !Issue.CanManage && !IsClosed && <div className="mt-6"><ConfirmFixed Id={Id} /></div>}
+						{Issue.IsMine && !Issue.CanManage && !IsClosed && <div className="mt-6"><ConfirmFixed Id={Id} Status={Issue.Status} /></div>}
 					</section>
 					{Issue.Description && <section><h2 className="mb-1 text-lg">{T("Details")}</h2><p lang={Spoken} className="max-w-prose break-words whitespace-pre-line">{Issue.Description}</p></section>}
 					<Discussion PostId={Issue.PostId} />
 				</div>
 				<aside className="space-y-6">
 					{Issue.CanManage && <StaffUpdate key={Issue.Updates.length} Id={Id} Status={Issue.Status} ForwardedTo={Issue.ForwardedTo} />}
+					{Issue.Staff && <PlanForm Id={Id} {...Issue.Staff} />}
 					{Issue.Images.length > 0 && <Gallery Images={Issue.Images} Title={Issue.Title} />}
 					{Issue.Lat !== null && Issue.Lng !== null && <MapView Points={[{ Id, Kind: "issue", Lat: Issue.Lat, Lng: Issue.Lng, Title: Issue.Title, Subtitle: Issue.Location, Href: `/issues/${Id}` }]} className="h-52" />}
 					<p className="flex items-start gap-2 text-sm text-muted"><Landmark className="mt-0.5 size-4 shrink-0" aria-hidden />{T("Neighborly has no official link to authorities. This timeline shows only what residents and administrators recorded.")}</p>

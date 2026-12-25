@@ -6,7 +6,7 @@ import { AddComment, DeleteComment, EditComment, LoadDiscussion, MarkHelpful, Su
 import { DismissNotice, ListFeed, type FeedInput } from "@/server/services/feed";
 import { ModerateContent } from "@/server/services/moderation";
 import { ClosePoll, VoteInPoll } from "@/server/services/polls";
-import { CountRecipients, CreatePost, DeletePost, EditPost, FollowPost, GetPost, HidePost, LockPost, MarkAnnouncement, PinPost, ReactToPost, RestorePost, SharePost, type PostInput } from "@/server/services/posts";
+import { CountCopies, CountRecipients, CreatePost, DeletePost, EditPost, FollowPost, GetPost, HidePost, LockPost, MarkAnnouncement, PinPost, ReactToPost, RestorePost, SharePost, type PostInput } from "@/server/services/posts";
 import { SetBlock, SetFollow, SetMute } from "@/server/services/profiles";
 import { SetSaved } from "@/server/services/saved";
 import { FindSimilar } from "@/server/services/search";
@@ -35,8 +35,12 @@ export async function SavePostEdit(PostId: string, Input: Parameters<typeof Edit
 	return RunAction(async () => EditPost(await RequireViewer(), PostId, Input));
 }
 
-export async function RemovePost(PostId: string) {
-	return RunAction(async () => DeletePost(await RequireViewer(), PostId));
+export async function RemovePost(PostId: string, IsEverywhere = false) {
+	return RunAction(async () => DeletePost(await RequireViewer(), PostId, IsEverywhere));
+}
+
+export async function CountPostCopies(PostId: string) {
+	return RunAction(async () => CountCopies(await RequireViewer(), PostId));
 }
 
 export async function BringBackPost(PostId: string) {
@@ -83,8 +87,8 @@ export async function ShareToCommunity(PostId: string, Input: { CommunityId: str
 	return RunAction(async () => SharePost(await RequireViewer(), PostId, Input));
 }
 
-export async function MarkRead(PostId: string, IsAcknowledged: boolean) {
-	return RunAction(async () => MarkAnnouncement(await RequireViewer(), PostId, IsAcknowledged));
+export async function MarkRead(PostId: string, IsAcknowledged: boolean, Seen?: string) {
+	return RunAction(async () => MarkAnnouncement(await RequireViewer(), PostId, IsAcknowledged, Seen));
 }
 
 export async function ToggleDismissed(PostId: string, IsOn: boolean) {

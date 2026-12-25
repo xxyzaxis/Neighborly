@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { PlacePicker } from "@/features/account/place-picker";
 import { MapView } from "@/features/discover/map-view";
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { BusinessCategories } from "@/lib/catalog";
 import type { PlaceOption } from "@/server/services/places";
@@ -19,7 +20,7 @@ import { FindSimilar, SuggestBusiness, UpdateBusiness } from "./actions";
 type FarQuestion = { Text: string } | null;
 type Values = { Name: string; Category: string; Description: string; Address: string; ServiceArea: string; Phone: string; Email: string; Website: string; Lat: number | null; Lng: number | null };
 
-export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; LiveName?: string; Place: (PlaceOption & { Lat: number; Lng: number }) | null; Center?: { Lat: number; Lng: number; Zoom?: number } }) {
+export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; Live?: Record<string, unknown>; LiveName?: string; Place: (PlaceOption & { Lat: number; Lng: number }) | null; Center?: { Lat: number; Lng: number; Zoom?: number } }) {
 	const T = useT();
 	const Router = useRouter();
 	const ShowToast = useToast();
@@ -30,12 +31,14 @@ export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; Live
 	const Set = (Changes: Partial<Values>) => SetValues((Before) => ({ ...Before, ...Changes }));
 	const Bind = (Name: "Name" | "Address" | "ServiceArea" | "Phone" | "Email" | "Website" | "Description") => ({ value: Values[Name], onChange: (Event: { target: { value: string } }) => Set({ [Name]: Event.target.value }) });
 	const [Far, SetFar] = useState<FarQuestion>(null);
+	const Saved = useBase(Props.Live ?? {});
 	const Send = async (IsFarConfirmed = false) => {
 		const Input = { ...Values, Category: Values.Category as keyof typeof BusinessCategories, PlaceId: Place?.Id ?? null, IsFarConfirmed };
 		const Ask = (Outcome: { Ok: boolean; Field?: string; Error?: string }) => { if (!Outcome.Ok && Outcome.Field === "Location") SetFar({ Text: Outcome.Error! }); };
 		if (Props.BusinessId) {
-			const Outcome = await Run(() => UpdateBusiness(Props.BusinessId!, Input), { IsInline: true });
+			const Outcome = await Run(() => UpdateBusiness(Props.BusinessId!, Input, Saved.Base), { IsInline: true });
 			Ask(Outcome);
+			Saved.Check(Outcome, Outcome.Ok ? Outcome.Data.Saved : undefined);
 			if (Outcome.Ok) ShowToast(Outcome.Data.IsWaiting ? T("Saved. The new name or category appears after we check it.") : T("Saved"));
 			return;
 		}
@@ -78,7 +81,8 @@ export function DetailsForm(Props: { BusinessId?: string; Initial?: Values; Live
 				{Props.BusinessId && <Field Label={T("Public email")} IsOptional={Optional} Error={ErrorFor("Email")}><Input {...Bind("Email")} type="email" maxLength={200} autoComplete="off" /></Field>}
 			</div>
 			{!Props.BusinessId && <p className="text-sm text-muted">{T("Only add contact details the business publishes itself.")}</p>}
-			{Failure && (!Failure.Field || (Failure.Field === "Location" && !Far)) && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
+			<ConflictNotice Current={Saved.Conflict} Mine={{ ...Values, PlaceId: Place?.Id ?? null }} OnKeep={Saved.Keep} Labels={{ Name: T("Name"), Category: { Label: T("Category"), Show: (Value) => T(BusinessCategories[Value as keyof typeof BusinessCategories] ?? "Other services") }, Description: T("Description"), Address: T("Address"), PlaceId: { Label: T("Town or neighborhood") }, Lat: { Label: T("Place on the map") }, ServiceArea: T("Area it serves"), Phone: T("Phone"), Website: T("Website"), Email: T("Public email") }} />
+			{Failure && !Saved.Conflict && (!Failure.Field || (Failure.Field === "Location" && !Far)) && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<Button type="submit" Kind="primary" IsLoading={IsWorking}>{Props.BusinessId ? T("Save") : T("Add business")}</Button>
 			<ConfirmDialog IsOpen={Far !== null} OnClose={() => SetFar(null)} Title={T("Is the pin in the right place?")} Description={Far?.Text ?? ""} CancelLabel={T("Move the pin")} ConfirmLabel={T("Yes, it is there")} OnConfirm={() => Send(true)} />
 		</form>

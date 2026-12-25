@@ -60,6 +60,7 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 				T("Your account and what you wrote: until you delete it."),
 				T("Flat and entrance: until you or an administrator remove them, or your membership ends."),
 				T("A deleted post or comment: hidden right away. Its record is erased with your account."),
+				T("Reports and decisions about content: for as long as the reported account exists. If it is deleted, we keep them without the name for 12 months after they are closed."),
 				T("Signed-in devices: 30 days from last use."),
 				T("Read notifications: 180 days. Emails we sent: 14 days. Error records without the content of messages: 60 days."),
 				T("Photos that were uploaded but not used: 48 hours. Documents proving a business: 30 days after the decision."),
@@ -70,6 +71,7 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 		{ Id: "deletion", Title: T("What happens when you delete your account"), Body: [
 			T("It happens at once. Your profile, sign-in details, posts, comments, listings, help requests, reviews, votes, and photos are erased."),
 			T("Some things stay without your name: messages in the other person's inbox, official announcements, issue reports, past events, invoices, and the log of administrator actions."),
+			T("If somebody reported something of yours, the report stays with the reported text and photos until a person decides it and for 12 months after that. So do decisions made about you. Only the people who review reports see them, and the person who sent the report sees the outcome. The basis is our legitimate interest in keeping people safe and our duties under the EU Digital Services Act."),
 		] },
 		{ Id: "rights", Title: T("Your rights"), Body: [
 			T("You can see, correct, download, and delete your data yourself in Settings. You can also ask us to limit how we use it, object to it, or withdraw a consent. We reply within one month, free of charge."),

@@ -4,10 +4,10 @@ import { refresh } from "next/cache";
 
 import { RunAction } from "@/server/action";
 import { ChangeAnnouncement, CloseCommunity, CreateCommunity, FindSimilarCommunities, JoinCommunity, LeaveCommunity, LeaveOrganization, PublishToMany, SetMuted, UpdateCommunity, UpdateRequest, VerifyByEmail } from "@/server/services/communities";
-import { EraseContributions } from "@/server/services/departure";
+import { EraseContributions, ListOwnEvents } from "@/server/services/departure";
 import { AcceptInvitation, CreateInvitation, GetPersonalInvitation, ImportMembers, InviteByEmail, PreviewImport, RevokeInvitation, SetInvitationAccess } from "@/server/services/invitations";
 import { DecideRequests, EndMembership, FindMembers, GetMemberHistory, HandOver, SetHome, SetRole, SetVerified } from "@/server/services/members";
-import { PinPost, RemindReaders } from "@/server/services/posts";
+import { PinPost, RemindReaders, RestorePost } from "@/server/services/posts";
 import { RequireViewer } from "@/server/session";
 
 function Change<Data>(Work: () => Promise<Data>) {
@@ -30,6 +30,10 @@ export async function ChangeRequest(CommunityId: string, Note: string, Home?: Ho
 
 export async function Leave(CommunityId: string, DeletePosts: boolean) {
 	return RunAction(async () => LeaveCommunity(await RequireViewer(), CommunityId, { DeletePosts }));
+}
+
+export async function FindOwnEvents(CommunityId: string) {
+	return RunAction(async () => ListOwnEvents(await RequireViewer(), CommunityId));
 }
 
 export async function EraseMine(CommunityId: string) {
@@ -56,8 +60,8 @@ export async function FindSimilar(Input: { Name: string; PlaceId: string | null 
 	return RunAction(async () => FindSimilarCommunities(await RequireViewer(), Input));
 }
 
-export async function SaveSettings(CommunityId: string, Input: Parameters<typeof UpdateCommunity>[2]) {
-	return Change(async () => UpdateCommunity(await RequireViewer(), CommunityId, Input));
+export async function SaveSettings(CommunityId: string, Input: Parameters<typeof UpdateCommunity>[2], Before?: Record<string, unknown>) {
+	return Change(async () => UpdateCommunity(await RequireViewer(), CommunityId, Input, Before));
 }
 
 export async function Close(CommunityId: string, Name: string) {
@@ -104,8 +108,8 @@ export async function AnswerRequests(CommunityId: string, UserIds: string[], IsA
 	return Change(async () => DecideRequests(await RequireViewer(), CommunityId, UserIds, IsApproved, IsVerified, Reason));
 }
 
-export async function SaveHome(CommunityId: string, UserId: string, Home: Home) {
-	return Change(async () => SetHome(await RequireViewer(), CommunityId, UserId, Home));
+export async function SaveHome(CommunityId: string, UserId: string, Home: Home, Before?: Record<string, unknown>) {
+	return Change(async () => SetHome(await RequireViewer(), CommunityId, UserId, Home, Before));
 }
 
 export async function MovedOut(CommunityId: string, UserId: string) {
@@ -136,10 +140,11 @@ export async function ReadHistory(CommunityId: string, UserId: string) {
 	return RunAction(async () => GetMemberHistory(await RequireViewer(), CommunityId, UserId));
 }
 
-export async function EditAnnouncement(PostId: string, Kind: "pin" | "unpin" | "end" | "delete" | "publish") {
+export async function EditAnnouncement(PostId: string, Kind: "pin" | "unpin" | "end" | "delete" | "publish" | "restore") {
 	return Change(async () => {
 		const Actor = await RequireViewer();
 		if (Kind === "pin" || Kind === "unpin") await PinPost(Actor, PostId, Kind === "pin");
+		else if (Kind === "restore") await RestorePost(Actor, PostId);
 		else await ChangeAnnouncement(Actor, PostId, Kind);
 	});
 }

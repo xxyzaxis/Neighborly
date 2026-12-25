@@ -13,7 +13,7 @@ import { Menu, type MenuItem } from "@/ui/menu";
 import { InCommunity } from "@/ui/shell/place";
 import { useAction, useToast } from "@/ui/toast";
 
-export function ItemMenu(Props: { PostId: string; CommunityId: string; IsMine: boolean; BackHref: string; EditHref?: string; Delete?: { Work: () => Promise<Result<unknown>>; Label: string; Title: string; Text: string; Done: string } }) {
+export function ItemMenu(Props: { Person?: { Id: string; Name: string }; PostId: string; CommunityId: string; IsMine: boolean; BackHref: string; EditHref?: string; Delete?: { Work: () => Promise<Result<unknown>>; Label: string; Title: string; Text: string; Done: string } }) {
 	const T = useT();
 	const Router = useRouter();
 	const ShowToast = useToast();
@@ -36,7 +36,7 @@ export function ItemMenu(Props: { PostId: string; CommunityId: string; IsMine: b
 		<>
 			<InCommunity Id={Props.CommunityId} />
 			<Menu Label={T("More actions")} Trigger={<Ellipsis />} Items={Items} />
-			<ReportDialog Target={{ PostId: Props.PostId }} CommunityId={Props.CommunityId} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
+			<ReportDialog Target={{ PostId: Props.PostId }} CommunityId={Props.CommunityId} Person={Props.Person && { Id: Props.Person.Id, Name: Props.Person.Name }} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 			{Props.Delete && (
 				<ConfirmDialog
 					IsDangerous

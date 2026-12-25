@@ -29,6 +29,14 @@ export async function TellOfMissingOrganizer(Connection: Transaction, CommunityI
 	}
 }
 
+export async function ListOwnEvents(Actor: Viewer, RawId: string) {
+	const CommunityId = z.uuid("Not found.").parse(RawId);
+	const Rows = await Db.execute<{ id: string; title: string }>(sql`
+		select distinct on (coalesce(e.series_id, e.id)) e.id, e.title from events e
+		where e.community_id = ${CommunityId} and e.organizer_id = ${Actor.Id} and not e.is_official and e.ends_at > now() and e.cancelled_at is null and e.removed_at is null order by coalesce(e.series_id, e.id), e.starts_at limit 20`);
+	return Rows.rows.map((Row) => ({ Id: Row.id, Title: Row.title }));
+}
+
 export async function EndActivity(Connection: Transaction, CommunityId: string, Person: Person) {
 	await Connection.execute(sql`update loans set status = 'declined' from listings l where l.id = loans.listing_id and l.community_id = ${CommunityId} and l.seller_id = ${Person.Id} and loans.status = 'requested'`);
 	await Connection.update(Tables.Listings).set({ Status: "expired", ExpiresAt: new Date(), UpdatedAt: new Date() }).where(and(eq(Tables.Listings.CommunityId, CommunityId), eq(Tables.Listings.SellerId, Person.Id), inArray(Tables.Listings.Status, ["available", "reserved"])));

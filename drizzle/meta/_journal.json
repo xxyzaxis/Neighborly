@@ -120,6 +120,20 @@
       "when": 1798173064993,
       "tag": "0016_price_and_automatic_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798176787112,
+      "tag": "0017_pilot_plans_and_faults",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798176948997,
+      "tag": "0018_kept_reports",
+      "breakpoints": true
     }
   ]
 }

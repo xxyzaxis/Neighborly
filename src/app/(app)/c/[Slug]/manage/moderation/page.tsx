@@ -1,14 +1,16 @@
 import { Scale, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { LoadCommunity, LoadManaged, ReadPage } from "@/features/community/load";
 import { Pager } from "@/features/community/pager";
+import { SoleAdminNote } from "@/features/community/sole-admin";
 import { UpgradeNote } from "@/features/community/upgrade-note";
 import { DecideCase, DismissCases } from "@/features/moderation/actions";
 import { AppealList } from "@/features/moderation/appeal-list";
 import { CaseList } from "@/features/moderation/case-list";
 import { GetT } from "@/server/i18n";
-import { CountOpenAppeals, ListAppeals } from "@/server/services/appeals";
+import { CountAppeals, ListAppeals } from "@/server/services/appeals";
 import { CountOpenReports, GetModeratorActivity, ListReports } from "@/server/services/moderation";
 import { Avatar, Empty, PageHeader, Tabs } from "@/ui/display";
 
@@ -25,20 +27,22 @@ export default async function ModerationPage(Props: PageProps) {
 	const Page = ReadPage(Search.page);
 	const Path = `/c/${Slug}/manage/moderation`;
 	const HasAdvanced = Community.Entitlements.AdvancedModeration;
-	const [{ Member }, Open, OpenAppeals, Reports, Appeals, Team] = await Promise.all([
+	const [{ Member }, Open, AppealCounts, Reports, Appeals, Team] = await Promise.all([
 		LoadCommunity(Slug),
 		CountOpenReports(Viewer, Community.Id),
-		CountOpenAppeals(Viewer, Community.Id),
+		CountAppeals(Viewer, Community.Id),
 		View === "open" || View === "decided" ? ListReports(Viewer, Community.Id, { Filter: View, Page }) : null,
 		View === "appeals" ? Promise.all([ListAppeals(Viewer, { CommunityId: Community.Id }), ListAppeals(Viewer, { CommunityId: Community.Id, Filter: "decided" })]) : null,
 		View === "team" && HasAdvanced ? GetModeratorActivity(Viewer, Community.Id) : null,
 	]);
+	const OpenAppeals = AppealCounts.Mine;
+	if (View === "open" && Search.view === undefined && Community.IsAdmin && Open.Total === 0 && OpenAppeals > 0) redirect(`${Path}?view=appeals`);
 	const Rules = (Member?.Rules ?? "").split("\n").map((Line) => Line.trim()).filter(Boolean);
 	return (
 		<>
 			<PageHeader Title={T("Moderation")} />
 			<Tabs Label={T("Moderation")} className="mb-2" Items={[
-				{ Label: T("Reports"), Href: Path, IsActive: View === "open", Count: Open.Total },
+				{ Label: T("Reports"), Href: `${Path}?view=open`, IsActive: View === "open", Count: Open.Total },
 				...(Community.IsAdmin ? [{ Label: T("Appeals"), Href: `${Path}?view=appeals`, IsActive: View === "appeals", Count: OpenAppeals }] : []),
 				{ Label: T("Decided"), Href: `${Path}?view=decided`, IsActive: View === "decided" },
 				...(Community.IsAdmin ? [{ Label: T("Team"), Href: `${Path}?view=team`, IsActive: View === "team" }] : []),
@@ -48,6 +52,7 @@ export default async function ModerationPage(Props: PageProps) {
 			{Appeals && (
 				<>
 					<p className="mt-4 max-w-prose text-sm text-muted">{T("Someone other than the original moderator decides an appeal. After seven days without an answer, Neighborly can step in.")}</p>
+					{!AppealCounts.HasOthers && <SoleAdminNote className="mt-4" />}
 					{Appeals[0].Appeals.length > 0 ? <AppealList Appeals={Appeals[0].Appeals} /> : <Empty Icon={<Scale />} Title={T("No open appeals")} Text={T("Everyone who is warned, restricted, or banned can appeal within six months.")} />}
 					{Appeals[1].Appeals.length > 0 && <section className="mt-6"><h2 className="border-b border-line pb-2 text-base">{T("Decided appeals")}</h2><AppealList Appeals={Appeals[1].Appeals} /></section>}
 				</>

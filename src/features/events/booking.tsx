@@ -43,6 +43,7 @@ export function DayGrid(Props: { FacilityId: string; Slots: Slot[]; CanBook: boo
 	const { Run, IsWorking } = useAction();
 	const [Pending, SetPending] = useState<string | null>(null);
 	const Book = async (Item: Slot) => {
+		if (Pending) return;
 		SetPending(Item.Key);
 		await Run(() => BookSlot(Props.FacilityId, Item.StartsAt), { Success: T("Booked for {time}", { time: Item.Label }) });
 		SetPending(null);

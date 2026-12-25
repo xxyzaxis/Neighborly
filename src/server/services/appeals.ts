@@ -20,6 +20,9 @@ const CommunityCanDecide = sql`exists (select 1 from memberships d join profiles
 
 const HasOtherAdmin = sql<boolean>`(select count(*) >= 2 from memberships d where d.community_id = ${Tables.ModerationActions.CommunityId} and d.status = 'active' and d.role in ('admin', 'owner') and d.user_id <> ${Tables.ModerationActions.TargetUserId})`;
 
+const IsPlatformsWork = sql`(${ByPlatform} or not ${CommunityCanDecide} or ${Tables.Appeals.CreatedAt} < now() - interval '7 days')`;
+export const CountPlatformAppeals = sql`(select count(*)::int from appeals join moderation_actions on moderation_actions.id = appeals.action_id where appeals.status = 'open' and ${IsPlatformsWork})`;
+
 export async function ListMyDecisions(Actor: Viewer) {
 	const Rows = await Db.select({ Action: Tables.ModerationActions, Appeal: Tables.Appeals, Community: { Name: Tables.Communities.Name, Rules: Tables.Communities.Rules }, Snapshot: Tables.Reports.Snapshot, HasReport: Tables.Reports.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Comment: Tables.Comments.Body, IsPlatform: ByPlatform })
 		.from(Tables.ModerationActions)
@@ -87,7 +90,7 @@ export async function ListAppeals(Actor: Viewer, Options: { CommunityId?: string
 	if (Options.CommunityId) await RequireMember(Actor, Options.CommunityId, "admin");
 	else RequirePlatform(Actor, "moderator");
 	const Size = 20;
-	const Where = Options.CommunityId ? and(eq(Tables.ModerationActions.CommunityId, Options.CommunityId), sql`not ${ByPlatform}`) : sql`(${ByPlatform} or not ${CommunityCanDecide} or ${Tables.Appeals.CreatedAt} < now() - interval '7 days')`;
+	const Where = Options.CommunityId ? and(eq(Tables.ModerationActions.CommunityId, Options.CommunityId), sql`not ${ByPlatform}`) : IsPlatformsWork;
 	const Rows = await Db.select({ Appeal: Tables.Appeals, Action: Tables.ModerationActions, Person: { Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image }, Community: { Name: Tables.Communities.Name, Slug: Tables.Communities.Slug }, Snapshot: Tables.Reports.Snapshot, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Comment: Tables.Comments.Body, IsPlatformsTurn: sql<boolean>`(${ByPlatform} or not ${CommunityCanDecide})`, IsEveryoneInvolved: HasOtherAdmin, HasReported: HasReported(sql`${Actor.Id}`) })
 		.from(Tables.Appeals)
 		.innerJoin(Tables.ModerationActions, eq(Tables.ModerationActions.Id, Tables.Appeals.ActionId))

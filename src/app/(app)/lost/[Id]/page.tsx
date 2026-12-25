@@ -40,7 +40,7 @@ export default async function LostDetailPage(Props: { params: Promise<{ Id: stri
 				<div className={Cx("min-w-0", Item.Images.length === 0 && "max-w-2xl")}>
 					<div className="flex items-start justify-between gap-3">
 						<p className={Cx("text-3xl font-semibold tracking-tight sm:text-4xl", Item.ResolvedAt ? "text-brand" : IsLost ? "text-clay" : "text-brand")}>{Item.ResolvedAt ? T("Reunited") : IsLost ? T("Lost") : T("Found")}</p>
-						<ItemMenu PostId={Item.PostId} CommunityId={Item.CommunityId} IsMine={Item.IsMine} BackHref="/lost" EditHref={`/lost/${Id}/edit`} Delete={{ Work: DeleteLostAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this post?"), Text: T("If it has been found, mark it instead. Neighbors like to hear good news."), Done: T("Deleted.") }} />
+						<ItemMenu Person={{ Id: Item.AuthorId, Name: Item.AuthorName }} PostId={Item.PostId} CommunityId={Item.CommunityId} IsMine={Item.IsMine} BackHref="/lost" EditHref={`/lost/${Id}/edit`} Delete={{ Work: DeleteLostAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this post?"), Text: T("If it has been found, mark it instead. Neighbors like to hear good news."), Done: T("Deleted.") }} />
 					</div>
 					<h1 lang={LangOf(Item.Title, T.Language)} className="mt-1 text-2xl break-words">{Item.Title}</h1>
 					<dl className="mt-5 space-y-3 border-y border-line py-4">{Facts.map((Fact) => <div key={Fact.Label}><dt className="text-sm text-muted">{Fact.Label}</dt><dd className="text-lg font-medium break-words first-letter:uppercase">{Fact.Value}</dd></div>)}</dl>

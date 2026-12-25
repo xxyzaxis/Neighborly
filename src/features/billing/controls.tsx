@@ -17,7 +17,7 @@ import { CancelPlanAction, ChangePlanAction, OpenPortalAction, PreviewChangeActi
 export type PlanOption = { Key: PaidPlan | "free"; Name: string; Audience: string; MonthCents: number; YearCents: number };
 type Current = { Plan: string; Interval: Interval; IsManaged: boolean; IsFailing: boolean } | null;
 
-export function PlanChooser(Props: { Target: BillingTarget; Options: PlanOption[]; Current: Current; IsOpen: boolean }) {
+export function PlanChooser(Props: { Target: BillingTarget; Options: PlanOption[]; Current: Current; PilotPlan?: string; IsOpen: boolean }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking } = useAction();
@@ -46,7 +46,7 @@ export function PlanChooser(Props: { Target: BillingTarget; Options: PlanOption[
 			</div>
 			<ul className="divide-y divide-line border-b border-line">
 				{Props.Options.map((Option) => {
-					const IsCurrent = Option.Key === "free" ? !Props.Current : Props.Current?.Plan === Option.Key && Props.Current.Interval === Term;
+					const IsCurrent = Option.Key === "free" ? !Props.Current && !Props.PilotPlan : Props.Current?.Plan === Option.Key && Props.Current.Interval === Term;
 					const Cents = Term === "year" ? Option.YearCents : Option.MonthCents;
 					return (
 						<li key={Option.Key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_9rem_9.5rem]">
@@ -61,6 +61,8 @@ export function PlanChooser(Props: { Target: BillingTarget; Options: PlanOption[
 							<div className="col-span-2 flex sm:col-span-1 sm:justify-end">
 								{IsCurrent ? (
 									<span className="inline-flex h-10 items-center gap-1.5 text-sm font-medium text-brand-ink"><Check className="size-4" aria-hidden />{T("Current plan")}</span>
+								) : Option.Key === Props.PilotPlan && !Props.IsOpen ? (
+									<span className="inline-flex h-10 items-center gap-1.5 text-sm font-medium text-brand-ink"><Check className="size-4" aria-hidden />{T("Pilot")}</span>
 								) : Option.Key !== "free" && Props.IsOpen ? (
 									<Button Kind={Props.Current ? "secondary" : Option.Key === "pro" || Props.Options.length === 2 || Props.Options.length === 1 ? "primary" : "secondary"} className="w-full sm:w-auto" disabled={IsWorking || Props.Current?.IsFailing} IsLoading={IsWorking && Active === Option.Key} onClick={() => Choose(Option)}>
 										{Props.Current?.Plan === Option.Key ? (Term === "year" ? T("Switch to yearly") : T("Switch to monthly")) : Props.Current ? T("Change to this") : T("Choose")}

@@ -77,7 +77,7 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 	const IsAdmin = HasRole(Membership.Role, "admin");
 	const Span = Math.max(1, Math.min(4, Math.ceil((Date.now() - Community.CreatedAt.getTime()) / 604_800_000)));
 	const [Numbers, Trend, Reports, Appeals, Requests] = await Promise.all([
-		Db.execute<Record<"members" | "joined" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "issues", number> & { greeted: boolean; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
+		Db.execute<Record<"members" | "joined" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "issues" | "late", number> & { greeted: boolean; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
 			with members as (select user_id, role, created_at from memberships where community_id = ${CommunityId} and status = 'active'),
 			next as (select id, title, starts_at from events where community_id = ${CommunityId} and starts_at > now() and cancelled_at is null and removed_at is null order by starts_at limit 1)
 			select (select count(*)::int from members) as members,
@@ -91,6 +91,7 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 				(select coalesce(sum(uses), 0)::int from invitations where community_id = ${CommunityId}) as invited,
 				exists (select 1 from members w join comments c on c.author_id = w.user_id join posts p on p.id = c.post_id join memberships n on n.user_id = p.author_id and n.community_id = p.community_id where w.role <> 'member' and n.role = 'member' and n.status = 'active' and p.community_id = ${CommunityId} and p.deleted_at is null and p.removed_at is null and p.publish_at <= now() and c.deleted_at is null and c.removed_at is null) as greeted,
 				(select count(*)::int from issues where community_id = ${CommunityId} and status = 'submitted' and removed_at is null) as issues,
+				(select count(*)::int from issues where community_id = ${CommunityId} and status not in ('resolved', 'declined') and removed_at is null and due_on < (now() at time zone 'Europe/Bratislava')::date) as late,
 				(select id from next) as next_id, (select title from next) as next_title, (select starts_at from next) as next_at`),
 		Cached(`overview:${CommunityId}:${IsAdmin ? "admin" : "moderator"}`, () => MeasureActivity(CommunityId, Span)),
 		CountOpenReports(Actor, CommunityId),
@@ -114,7 +115,7 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 		Active: { Now: Trend.active, Change: Trend.active - Trend.active_before },
 		Posts: { Now: Trend.posts, Change: Trend.posts - Trend.posts_before },
 		Events: { Upcoming: Row.upcoming, Next: Row.next_id ? { Id: Row.next_id, Title: Row.next_title!, StartsAt: new Date(Row.next_at!) } : null },
-		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, HasOtherAdmins: Appeals.HasOthers, Issues: Row.issues },
+		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, HasOtherAdmins: Appeals.HasOthers, Issues: Row.issues, Late: Row.late },
 		Requests,
 		Checklist: IsAdmin ? [...Checklist] : [],
 		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Weekly: Trend.weekly, Questions: Trend.questions, Answered: Trend.answered, AnnouncementReach: Trend.reach, Announcements: Trend.reached, LivelyWeeks: Trend.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,

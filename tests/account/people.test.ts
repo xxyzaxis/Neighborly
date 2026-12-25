@@ -8,6 +8,7 @@ import { LoadViewer } from "@/server/session";
 import { AnswerRequest, ListConversationsWith, ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
 import { CreateReport } from "@/server/services/moderation";
 import { ListPriorityUserIds, CreateTicket, ListMyTickets } from "@/server/services/support";
+import { RemoveOrphanedMedia } from "@/server/services/retention";
 import { GetProfile, ListIgnored, ListMorePosts, SetBlock, SetFollow, SetMute, UpdatePrivacy, UpdateProfile } from "@/server/services/profiles";
 
 import { Join, MakeCommunity, MakeMember, MakePost, MakeUser } from "../support/factory";
@@ -223,7 +224,29 @@ describe("editing", () => {
 		expect(await LoadViewer(First.Id)).toMatchObject({ Image: Photo!.Id });
 		await UpdateProfile((await LoadViewer(First.Id))!, { PhotoId: null });
 		expect(await LoadViewer(First.Id)).toMatchObject({ Image: null });
-		expect(await Db.select().from(Tables.Media).where(eq(Tables.Media.Id, Photo!.Id))).toEqual([]);
+		expect(await Db.select().from(Tables.Media).where(eq(Tables.Media.Id, Photo!.Id))).toMatchObject([{ Scope: "private" }]);
+	});
+
+	it("keeps the replaced photo for two days, so the change can be undone", async () => {
+		const Person = await MakeUser();
+		const Fields = { OwnerId: Person.Id, Mime: "image/webp", Bytes: 1, CreatedAt: new Date(Date.now() - 90 * 86_400_000) };
+		const [Before, After] = await Db.insert(Tables.Media).values([{ ...Fields, Key: `x/${crypto.randomUUID()}.webp` }, { ...Fields, Key: `x/${crypto.randomUUID()}.webp` }]).returning();
+		const Use = async (PhotoId: string | null) => UpdateProfile((await LoadViewer(Person.Id))!, { PhotoId });
+		await Use(Before!.Id);
+		await Use(After!.Id);
+		await RemoveOrphanedMedia();
+		await Use(Before!.Id);
+		expect(await LoadViewer(Person.Id)).toMatchObject({ Image: Before!.Id });
+		await Db.update(Tables.Media).set({ CreatedAt: new Date(Date.now() - 3 * 86_400_000) }).where(eq(Tables.Media.Id, After!.Id));
+		await RemoveOrphanedMedia();
+		expect(await Db.$count(Tables.Media, eq(Tables.Media.OwnerId, Person.Id))).toBe(1);
+	});
+
+	it("removes a photo that came from Google or Apple", async () => {
+		const Person = await MakeUser();
+		await Db.update(Tables.user).set({ image: "https://lh3.googleusercontent.com/a" }).where(eq(Tables.user.id, Person.Id));
+		await UpdateProfile((await LoadViewer(Person.Id))!, { PhotoId: null });
+		expect(await LoadViewer(Person.Id)).toMatchObject({ Image: null });
 	});
 
 	it("unlinks past usage data when consent is withdrawn", async () => {

@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { RunAction } from "@/server/action";
 import { AppError } from "@/server/errors";
 import { CancelPlan, ChangePlan, OpenPortal, PreviewChange, ResumePlan, StartCheckout, type BillingTarget, type Interval, type PaidPlan } from "@/server/services/billing";
+import { RequestPilot } from "@/server/services/pilots";
 import { RequireViewer } from "@/server/session";
 
 async function RequirePurchases() {
@@ -44,4 +45,8 @@ export async function OpenPortalAction(Target: BillingTarget) {
 		await RequirePurchases();
 		return OpenPortal(await RequireViewer(), Target);
 	});
+}
+
+export async function RequestPilotAction(Target: BillingTarget, Note: string) {
+	return RunAction(async () => RequestPilot(await RequireViewer(), Target, Note));
 }

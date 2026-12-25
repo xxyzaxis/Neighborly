@@ -12,6 +12,7 @@ import type { Viewer } from "@/server/session";
 import { Badge, Notice } from "@/ui/display";
 import { FormatDate, FormatPrice } from "@/ui/time";
 
+import { PilotRequest } from "./pilot-request";
 import { Confirming, ManageButtons, PlanChooser, type PlanOption } from "./controls";
 
 function CommunityFeatures(T: Translate): [string, keyof CommunityEntitlements][] {
@@ -81,8 +82,18 @@ export async function BillingPanel(Props: { Viewer: Viewer; Target: BillingTarge
 		<div className="max-w-3xl">
 			{Props.Header}
 			{Props.IsReturning && Billing.IsOpen && <Confirming Href={Billing.Href} IsDone={IsLive && !IsFailing} />}
-			{Billing.CoveredBy && <Notice Tone="brand" Icon={<Building2 aria-hidden />} Title={T("Covered by {organization}", { organization: Billing.CoveredBy })} className="mb-6">{T("The organization's plan already includes every paid tool for this community. You do not need a separate plan.")}</Notice>}
-			{!Billing.IsOpen && !Billing.CoveredBy && <Notice Icon={<Clock aria-hidden />} Title={IsLive ? T("Payments are switched off") : T("Paid plans are not open yet")} className="mb-6">{IsLive ? T("The plan keeps running. It cannot be changed here right now.") : T("Everything on the free plan works without limits in time. You will be able to choose a plan here once payments are switched on.")}</Notice>}
+			{Billing.CoveredBy && <Notice Tone="brand" Icon={<Building2 aria-hidden />} Title={T("Covered by {organization}", { organization: Billing.CoveredBy })} className="mb-6">{Billing.CoverPilotUntil ? T("The organization has the paid tools as a pilot, free until {date}. This community has them too.", { date: When(Billing.CoverPilotUntil) }) : T("The organization's plan already includes every paid tool for this community. You do not need a separate plan.")}</Notice>}
+			{Billing.Pilot && (
+				<section aria-labelledby="pilot" className="mb-8 rounded-lg border border-line bg-surface p-5">
+					<div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h2 id="pilot" className="text-lg">{PlanDetails(Billing.Pilot.Plan)?.Name}</h2><Badge Tone="brand">{T("Pilot, free until {date}", { date: When(Billing.Pilot.EndsAt) })}</Badge></div>
+					<p className="mt-1 text-muted">{T("Neighborly switched the paid tools on for a limited time. Nobody pays, and the pilot never turns into a paid plan. After that day the tools stop, and nothing is deleted.")}</p>
+				</section>
+			)}
+			{Billing.PilotEnded && !Billing.CoveredBy && <p className="mb-6 text-muted">{T("The pilot ended on {date}. Nothing was deleted.", { date: When(Billing.PilotEnded.EndedAt) })}</p>}
+			{!Billing.IsOpen && !Billing.CoveredBy && !Billing.Pilot && <Notice Icon={<Clock aria-hidden />} Title={IsLive ? T("Payments are switched off") : T("Paid plans are not open yet")} className="mb-6">{IsLive ? T("The plan keeps running. It cannot be changed here right now.") : T("Everything on the free plan works without limits in time. You will be able to choose a plan here once payments are switched on.")}</Notice>}
+			{Billing.PilotRequest?.Status === "pending" && !Billing.Pilot && !Billing.CoveredBy && <Notice Tone="sky" className="mb-6" Title={T("Your request for a pilot is with Neighborly")}>{T("Sent on {date}. You will get a notification when it is decided.", { date: When(Billing.PilotRequest.CreatedAt) })}</Notice>}
+			{Billing.PilotRequest?.Status === "rejected" && Billing.CanAskForPilot && <Notice Tone="amber" className="mb-6" Title={T("Your last request for a pilot was declined")}>{Billing.PilotRequest.DecisionNote}</Notice>}
+			{Billing.CanAskForPilot && <PilotRequest Target={Props.Target} />}
 			{IsFailing && Subscription && (
 				<Notice Tone="danger" Icon={<CircleAlert aria-hidden />} Title={T("The last payment did not go through")} className="mb-6">
 					{Subscription.GraceEndsAt && Subscription.GraceEndsAt > new Date() ? T("Paid tools keep working until {date}. Update the payment method to keep them. Nothing is deleted either way.", { date: When(Subscription.GraceEndsAt) }) : T("Paid tools are switched off until the payment goes through. Nothing was deleted.")}
@@ -108,14 +119,14 @@ export async function BillingPanel(Props: { Viewer: Viewer; Target: BillingTarge
 				<section aria-labelledby="plans" className="mb-8">
 					<h2 id="plans" className="mb-3 text-lg">{T("Current plan")}</h2>
 					<div className="flex items-center gap-4 border-y border-line py-4">
-						<div className="min-w-0 flex-1"><h3 className="font-semibold">{Covering.Name}</h3><p className="text-sm text-muted">{T("Paid by {organization}", { organization: Billing.CoveredBy })}</p></div>
+						<div className="min-w-0 flex-1"><h3 className="font-semibold">{Covering.Name}</h3><p className="text-sm text-muted">{Billing.CoverPilotUntil ? T("Pilot, free until {date}", { date: When(Billing.CoverPilotUntil) }) : T("Paid by {organization}", { organization: Billing.CoveredBy })}</p></div>
 						<Check className="size-5 shrink-0 text-brand" aria-hidden />
 					</div>
 					{IsLive && Subscription.IsManaged && !Subscription.CancelAtPeriodEnd && <p className="mt-3 text-sm text-muted">{T("This community also pays for its own plan. You can cancel that one, the organization covers the same tools.")}</p>}
 				</section>
 			) : <section aria-labelledby="plans" className="mb-8">
 				<h2 id="plans" className="mb-3 text-lg">{T("Plans")}</h2>
-				<PlanChooser Target={Props.Target} Options={Options} Current={IsLive ? { Plan: Subscription.Plan, Interval: Subscription.Interval, IsManaged: Subscription.IsManaged, IsFailing } : null} IsOpen={Billing.IsOpen && (!IsLive || Subscription.IsManaged)} />
+				<PlanChooser Target={Props.Target} Options={Options} PilotPlan={Billing.Pilot?.Plan} Current={IsLive ? { Plan: Subscription.Plan, Interval: Subscription.Interval, IsManaged: Subscription.IsManaged, IsFailing } : null} IsOpen={Billing.IsOpen && (!IsLive || Subscription.IsManaged)} />
 				{Props.Target.Kind !== "business" && <p className="mt-3 text-sm text-muted">{T("Towns and larger organizations get a contract instead of a listed price.")} <Link href="/support" className="font-medium text-ink underline underline-offset-2">{T("Write to us")}</Link></p>}
 			</section>}
 

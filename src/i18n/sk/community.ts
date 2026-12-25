@@ -261,4 +261,6 @@ export const Community: Record<string, string> = {
 	"Earlier decisions, all reversed": "Skoršie rozhodnutia, všetky zrušené",
 	"Found by the automatic check: the text presents itself as an official notice. Neighbors see a label with it.": "Našla to automatická kontrola: text sa vydáva za úradný oznam. Susedia pri ňom vidia označenie.",
 	"Took over the event {title}": "Prevzatie podujatia {title}",
+	"Your events stay planned": "Vaše podujatia zostávajú naplánované",
+	"We tell the people who are coming that you left. An administrator can take them over. To call one off, open it and cancel it first.": "Prihláseným oznámime, že ste odišli. Podujatie môže prevziať správca. Ak ho chcete zrušiť, najprv ho otvorte a zrušte.",
 };

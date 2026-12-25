@@ -9,6 +9,7 @@ import { Db, Tables } from "../db";
 import { AppError } from "../errors";
 import { RequirePlatform } from "../permissions";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
 
 const LoadFlag = cache(async (Key: string) => {
 	const [Flag] = await Db.select().from(Tables.FeatureFlags).where(eq(Tables.FeatureFlags.Key, Key));
@@ -35,7 +36,7 @@ const FlagSchema = z.object({
 	Slugs: z.array(z.string().trim().min(1)).max(100),
 });
 
-export async function SaveFlag(Actor: Viewer, Input: z.input<typeof FlagSchema>) {
+export async function SaveFlag(Actor: Viewer, Input: z.input<typeof FlagSchema>, Before?: Base) {
 	RequirePlatform(Actor, "admin");
 	const Values = FlagSchema.parse(Input);
 	const Rows = await Db.select({ Id: Tables.Communities.Id, Slug: Tables.Communities.Slug }).from(Tables.Communities);
@@ -45,6 +46,11 @@ export async function SaveFlag(Actor: Viewer, Input: z.input<typeof FlagSchema>)
 		return Found.Id;
 	});
 	await Db.transaction(async (Connection) => {
+		const [Current] = await Connection.select().from(Tables.FeatureFlags).where(eq(Tables.FeatureFlags.Key, Values.Key)).for("update");
+		const IsNew = Before !== undefined && !("Enabled" in Before);
+		if (Current && IsNew) throw new AppError("A flag with this key already exists. Edit it instead.", "conflict", "Key");
+		if (Before && !IsNew && !Current) throw new AppError("Someone deleted this flag in the meantime.", "conflict");
+		if (Current) RequireUnchanged(Before, { Description: Current.Description, Enabled: Current.Enabled, Slugs: Rows.filter((Row) => Current.CommunityIds.includes(Row.Id)).map((Row) => Row.Slug).sort() });
 		const Stored = { Description: Values.Description, Enabled: Values.Enabled, CommunityIds, UpdatedAt: new Date() };
 		await Connection.insert(Tables.FeatureFlags).values({ Key: Values.Key, ...Stored }).onConflictDoUpdate({ target: Tables.FeatureFlags.Key, set: Stored });
 		await Audit(Actor.Id, "flag.saved", { TargetType: "flag", TargetId: Values.Key, Data: { Enabled: Values.Enabled, Communities: Values.Slugs } }, Connection);

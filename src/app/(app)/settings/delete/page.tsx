@@ -52,6 +52,7 @@ export default async function DeletePage() {
 						<ul className="list-disc space-y-1.5 pl-5">
 							<li>{T("Messages you sent, in the other person's inbox, without the photos")}</li>
 							<li>{T("Official announcements, issue reports, and past events, because the community relies on them")}</li>
+							<li>{T("Reports about you with the reported text, and decisions about you, until 12 months after they are closed")}</li>
 							<li>{T("Invoices we must keep by law, and the log of administrator actions")}</li>
 						</ul>
 					</Section>

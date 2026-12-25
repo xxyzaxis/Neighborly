@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { SanctionPerson, LiftPersonSanction } from "@/features/moderation/actions";
 import { DecisionDialog } from "@/features/moderation/decision-dialog";
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { Roles } from "@/lib/catalog";
 import type { ManagedMember } from "@/server/services/members";
@@ -90,13 +91,16 @@ function HomeDialog(Props: { CommunityId: string; Person: ManagedMember; OnClose
 	const T = useT();
 	const { Run, IsWorking, Failure } = useAction();
 	const [Home, SetHome] = useState({ Flat: Props.Person.Flat, Entrance: Props.Person.Entrance });
+	const Saved = useBase(Home);
 	return (
 		<Dialog Size="sm" IsOpen OnClose={Props.OnClose} Title={T("Flat and entrance")} Description={Props.Person.Name} Footer={<><Button onClick={Props.OnClose}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
-			const Outcome = await Run(() => SaveHome(Props.CommunityId, Props.Person.Id, Home), { IsInline: true, Success: T("Saved.") });
+			const Outcome = await Run(() => SaveHome(Props.CommunityId, Props.Person.Id, Home, Saved.Base), { IsInline: true, Success: T("Saved.") });
+			Saved.Check(Outcome);
 			if (Outcome.Ok) Props.OnClose();
 		}}>{T("Save")}</Button></>}>
 			<HomeFields Value={Home} OnChange={SetHome} />
-			{Failure && <p role="alert" className="mt-3 text-sm text-danger">{Failure.Error}</p>}
+			<div className="mt-3"><ConflictNotice Current={Saved.Conflict} Mine={Home} OnKeep={Saved.Keep} OnTake={() => { SetHome(Saved.Conflict as typeof Home); Saved.Keep(); }} Labels={{ Flat: T("Flat"), Entrance: T("Entrance") }} /></div>
+			{Failure && !Saved.Conflict && <p role="alert" className="mt-3 text-sm text-danger">{Failure.Error}</p>}
 		</Dialog>
 	);
 }

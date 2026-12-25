@@ -30,10 +30,11 @@ export default async function OverviewPage(Props: PageProps) {
 		{ Label: T("Events ahead"), Value: Data.Events.Upcoming, Hint: Data.Events.Next ? T("Next: {title}, {date}", { title: Data.Events.Next.Title, date: FormatDate(Data.Events.Next.StartsAt, T.Language, { day: "numeric", month: "short" }) }) : T("None planned in 30 days") },
 	];
 	const Pending = [
-		{ Count: Data.Pending.Reports, Label: T.Count(Data.Pending.Reports, "{n} report to review", "{n} reports to review"), Href: `${Root}/moderation` },
+		{ Count: Data.Pending.Reports, Label: T.Count(Data.Pending.Reports, "{n} open report", "{n} open reports"), Href: `${Root}/moderation` },
 		{ Count: Data.Pending.Appeals, Label: T.Count(Data.Pending.Appeals, "{n} appeal to decide", "{n} appeals to decide"), Href: `${Root}/moderation?view=appeals` },
 		{ Count: Data.Pending.AppealsElsewhere, Label: Data.Pending.HasOtherAdmins ? T("Neighborly decides an appeal, because every administrator here made the decision or reported it.") : T("Neighborly decides an appeal, because nobody else here can. Appoint a second administrator."), Href: Data.Pending.HasOtherAdmins ? `${Root}/moderation?view=appeals` : `${Root}/members` },
 		{ Count: Data.Pending.Issues, Label: T.Count(Data.Pending.Issues, "{n} new issue report", "{n} new issue reports"), Href: `/issues?community=${Community.Id}` },
+		{ Count: Data.Pending.Late, Label: T.Count(Data.Pending.Late, "{n} issue past its date", "{n} issues past their date"), Href: `/issues?community=${Community.Id}&show=overdue` },
 	].filter((Item) => Item.Count > 0);
 	const Steps = { description: { Label: T("Describe the community"), Href: `${Root}/settings` }, rules: { Label: T("Write down the rules"), Href: `${Root}/settings#rules` }, welcome: { Label: T("Reply to a new member"), Href: `/c/${Slug}` }, invite: { Label: T("Bring the first neighbor with a poster or a link"), Href: `${Root}/invitations` }, neighbors: { Label: T("Reach ten members"), Href: `${Root}/invitations` }, helper: { Label: T("Find a second person to help you"), Href: `${Root}/members` }, announcement: { Label: T("Publish the first announcement"), Href: `/create?kind=announcement&community=${Community.Id}` }, event: { Label: T("Plan the first event"), Href: `/events/new?community=${Community.Id}` } };
 	const NextStep = Data.Members.Now < 10 ? Data.Checklist.find((Item) => !Item.IsDone) : undefined;
@@ -69,6 +70,7 @@ export default async function OverviewPage(Props: PageProps) {
 									</li>
 								))}
 							</ul>
+							{Data.Checklist.some((Item) => Item.Key === "helper" && !Item.IsDone) && <p className="mt-2 text-sm text-muted">{T("While you are the only administrator, Neighborly decides appeals against your decisions. A second administrator can decide them here.")}</p>}
 						</section>
 					)}
 					{Data.Health && <HealthPanel Health={Data.Health} T={T} />}

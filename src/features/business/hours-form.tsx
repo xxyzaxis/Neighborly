@@ -3,6 +3,7 @@
 import { CalendarPlus, Copy, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { AddDays, DayAsDate } from "@/lib/zoned";
 import { Button, IconButton } from "@/ui/button";
@@ -50,7 +51,13 @@ export function HoursForm(Props: { BusinessId: string; Initial: Hours; Exception
 	const Edit = (Key: string, Changes: Partial<HourException>) => SetExceptions((Before) => Before.map((Item) => (Item.Key === Key ? { ...Item, ...Changes } : Item)));
 	const Plan = (From: string, Note: string) => SetExceptions((Before) => [...Before, { Key: crypto.randomUUID(), From, To: From, Note, Hours: [] }].sort((First, Second) => First.From.localeCompare(Second.From)));
 	const Upcoming = PublicHolidays(Props.Today).filter((Holiday) => !Exceptions.some((Item) => Item.From <= Holiday.Date && Holiday.Date <= Item.To));
-	const Save = () => Run(() => SaveHours(Props.BusinessId, Object.fromEntries(Object.entries(Week).map(([Day, Value]) => [Day, Value.length > 0 ? Value : null])), Exceptions.map(({ Key: _Key, ...Item }) => Item)), { Success: T("Opening hours saved"), IsInline: true });
+	const Saved = useBase({ Hours: Props.Initial, HourExceptions: Props.Exceptions });
+	const Mine = { Hours: Object.fromEntries(Object.entries(Week).map(([Day, Value]) => [Day, Value.length > 0 ? Value : null])), HourExceptions: Exceptions.map(({ Key: _Key, ...Item }) => Item) };
+	const Save = async () => {
+		const Outcome = await Run(() => SaveHours(Props.BusinessId, Mine.Hours, Mine.HourExceptions, Saved.Base), { Success: T("Opening hours saved"), IsInline: true });
+		Saved.Check(Outcome, Outcome.Ok ? Outcome.Data : undefined);
+	};
+	const ShowTimes = (Value: Hours[string]) => IntervalsOf(Value).map((Item) => `${Item.Open}–${Item.Close}`).join(", ") || T("Closed");
 	return (
 		<form onSubmit={(Event) => { Event.preventDefault(); void Save(); }}>
 			<ul className="divide-y divide-line border-y border-line">
@@ -95,7 +102,8 @@ export function HoursForm(Props: { BusinessId: string; Initial: Hours; Exception
 					<ul className="mt-2 flex flex-wrap gap-2">{Upcoming.slice(0, 5).map((Holiday) => <li key={Holiday.Date}><Button Size="sm" Icon={<Plus />} onClick={() => Plan(Holiday.Date, Holiday.Name)}>{T(Holiday.Name)}, {FormatDate(DayAsDate(Holiday.Date), T.Language, { day: "numeric", month: "short" })}</Button></li>)}</ul>
 				</div>
 			)}
-			{Failure && <p role="alert" className="mt-3 text-sm text-danger">{Failure.Error}</p>}
+			<div className="mt-3"><ConflictNotice Current={Saved.Conflict} Mine={Mine} OnKeep={Saved.Keep} Labels={{ Hours: { Label: T("Opening hours"), Show: (Value) => Object.entries(DayNames).map(([Day, Name]) => `${T(Name)}: ${ShowTimes((Value as Hours)[Day] ?? null)}`).join("\n") }, HourExceptions: { Label: T("Holidays and exceptions"), Show: (Value) => (Value as HourException[]).map((Item) => `${FormatDate(DayAsDate(Item.From), T.Language)}: ${ShowTimes(Item.Hours)}`).join("\n") } }} /></div>
+			{Failure && !Saved.Conflict && <p role="alert" className="mt-3 text-sm text-danger">{Failure.Error}</p>}
 			<Button type="submit" Kind="primary" className="mt-5" IsLoading={IsWorking}>{T("Save hours")}</Button>
 		</form>
 	);

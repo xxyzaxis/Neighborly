@@ -114,7 +114,7 @@ export const Feed: Record<string, string> = {
 	Helpful: "Užitočné",
 	"Hidden. You will not see this post again.": "Skryté. Tento príspevok už neuvidíte.",
 	"Hide this post": "Skryť príspevok",
-	"I have read this": "Prečítané",
+	"I have read this": "Potvrdiť prečítanie",
 	Important: "Dôležité",
 	"Important right now": "Práve teraz dôležité",
 	"Informal poll, not a legal vote of owners": "Neformálna anketa, nie právne hlasovanie vlastníkov",
@@ -458,4 +458,7 @@ export const Feed: Record<string, string> = {
 	"Community pages": "Stránky komunity",
 	"Nothing up to {limit}. The nearest costs {price}.": "Do {limit} nič nie je. Najbližšie stojí {price}.",
 	"Like, or choose another reaction": "Páči sa mi to, alebo vyberte inú reakciu",
+	"Publish it with the blanks?": "Zverejniť aj s prázdnymi miestami?",
+	"Some sentences still end with three dots. Finish them or delete them first.": "Niektoré vety sa ešte končia troma bodkami. Najprv ich dopíšte alebo zmažte.",
+	"Publish anyway": "Aj tak zverejniť",
 };

@@ -25,12 +25,12 @@ export function RequestList(Props: { CommunityId: string; Requests: JoinRequest[
 	const [Reason, SetReason] = useState("");
 	const Pasts = { removed: T("Removed from here before"), moved_out: T("Moved out before"), declined: T("Declined before") };
 	const Answer = async (Ids: string[], IsApproved: boolean, IsVerified = false) => {
-		SetBusy(`${Ids.join()}-${IsApproved}`);
+		SetBusy(`${Ids.join()}-${IsApproved}-${IsVerified}`);
 		const Names = Ids.length === 1 ? (Props.Requests.find((Item) => Item.Id === Ids[0])?.Name ?? "") : "";
 		const Outcome = await Run(() => AnswerRequests(Props.CommunityId, Ids, IsApproved, IsVerified, Reason));
 		SetReason("");
 		SetDeclining(null);
-		if (Outcome.Ok) ShowToast(Names ? (IsApproved ? T("{name} is approved.", { name: Names }) : T("Request declined.")) : IsApproved ? T("Requests approved.") : T("Requests declined."), Names && IsApproved ? { Action: { Label: T("Mark as verified"), OnSelect: () => void Run(() => Verify(Props.CommunityId, Ids[0]!, true), { Success: T("{name} is verified.", { name: Names }) }) } } : undefined);
+		if (Outcome.Ok) ShowToast(Names ? (IsApproved ? (IsVerified ? T("{name} is approved and verified.", { name: Names }) : T("{name} is approved.", { name: Names })) : T("Request declined.")) : IsApproved ? T("Requests approved.") : T("Requests declined."), Names && IsApproved && !IsVerified ? { Action: { Label: T("Mark as verified"), OnSelect: () => void Run(() => Verify(Props.CommunityId, Ids[0]!, true), { Success: T("{name} is verified.", { name: Names }) }) } } : undefined);
 		SetBusy(null);
 		SetChosen([]);
 	};
@@ -42,6 +42,7 @@ export function RequestList(Props: { CommunityId: string; Requests: JoinRequest[
 					{Chosen.length > 0 && <span className="flex gap-2"><Button Size="sm" disabled={IsWorking} onClick={() => Answer(Chosen, true, true)}>{T("Approve and verify")}</Button><Button Size="sm" disabled={IsWorking} onClick={() => Answer(Chosen, true)}>{T("Approve")}</Button><Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={() => SetDeclining(Chosen)}>{T("Decline")}</Button></span>}
 				</div>
 			)}
+			{!Props.IsUnconfirmed && Props.Requests.length > 0 && <p className="mt-2 text-sm text-muted">{T("Verify those you know live here. Verified residents can vote in polls for residents, and post where only verified people may.")}</p>}
 			<ul className="divide-y divide-line">
 				{Props.Requests.map((Item) => (
 					<li key={Item.Id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
@@ -53,9 +54,9 @@ export function RequestList(Props: { CommunityId: string; Requests: JoinRequest[
 							{Item.Note && <p className="text-sm whitespace-pre-line wrap-anywhere">{Item.Note}</p>}
 							<p className="text-sm text-muted">{Props.IsUnconfirmed ? <>{T("Approved, but the email is not confirmed yet")} · </> : Item.CameWith && <>{T("with the code {name}", { name: Item.CameWith })} · </>}<Ago Value={Item.CreatedAt} Language={T.Language} /></p>
 						</div>
-						<div className="flex gap-2">
-							{!Props.IsUnconfirmed && <Button Size="sm" disabled={IsWorking} IsLoading={Busy === `${Item.Id}-true`} aria-label={T("Approve {name}", { name: Item.Name })} onClick={() => Answer([Item.Id], true)}>{T("Approve")}</Button>}
-							<Button Size="sm" Kind="ghost" disabled={IsWorking} IsLoading={Busy === `${Item.Id}-false`} aria-label={T("Decline {name}", { name: Item.Name })} onClick={() => SetDeclining([Item.Id])}>{T("Decline")}</Button>
+						<div className="flex flex-wrap gap-2">
+							{!Props.IsUnconfirmed && <><Button Size="sm" disabled={IsWorking} IsLoading={Busy === `${Item.Id}-true-true`} aria-label={T("Approve and verify {name}", { name: Item.Name })} onClick={() => Answer([Item.Id], true, true)}>{T("Approve and verify")}</Button><Button Size="sm" disabled={IsWorking} IsLoading={Busy === `${Item.Id}-true-false`} aria-label={T("Approve {name}", { name: Item.Name })} onClick={() => Answer([Item.Id], true)}>{T("Approve")}</Button></>}
+							<Button Size="sm" Kind="ghost" disabled={IsWorking} IsLoading={Busy === `${Item.Id}-false-false`} aria-label={T("Decline {name}", { name: Item.Name })} onClick={() => SetDeclining([Item.Id])}>{T("Decline")}</Button>
 						</div>
 					</li>
 				))}

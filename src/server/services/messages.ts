@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { Track } from "../audit";
-import { Db, Tables, type Transaction } from "../db";
+import { Db, Tables, type Executor, type Transaction } from "../db";
 import { AppError } from "../errors";
 import { AttachMedia, DeleteMediaFiles } from "../media";
 import { Notify } from "../notify";
@@ -91,7 +91,7 @@ function ReachesReader(ReaderId: string, Message: SQL = sql`x`) {
 
 async function RequirePendingRoom(Connection: Transaction, Actor: Viewer, OtherId: string) {
 	const Sent = await Connection.execute<{ total: number }>(sql`
-		select count(*)::int as total from messages x join conversation_members o on o.conversation_id = x.conversation_id and o.user_id = ${OtherId} and o.state <> 'accepted' where x.sender_id = ${Actor.Id}`);
+		select count(*)::int as total from messages x join conversation_members o on o.conversation_id = x.conversation_id and o.user_id = ${OtherId} and o.state <> 'accepted' where x.sender_id = ${Actor.Id} and (o.state = 'declined' or x.created_at > coalesce(o.declined_at, '-infinity'))`);
 	if (Sent.rows[0]!.total >= 3) throw new AppError("You can write more once they accept your request.", "forbidden");
 }
 
@@ -101,6 +101,20 @@ async function ListRooms(Actor: Viewer, OtherId: string) {
 		from conversation_members m join conversation_members o on o.conversation_id = m.conversation_id and o.user_id = ${OtherId} join conversations c on c.id = m.conversation_id
 		where m.user_id = ${Actor.Id}`);
 	return Found.rows;
+}
+
+async function IsLifted(Actor: Viewer, OtherId: string, Connection: Executor = Db) {
+	const Found = await Connection.execute<{ is_lifted: boolean }>(sql`
+		with declined as (
+			select max(coalesce(o.declined_at, c.created_at)) as at from conversation_members m join conversation_members o on o.conversation_id = m.conversation_id and o.user_id = ${OtherId} and o.state = 'declined' join conversations c on c.id = m.conversation_id
+			where m.user_id = ${Actor.Id})
+		select exists (
+			select 1 from memberships a join memberships b on b.community_id = a.community_id and b.user_id = ${OtherId} and b.status = 'active' join communities c on c.id = a.community_id and c.deleted_at is null
+			where a.user_id = ${Actor.Id} and a.status = 'active' and greatest(a.created_at, b.created_at) > d.at
+		) or exists (
+			select 1 from messages x join conversation_members m on m.conversation_id = x.conversation_id and m.user_id = ${Actor.Id} where x.sender_id = ${OtherId} and x.created_at > d.at
+		) as is_lifted from declined d where d.at is not null`);
+	return Found.rows[0]?.is_lifted ?? false;
 }
 
 export async function StartConversation(Actor: Viewer, Input: { UserId: string; Context?: MessageContext | null; Body: string }) {
@@ -117,7 +131,9 @@ export async function StartConversation(Actor: Viewer, Input: { UserId: string; 
 	const Subject = Context ? await FindSubject(Actor, Data.UserId, Context) : null;
 	const PairKey = [...[Actor.Id, Data.UserId].sort(), ...Object.entries(Context ?? {}).flat()].join(":");
 	const Rooms = await ListRooms(Actor, Data.UserId);
-	const IsDeclined = Rooms.some((Room) => Room.state === "declined");
+	const WasDeclined = Rooms.some((Room) => Room.state === "declined");
+	const IsReopened = WasDeclined && (await IsLifted(Actor, Data.UserId));
+	const IsDeclined = WasDeclined && !IsReopened;
 	const Known = await ShareCommunity(Actor.Id, Data.UserId);
 	const IsDirect = Rooms.some((Room) => Room.state === "accepted" && Room.has_replied) || Person.AllowMessages === "everyone" || (Subject?.IsInvited && (Known || "BusinessId" in Context!)) || (Person.AllowMessages === "neighbors" && Known);
 	const IsNew = !Rooms.some((Room) => Room.pair_key === PairKey);
@@ -138,9 +154,9 @@ export async function StartConversation(Actor: Viewer, Input: { UserId: string; 
 		} else {
 			const [Other] = await Connection.select().from(Tables.ConversationMembers).where(and(eq(Tables.ConversationMembers.ConversationId, Room.Id), eq(Tables.ConversationMembers.UserId, Data.UserId)));
 			if (!Other) throw new AppError("This person is no longer on Neighborly.", "not_found");
-			State = Other.State === "declined" && Subject?.IsInvited && !IsIgnored ? "request" : Other.State === "request" && IsDirect ? "accepted" : Other.State;
+			State = Other.State === "declined" ? (IsReopened ? (IsDirect ? "accepted" : "request") : Subject?.IsInvited && !IsIgnored ? "request" : "declined") : Other.State === "request" && IsDirect ? "accepted" : Other.State;
+			if (State !== Other.State) await SetState(Connection, Room.Id, Data.UserId, State, IsReopened);
 			if (State !== "accepted") await RequirePendingRoom(Connection, Actor, Data.UserId);
-			if (State !== Other.State) await Connection.update(Tables.ConversationMembers).set({ State }).where(and(eq(Tables.ConversationMembers.ConversationId, Room.Id), eq(Tables.ConversationMembers.UserId, Data.UserId)));
 		}
 		const IsWithheld = IsIgnored || State === "declined";
 		await Append(Connection, Actor, { Id: crypto.randomUUID(), ConversationId: Room.Id, Body: Data.Body, IsWithheld });
@@ -151,11 +167,21 @@ export async function StartConversation(Actor: Viewer, Input: { UserId: string; 
 	return { ConversationId };
 }
 
+async function SetState(Connection: Executor, ConversationId: string, UserId: string, State: "accepted" | "request" | "declined", IsReopened = false) {
+	await Connection.update(Tables.ConversationMembers).set({ State, DeclinedAt: State === "declined" || (State === "request" && IsReopened) ? (sql`clock_timestamp()` as never) : null }).where(and(eq(Tables.ConversationMembers.ConversationId, ConversationId), eq(Tables.ConversationMembers.UserId, UserId)));
+}
+
 async function RequireSeat(Actor: Viewer, ConversationId: string) {
 	if (!z.uuid().safeParse(ConversationId).success) throw new AppError("Not found.", "not_found");
 	const [Seat] = await Db.select().from(Tables.ConversationMembers).where(and(eq(Tables.ConversationMembers.ConversationId, ConversationId), eq(Tables.ConversationMembers.UserId, Actor.Id)));
 	if (!Seat) throw new AppError("Not found.", "not_found");
 	return Seat;
+}
+
+async function ReadReopened(Actor: Viewer, OtherId: string) {
+	const [Person] = await Db.select({ AllowMessages: Tables.Profiles.AllowMessages }).from(Tables.Profiles).where(eq(Tables.Profiles.UserId, OtherId));
+	const IsOpen = Person?.AllowMessages === "everyone" || (Person?.AllowMessages === "neighbors" && (await ShareCommunity(Actor.Id, OtherId))) || (await ListRooms(Actor, OtherId)).some((Room) => Room.has_replied);
+	return IsOpen ? ("accepted" as const) : ("request" as const);
 }
 
 export async function SendMessage(Actor: Viewer, Input: z.input<typeof SendInput>) {
@@ -170,6 +196,10 @@ export async function SendMessage(Actor: Viewer, Input: z.input<typeof SendInput
 		await Connection.select().from(Tables.Conversations).where(eq(Tables.Conversations.Id, Data.ConversationId)).for("update");
 		const [Other] = await Connection.select().from(Tables.ConversationMembers).where(and(eq(Tables.ConversationMembers.ConversationId, Data.ConversationId), ne(Tables.ConversationMembers.UserId, Actor.Id)));
 		if (!Other) throw new AppError("This person is no longer on Neighborly.", "not_found");
+		if (Other.State === "declined" && (await IsLifted(Actor, Other.UserId, Connection))) {
+			Other.State = await ReadReopened(Actor, Other.UserId);
+			await SetState(Connection, Data.ConversationId, Other.UserId, Other.State, true);
+		}
 		const [Already] = await Connection.select({ Id: Tables.Messages.Id }).from(Tables.Messages).where(eq(Tables.Messages.Id, Data.Id));
 		if (Other.State !== "accepted" && !Already) {
 			if (Data.MediaId) throw new AppError("You can send photos once they accept your request.", "forbidden");
@@ -206,12 +236,13 @@ export async function ReadThread(Actor: Viewer, ConversationId: string, Before?:
 	]);
 	const [Mine] = await Db.select({ ShowReadStatus: Tables.Profiles.ShowReadStatus }).from(Tables.Profiles).where(eq(Tables.Profiles.UserId, Actor.Id));
 	const ShowsSeen = Boolean(Mine?.ShowReadStatus && Other?.ShowReadStatus && Other.State === "accepted" && !Other.IsBlockedByMe);
+	const IsReopened = Other?.State === "declined" && (await IsLifted(Actor, Other.Id)) && (await ReadReopened(Actor, Other.Id)) === "accepted";
 	const Closed = !Other ? "left" : Other.IsBlockedByMe ? "blocked" : null;
 	return {
 		Id: ConversationId,
 		Person: Other ? { Id: Other.Id, Name: Other.Name, Image: Other.Image } : null,
 		State: Seat.State,
-		IsPending: Boolean(Other && Other.State !== "accepted"),
+		IsPending: Boolean(Other && Other.State !== "accepted" && !IsReopened),
 		IsMuted: Seat.MutedAt !== null,
 		Closed: Closed as "left" | "blocked" | null,
 		Subject: Before ? null : await LoadSubject(Actor, Room!),
@@ -313,7 +344,7 @@ export async function AnswerRequest(Actor: Viewer, ConversationId: string, IsAcc
 	if (IsAccepted) RequireGoodStanding(Actor);
 	const Seat = await RequireSeat(Actor, ConversationId);
 	if (Seat.State === "accepted") return;
-	await Db.update(Tables.ConversationMembers).set({ State: IsAccepted ? "accepted" : "declined" }).where(and(eq(Tables.ConversationMembers.ConversationId, ConversationId), eq(Tables.ConversationMembers.UserId, Actor.Id)));
+	await SetState(Db, ConversationId, Actor.Id, IsAccepted ? "accepted" : "declined");
 	if (!IsAccepted) return;
 	const [Other] = await Db.select().from(Tables.ConversationMembers).where(and(eq(Tables.ConversationMembers.ConversationId, ConversationId), ne(Tables.ConversationMembers.UserId, Actor.Id)));
 	if (Other && !Other.MutedAt) await Notify([Other.UserId], { Kind: "message", Template: "{name} accepted your message request", Params: { name: Actor.Name }, Href: `/messages/${ConversationId}`, ActorId: Actor.Id, GroupKey: `conversation:${ConversationId}` });

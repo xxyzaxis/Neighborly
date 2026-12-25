@@ -1,11 +1,12 @@
 import { FileText } from "lucide-react";
 import Link from "next/link";
 
-import { ChangeButtons, ClaimButtons, PlaceBusinessForm } from "@/features/platform/forms";
+import { ChangeButtons, ClaimButtons, PlaceBusinessForm, RemoveOwnerButton } from "@/features/platform/forms";
 import { OpenPlatform, type Search } from "@/features/platform/guard";
-import { Nothing, Pager } from "@/features/platform/parts";
+import { GrantPilotButton } from "@/features/platform/pilot-forms";
+import { Nothing, Pager, SearchBar } from "@/features/platform/parts";
 import { BusinessCategories } from "@/lib/catalog";
-import { ListChanges, ListClaims, ListUnplaced } from "@/server/services/businesses";
+import { ListChanges, ListClaims, ListManagedBusinesses, ListUnplaced } from "@/server/services/businesses";
 import { Badge, PageHeader, Tabs } from "@/ui/display";
 import { FormatDate } from "@/ui/time";
 
@@ -13,14 +14,30 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 	const { Viewer, T } = await OpenPlatform("moderator");
 	const Search = await Props.searchParams;
 	const Status = Search.show === "approved" || Search.show === "rejected" ? Search.show : "pending";
+	const Managed = Search.show === "managed" ? await ListManagedBusinesses(Viewer, { Query: Search.q, Page: Number(Search.page) }) : null;
 	const [{ Items, HasMore }, Changes, Unplaced] = await Promise.all([ListClaims(Viewer, { Status, Page: Number(Search.page) || 1 }), Status === "pending" ? ListChanges(Viewer) : [], Status === "pending" ? ListUnplaced(Viewer) : []]);
 	const Kind = (Key: string) => T(BusinessCategories[Key as keyof typeof BusinessCategories] ?? "Other services");
-	const Views = [{ Key: "pending", Label: T("Waiting") }, { Key: "approved", Label: T("Approved") }, { Key: "rejected", Label: T("Declined") }];
+	const Views = [{ Key: "pending", Label: T("Waiting") }, { Key: "approved", Label: T("Approved") }, { Key: "rejected", Label: T("Declined") }, { Key: "managed", Label: T("Managed") }];
 	return (
 		<div>
 			<PageHeader Title={T("Businesses")} Description={T("People asking to manage a listing. Check that they really represent the business.")} />
-			<Tabs Label={T("Filter")} Items={Views.map((View) => ({ Label: View.Label, Href: `/platform/businesses?show=${View.Key}`, IsActive: Status === View.Key }))} />
-			{Changes.length > 0 && (
+			<Tabs Label={T("Filter")} Items={Views.map((View) => ({ Label: View.Label, Href: `/platform/businesses?show=${View.Key}`, IsActive: (Managed ? "managed" : Status) === View.Key }))} />
+			{Managed && (
+				<div className="mt-4">
+					<SearchBar T={T} Label={T("Name of the business or the manager")} Value={Search.q} Keep={{ show: "managed" }} />
+					{Managed.Items.length === 0 ? <div className="mt-4"><Nothing>{Search.q ? T("Nothing here yet.") : T("No business is managed by anyone yet.")}</Nothing></div> : (
+						<ul className="mt-2 divide-y divide-line">
+							{Managed.Items.map((Item) => (
+								<li key={Item.Id} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3 py-4">
+									<div className="min-w-0"><h2 className="font-semibold"><Link href={`/directory/${Item.Slug}`} className="hover:underline">{Item.Name}</Link></h2><p className="text-sm text-muted">{Kind(Item.Category)} · <Link href={`/platform/users/${encodeURIComponent(Item.Owner.Id)}`} className="font-medium text-ink hover:underline">{Item.Owner.Name}</Link></p></div>
+									<div className="flex flex-wrap items-start gap-2">{Viewer.PlatformRole === "admin" && <GrantPilotButton Target={{ Kind: "business", Id: Item.Id }} Name={Item.Name} />}{Item.Owner.Id !== Viewer.Id && <RemoveOwnerButton BusinessId={Item.Id} Business={Item.Name} Person={Item.Owner.Name} />}</div>
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
+			)}
+			{!Managed && Changes.length > 0 && (
 				<section className="mt-6 mb-8">
 					<h2 className="border-b border-line pb-2 text-lg">{T("New names and categories")}</h2>
 					<p className="mt-2 text-sm text-muted">{T("These businesses are verified. Neighbors see the old name until you decide.")}</p>
@@ -38,7 +55,7 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 					</ul>
 				</section>
 			)}
-			{Unplaced.length > 0 && (
+			{!Managed && Unplaced.length > 0 && (
 				<section className="mt-6 mb-8">
 					<h2 className="border-b border-line pb-2 text-lg">{T("Businesses without a place")}</h2>
 					<p className="mt-2 text-sm text-muted">{T("They stay in the directory, at the end of every list. The owner is asked for the town or neighborhood. If nobody manages the page, set it here.")}</p>
@@ -52,8 +69,8 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 					</ul>
 				</section>
 			)}
-			{Changes.length + Unplaced.length > 0 && <h2 className="border-b border-line pb-2 text-lg">{T("Requests to manage a business")}</h2>}
-			{Items.length === 0 ? <Nothing>{Status === "pending" ? T("No requests are waiting.") : T("Nothing here yet.")}</Nothing> : (
+			{!Managed && Changes.length + Unplaced.length > 0 && <h2 className="border-b border-line pb-2 text-lg">{T("Requests to manage a business")}</h2>}
+			{Managed ? null : Items.length === 0 ? <Nothing>{Status === "pending" ? T("No requests are waiting.") : T("Nothing here yet.")}</Nothing> : (
 				<ul className="divide-y divide-line">
 					{Items.map((Item) => (
 						<li key={Item.Id} className="grid gap-x-8 gap-y-3 py-5 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -66,11 +83,12 @@ export default async function BusinessesPage(Props: { searchParams: Search }) {
 								{Item.DecisionNote && <p className="mt-2 text-sm">{T("Reason")}: {Item.DecisionNote}</p>}
 							</div>
 							{Item.Status === "pending" && <ClaimButtons Id={Item.Id} Business={Item.Business.Name} Person={Item.Person.Name} Rivals={Item.Rivals} />}
+							{Item.Status === "approved" && (Item.Business.OwnerId === Item.Person.Id ? <div className="flex flex-wrap items-start gap-2">{Viewer.PlatformRole === "admin" && <GrantPilotButton Target={{ Kind: "business", Id: Item.Business.Id }} Name={Item.Business.Name} />}{Item.Person.Id !== Viewer.Id && <RemoveOwnerButton BusinessId={Item.Business.Id} Business={Item.Business.Name} Person={Item.Person.Name} />}</div> : <p className="text-sm text-muted">{T("No longer manages it")}</p>)}
 						</li>
 					))}
 				</ul>
 			)}
-			<Pager T={T} Path="/platform/businesses" Search={Search} HasMore={HasMore} />
+			<Pager T={T} Path="/platform/businesses" Search={Search} HasMore={Managed?.HasMore ?? HasMore} />
 		</div>
 	);
 }

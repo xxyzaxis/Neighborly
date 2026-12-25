@@ -15,6 +15,7 @@ import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 import { DescribeTarget, TargetOf } from "./billing";
 import { CancelEvent } from "./events";
+import { KeepReports } from "./evidence";
 import { PersonName } from "./profiles";
 
 export const TermsVersion = "2026-12-draft";
@@ -217,6 +218,7 @@ export async function DeleteAccount(Actor: Viewer, Given: Proof) {
 	const Files = await Db.transaction(async (Connection) => {
 		const Run = (Statement: ReturnType<typeof sql>) => Connection.execute(Statement);
 		await Run(sql`select id from "user" where id = ${Mine} for update`);
+		await KeepReports(Connection, Mine);
 		await Run(sql`update posts p set reaction_count = greatest(0, reaction_count - 1) from reactions r where r.post_id = p.id and r.user_id = ${Mine}`);
 		await Run(sql`update comments c set helpful_count = greatest(0, helpful_count - 1) from comment_helpfuls h where h.comment_id = c.id and h.user_id = ${Mine}`);
 		await Run(sql`update businesses b set rating_sum = greatest(0, rating_sum - r.rating), rating_count = greatest(0, rating_count - 1) from business_reviews r where r.business_id = b.id and r.author_id = ${Mine} and r.removed_at is null`);
@@ -227,6 +229,7 @@ export async function DeleteAccount(Actor: Viewer, Given: Proof) {
 		await Run(sql`update businesses set removed_at = coalesce(removed_at, now()), logo_id = null, cover_id = null, phone = '', email = '', address = '', website = '', description = '', owner_id = null where owner_id = ${Mine}`);
 		await Run(sql`update messages set media_id = null where sender_id = ${Mine}`);
 		if (Plan.ClosingCommunities.length > 0) await Connection.update(Tables.Communities).set({ DeletedAt: new Date() }).where(inArray(Tables.Communities.Id, Plan.ClosingCommunities.map((Row) => Row.Id)));
+		if (Plan.ClosingCommunities.length > 0) await Connection.update(Tables.Reports).set({ Status: "escalated" }).where(and(eq(Tables.Reports.Status, "open"), inArray(Tables.Reports.CommunityId, Plan.ClosingCommunities.map((Row) => Row.Id))));
 		if (Plan.ClosingOrganizations.length > 0) await Connection.delete(Tables.Organizations).where(inArray(Tables.Organizations.Id, Plan.ClosingOrganizations.map((Row) => Row.Id)));
 		await Run(sql`delete from listings where seller_id = ${Mine}`);
 		await Run(sql`delete from help_requests where author_id = ${Mine}`);
@@ -236,8 +239,11 @@ export async function DeleteAccount(Actor: Viewer, Given: Proof) {
 		await Run(sql`delete from email_outbox where lower(to_address) = ${Actor.Email.toLowerCase()}`);
 		await Run(sql`delete from invitations where lower(email) = ${Actor.Email.toLowerCase()}`);
 		await Run(sql`delete from verification where value = ${Mine}`);
+		await Run(sql`update media m set scope = 'private', scope_id = null where m.owner_id = ${Mine} and exists (select 1 from reports r where r.snapshot -> 'MediaIds' ? m.id::text)
+			and not exists (select 1 from post_media p where p.media_id = m.id) and not exists (select 1 from events e where e.cover_id = m.id and e.is_official) and not exists (select 1 from communities c where c.logo_id = m.id or c.cover_id = m.id)`);
 		const Removed = await Connection.execute<{ key: string }>(sql`
 			delete from media m where m.owner_id = ${Mine}
+				and not exists (select 1 from reports r where r.snapshot -> 'MediaIds' ? m.id::text)
 				and not exists (select 1 from communities c where c.deleted_at is null and (c.logo_id = m.id or c.cover_id = m.id))
 				and not exists (select 1 from organizations g where g.logo_id = m.id)
 				and not exists (select 1 from businesses b where b.logo_id = m.id or b.cover_id = m.id)

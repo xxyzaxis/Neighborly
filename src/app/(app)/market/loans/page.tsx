@@ -16,9 +16,12 @@ export default async function LoansPage() {
 	const [Viewer, T] = await Promise.all([RequirePageViewer(), GetT()]);
 	const Loans = await ListMyLoans(Viewer);
 	const IsOpen = (Status: string) => ["requested", "approved", "lent"].includes(Status);
+	const IsAgreed = (Status: string) => Status === "approved" || Status === "lent";
+	const Asked = Loans.filter((Loan) => Loan.Status === "requested");
 	const Groups = [
-		{ Heading: T("You are borrowing"), Items: Loans.filter((Loan) => Loan.BorrowerId === Viewer.Id && IsOpen(Loan.Status)), None: T("Nothing borrowed right now.") },
-		{ Heading: T("You are lending"), Items: Loans.filter((Loan) => Loan.LenderId === Viewer.Id && IsOpen(Loan.Status)), None: T("Nothing lent right now.") },
+		...(Asked.length > 0 ? [{ Heading: T("Waiting for an answer"), Items: Asked, None: "" }] : []),
+		{ Heading: T("You are borrowing"), Items: Loans.filter((Loan) => Loan.BorrowerId === Viewer.Id && IsAgreed(Loan.Status)), None: T("Nothing borrowed right now.") },
+		{ Heading: T("You are lending"), Items: Loans.filter((Loan) => Loan.LenderId === Viewer.Id && IsAgreed(Loan.Status)), None: T("Nothing lent right now.") },
 	];
 	const Past = Loans.filter((Loan) => !IsOpen(Loan.Status));
 	return (

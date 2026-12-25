@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 
 import { RunAction } from "@/server/action";
 import { DecideApplication } from "@/server/services/ambassadors";
-import { DecideChange, DecideClaim, PlaceBusiness } from "@/server/services/businesses";
+import type { BillingTarget } from "@/server/services/billing";
+import { DecideChange, DecideClaim, PlaceBusiness, RemoveOwner } from "@/server/services/businesses";
 import { DeleteFlag, SaveFlag } from "@/server/services/flags";
 import { DecideEscalation } from "@/server/services/moderation";
+import { DeclinePilot, GrantPilot, RevokePilot } from "@/server/services/pilots";
 import { AnswerTicket, CloseCommunity, RestoreCommunity, SetPlatformRole, SetTicketStatus, SuspendUser, UnsuspendUser, VerifyCommunity, VerifyOrganization } from "@/server/services/platform";
 import { DecideSponsorship, RecordSponsorshipPayment, StopSponsorship } from "@/server/services/sponsorships";
 import { RequireViewer, type Viewer } from "@/server/session";
@@ -87,10 +89,26 @@ export async function SetTicketStatusAction(TicketId: string, Status: "open" | "
 	return Change((Actor) => SetTicketStatus(Actor, TicketId, Status));
 }
 
-export async function SaveFlagAction(Input: { Key: string; Description: string; Enabled: boolean; Slugs: string[] }) {
-	return Change((Actor) => SaveFlag(Actor, Input));
+export async function SaveFlagAction(Input: { Key: string; Description: string; Enabled: boolean; Slugs: string[] }, Before?: Record<string, unknown>) {
+	return Change((Actor) => SaveFlag(Actor, Input, Before));
 }
 
 export async function DeleteFlagAction(Key: string) {
 	return Change((Actor) => DeleteFlag(Actor, Key));
+}
+
+export async function RemoveOwnerAction(BusinessId: string, Reason: string) {
+	return Change((Actor) => RemoveOwner(Actor, BusinessId, Reason));
+}
+
+export async function GrantPilotAction(Target: BillingTarget, Input: Parameters<typeof GrantPilot>[2]) {
+	return Change((Actor) => GrantPilot(Actor, Target, Input));
+}
+
+export async function RevokePilotAction(GrantId: string, Reason: string) {
+	return Change((Actor) => RevokePilot(Actor, GrantId, Reason));
+}
+
+export async function DeclinePilotAction(RequestId: string, Reason: string) {
+	return Change((Actor) => DeclinePilot(Actor, RequestId, Reason));
 }

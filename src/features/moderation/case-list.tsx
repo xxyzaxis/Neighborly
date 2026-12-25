@@ -49,8 +49,8 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 	const [Open, SetOpen] = useState<CaseAction | null>(null);
 	const Kinds = { post: T("Post"), comment: T("Comment"), message: T("Private message"), review: T("Review"), business: T("Business page"), person: T("Profile") };
 	const Statuses = { open: T("Open"), escalated: T("Passed to Neighborly"), resolved: T("Action taken"), dismissed: T("Closed without action") };
-	const HasContent = Item.Kind !== "person";
-	const Allowed: CaseAction[] = ["dismiss", ...(HasContent && !Item.IsRemoved ? (["remove"] as const) : []), ...(Item.Person ? (["warn", "restrict", "ban"] as const) : []), "escalate"];
+	const HasContent = Item.Kind !== "person" && !Item.IsDeleted;
+	const Allowed: CaseAction[] = [...(Item.IsAccountDeleted ? (["confirm"] as const) : []), "dismiss", ...(HasContent && !Item.IsRemoved ? (["remove"] as const) : []), ...(Item.Person ? (["warn", "restrict", "ban"] as const) : []), "escalate"];
 	const Standing = Item.Prior.filter((Row) => !Row.IsReversed).length;
 	const Id = useId();
 	const Reasons = [...new Set(Item.Reports.map((Report) => Report.Reason))];
@@ -72,7 +72,7 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 				</blockquote>
 				<p className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-muted">
 					{Item.IsChanged && <span>{T("Edited since. This is the text that was reported.")}</span>}
-					{Item.IsDeleted ? <span>{T("Deleted by the author.")}</span> : Item.IsRemoved ? <span>{T("Already removed.")}</span> : Item.Href && <Link href={Item.Href} className="inline-flex min-h-9 items-center gap-1 font-medium text-brand-ink hover:underline">{T("See it in place")}<ArrowUpRight className="size-3.5" aria-hidden /></Link>}
+					{Item.IsAccountDeleted ? <span>{T("Deleted account. The reported text is kept until 12 months after the case is closed.")}</span> : Item.IsDeleted ? <span>{T("Deleted by the author.")}</span> : Item.IsRemoved ? <span>{T("Already removed.")}</span> : Item.Href && <Link href={Item.Href} className="inline-flex min-h-9 items-center gap-1 font-medium text-brand-ink hover:underline">{T("See it in place")}<ArrowUpRight className="size-3.5" aria-hidden /></Link>}
 				</p>
 				{Item.Person && (
 					<div className="mt-3 flex items-start gap-3">
@@ -85,6 +85,7 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 						</div>
 					</div>
 				)}
+				{!Item.Person && Item.Prior.length > 0 && <ul className="mt-2 text-sm text-muted">{Item.Prior.map((Row) => <li key={Row.Id}><span className="font-medium">{ActionLabel(T, Row.Kind)}</span>{Row.IsReversed && ` (${T("reversed")})`}, {FormatDate(Row.CreatedAt, T.Language)}. <span lang={LangOf(Row.Reason, T.Language)}>{Row.Reason}</span></li>)}</ul>}
 				{!Props.IsDecided && (
 					<details className="mt-2 text-sm" open={Item.Reports.some((Report) => Report.Details || Report.IsAutomatic)}>
 						<summary className="min-h-8 text-muted hover:text-ink">{T("What the reports say")}</summary>
@@ -105,6 +106,7 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 						{Props.IsDecided ? Item.IsRemoved && Item.Status === "resolved" && <Button Size="sm" onClick={() => SetOpen("restore")}>{T("Restore the content")}</Button> : (
 							<>
 								{Allowed.includes("remove") && <Button Size="sm" aria-describedby={Id} onClick={() => SetOpen("remove")}>{T("Remove")}</Button>}
+								{Allowed.includes("confirm") && <Button Size="sm" aria-describedby={Id} onClick={() => SetOpen("confirm")}>{T("The report was right")}</Button>}
 								<Button Size="sm" aria-describedby={Id} onClick={() => SetOpen("dismiss")}>{T("Close without action")}</Button>
 								<Button Size="sm" Kind="ghost" aria-describedby={Id} onClick={() => SetOpen(Allowed.includes("warn") ? "warn" : Allowed.at(-1)!)}>{T("More options")}</Button>
 							</>

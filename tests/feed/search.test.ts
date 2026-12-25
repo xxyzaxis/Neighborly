@@ -43,6 +43,13 @@ describe("search", () => {
 		expect(await Titles("rebríka")).toContain("Kto má rebrík?");
 		expect(await Titles("instalatera")).toEqual(expect.arrayContaining(["Good plumber", "Vodoservis Kvapka"]));
 	});
+	it("counts one word once, so a page that has both words of the question comes first", async () => {
+		await Db.update(Tables.Communities).set({ Shortcuts: [{ Label: "Kalendár zvozu odpadu", Url: "https://example.test/odpad" }] }).where(eq(Tables.Communities.Id, Home.Id));
+		await MakePost(Friend, Home.Id, { Title: "Kontajnery", Body: "Kontajnery budú v sobotu na dvore." });
+		const Groups = await Find("kedy je zvoz odpadu");
+		expect(Groups[0]!.Hits[0]!.Title).toBe("Kalendár zvozu odpadu");
+		for (const Hit of Groups.flatMap((Group) => Group.Hits)) expect(new Set(Hit.Matched).size).toBe(Hit.Matched.length);
+	});
 	it("tolerates typos and says so", async () => {
 		const Outcome = await SearchEverything(Me, { Text: "plumer" });
 		expect(Outcome.Groups.flatMap((Group) => Group.Hits.map((Hit) => Hit.Title))).toContain("Good plumber");

@@ -10,8 +10,11 @@ import { Db, Tables } from "../db";
 import { AppError } from "../errors";
 import { Notify } from "../notify";
 import { HasRole, RequireGoodStanding, RequireMember, type Role } from "../permissions";
+import { HasOrganizationPlan } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
+import { TargetKey } from "./evidence";
 
 const DetailsSchema = z.object({
 	Name: z.string().trim().min(2, "Give the organization a name.").max(80, "Keep the name under 80 characters."),
@@ -54,34 +57,36 @@ export async function CreateOrganization(Actor: Viewer, Input: z.input<typeof De
 	const Values = DetailsSchema.parse(Input);
 	await RateLimit(`organization:${Actor.Id}`, 5, 86_400);
 	return Db.transaction(async (Connection) => {
-		const Base = MakeSlug(Values.Name);
-		const [Taken] = await Connection.select({ Id: Tables.Organizations.Id }).from(Tables.Organizations).where(eq(Tables.Organizations.Slug, Base));
-		const [Row] = await Connection.insert(Tables.Organizations).values({ ...Values, Slug: Taken ? `${Base}-${crypto.randomUUID().slice(0, 6)}` : Base }).returning();
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtext(${`organization:${Actor.Id}`}))`);
+		const [Repeat] = await Connection.select({ Slug: Tables.Organizations.Slug }).from(Tables.Organizations).innerJoin(Tables.OrganizationMembers, and(eq(Tables.OrganizationMembers.OrganizationId, Tables.Organizations.Id), eq(Tables.OrganizationMembers.UserId, Actor.Id), eq(Tables.OrganizationMembers.Role, "owner"))).where(and(eq(Tables.Organizations.Name, Values.Name), eq(Tables.Organizations.Kind, Values.Kind), eq(Tables.Organizations.Description, Values.Description), sql`${Tables.Organizations.CreatedAt} > now() - interval '2 minutes'`)).limit(1);
+		if (Repeat) return Repeat;
+		const Address = MakeSlug(Values.Name);
+		const [Taken] = await Connection.select({ Id: Tables.Organizations.Id }).from(Tables.Organizations).where(eq(Tables.Organizations.Slug, Address));
+		const [Row] = await Connection.insert(Tables.Organizations).values({ ...Values, Slug: Taken ? `${Address}-${crypto.randomUUID().slice(0, 6)}` : Address }).returning();
 		await Connection.insert(Tables.OrganizationMembers).values({ OrganizationId: Row!.Id, UserId: Actor.Id, Role: "owner" });
 		await Audit(Actor.Id, "organization.created", { TargetType: "organization", TargetId: Row!.Id, Data: { Name: Values.Name } }, Connection);
 		return { Slug: Row!.Slug };
 	});
 }
 
-export async function UpdateOrganization(Actor: Viewer, Slug: string, Input: z.input<typeof DetailsSchema>) {
+export async function UpdateOrganization(Actor: Viewer, Slug: string, Input: z.input<typeof DetailsSchema>, Before?: Base) {
 	const { Organization } = await RequireOrganization(Actor, Slug, "admin");
 	RequireGoodStanding(Actor);
 	const Values = DetailsSchema.parse(Input);
-	const IsRenamed = Values.Name !== Organization.Name || Values.Kind !== Organization.Kind;
-	await Db.update(Tables.Organizations).set({ ...Values, VerifiedAt: IsRenamed ? null : Organization.VerifiedAt }).where(eq(Tables.Organizations.Id, Organization.Id));
-	await Audit(Actor.Id, "organization.updated", { TargetType: "organization", TargetId: Organization.Id, Data: { Name: Values.Name, LostVerification: IsRenamed && Organization.VerifiedAt !== null } });
-}
-
-async function IsCovered(OrganizationId: string) {
-	const Rows = await Db.execute(sql`select 1 from subscriptions where organization_id = ${OrganizationId} and plan in ('organization', 'municipal') and (
-		(status in ('active', 'trialing') and (current_period_end is null or current_period_end > now() - interval '3 days')) or (status = 'past_due' and current_period_end > now() - interval '14 days'))`);
-	return Rows.rows.length > 0;
+	await Db.transaction(async (Connection) => {
+		const [Current] = await Connection.select().from(Tables.Organizations).where(eq(Tables.Organizations.Id, Organization.Id)).for("update");
+		if (!Current) throw new AppError("Not found.", "not_found");
+		RequireUnchanged(Before, { Name: Current.Name, Kind: Current.Kind, Description: Current.Description });
+		const IsRenamed = Values.Name !== Current.Name || Values.Kind !== Current.Kind;
+		await Connection.update(Tables.Organizations).set({ ...Values, VerifiedAt: IsRenamed ? null : Current.VerifiedAt }).where(eq(Tables.Organizations.Id, Organization.Id));
+		await Audit(Actor.Id, "organization.updated", { TargetType: "organization", TargetId: Organization.Id, Data: { Name: Values.Name, LostVerification: IsRenamed && Current.VerifiedAt !== null } }, Connection);
+	});
 }
 
 export async function GetPortal(Actor: Viewer, Slug: string) {
 	const { Organization, Role } = await RequireOrganization(Actor, Slug);
 	const [HasPlan, Members, Linked, Mine] = await Promise.all([
-		IsCovered(Organization.Id),
+		HasOrganizationPlan(Organization.Id),
 		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Role: Tables.OrganizationMembers.Role }).from(Tables.OrganizationMembers).innerJoin(Tables.user, eq(Tables.user.id, Tables.OrganizationMembers.UserId)).where(eq(Tables.OrganizationMembers.OrganizationId, Organization.Id)).orderBy(sql`array_position(array['owner','admin','moderator','member']::member_role[], ${Tables.OrganizationMembers.Role})`, asc(Tables.user.name)).limit(200),
 		Db.select({ Id: Tables.Communities.Id, Name: Tables.Communities.Name, Slug: Tables.Communities.Slug, Kind: Tables.Communities.Kind, LogoId: Tables.Communities.LogoId, MyRole: Tables.Memberships.Role })
 			.from(Tables.Communities)
@@ -110,7 +115,7 @@ async function CountForPortal(OrganizationId: string) {
 			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'active') as members,
 			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'active' and m.created_at > now() - interval '30 days') as joined,
 			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'pending' and not m.awaits_email) as pending,
-			(select count(*)::int from reports r where r.community_id = c.id and r.status = 'open') as reports,
+			(select count(distinct ${TargetKey})::int from reports where reports.community_id = c.id and reports.status = 'open') as reports,
 			(select count(*)::int from issues i where i.community_id = c.id and i.status in ('submitted', 'reviewed', 'forwarded') and i.removed_at is null) as issues,
 			(select count(*)::int from posts p where p.community_id = c.id and p.publish_at between now() - interval '7 days' and now() and p.deleted_at is null and p.removed_at is null) as posts,
 			(select count(*)::int from events e where e.community_id = c.id and e.starts_at between now() and now() + interval '30 days' and e.cancelled_at is null and e.removed_at is null) as events

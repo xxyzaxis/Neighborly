@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { CreateEvent, UpdateEvent } from "@/app/(app)/events/actions";
 import { MapView } from "@/features/discover/map-view";
+import { ConflictNotice, useBase } from "@/features/editing/conflict";
 import { LimitNotice, type WriterCommunity } from "@/features/market/community-field";
 import { useT } from "@/i18n/client";
 import { EventCategories } from "@/lib/catalog";
@@ -32,6 +33,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 	const Router = useRouter();
 	const { Run, IsWorking, ErrorFor, Failure } = useAction();
 	const [Values, SetValues] = useState(Props.Initial);
+	const Saved = useBase(Props.Initial);
 	const [IsAsking, SetIsAsking] = useState(false);
 	const [HasMap, SetHasMap] = useState(Props.Initial.Lat !== null);
 	const [HasLimit, SetHasLimit] = useState(Props.Initial.Capacity !== null);
@@ -43,8 +45,9 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 	const Limited = Props.EventId ? undefined : Props.Limited?.find((Item) => Item.Id === Values.CommunityId);
 	const Submit = async (Scope: EventScope) => {
 		const Input: EventFields = { ...Values, Capacity: HasLimit ? Values.Capacity ?? NaN : null, Lat: HasMap ? Values.Lat : null, Lng: HasMap ? Values.Lng : null, Visibility: Host.CanBePublic || Props.EventId ? Values.Visibility : "community", IsOfficial: (Host.IsStaff || Boolean(Props.EventId)) && Values.IsOfficial };
-		const Outcome = Props.EventId ? await Run(() => UpdateEvent(Props.EventId!, Input, Scope), { Success: T("Changes saved"), IsInline: true }) : await Run(() => CreateEvent(Input), { Success: T("Your event is live"), IsInline: true });
+		const Outcome = Props.EventId ? await Run(() => UpdateEvent(Props.EventId!, Input, Scope, Saved.Base), { Success: T("Changes saved"), IsInline: true }) : await Run(() => CreateEvent(Input), { Success: T("Your event is live"), IsInline: true });
 		SetIsAsking(false);
+		Saved.Check(Outcome);
 		if (!Outcome.Ok) {
 			requestAnimationFrame(() => document.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
 			return;
@@ -140,7 +143,8 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 					<p className="mt-2 text-sm text-muted">{Values.Visibility === "public" && (Host.CanBePublic || Props.EventId) ? T("The public page shows the time, place, and description, but never names of people.") : Host.CanBePublic ? T("Only members of {community} can open it.", { community: Host.Name }) : T("This community is private, so only its staff can publish events outside it.")}</p>
 				</div>
 			</Section>
-			{Failure && <p role="alert" className="mb-4 text-danger">{Failure.Error}</p>}
+			<div className="mb-4"><ConflictNotice Current={Saved.Conflict} Mine={{ ...Values, Capacity: HasLimit ? Values.Capacity : null }} OnKeep={Saved.Keep} Labels={{ Title: T("Title"), Description: T("Description"), Category: { Label: T("Category"), Show: (Value) => T(EventCategories[Value as keyof typeof EventCategories]) }, Date: T("Date"), StartTime: T("Starts"), EndTime: T("Ends"), EndDate: T("Last day"), Venue: T("Place"), Lat: { Label: T("Place on the map") }, Capacity: T("Places"), CoverId: { Label: T("Cover photo") }, AllowMaybe: { Label: T("Allow maybe") }, ShowAttendees: { Label: T("Members can see who is coming") }, NeedsVolunteers: { Label: T("Ask for volunteers") }, IsOfficial: { Label: T("Official event") }, Visibility: { Label: T("Who can see it") } }} /></div>
+			{Failure && !Saved.Conflict && <p role="alert" className="mb-4 text-danger">{Failure.Error}</p>}
 			<div className="flex flex-wrap gap-2 border-t border-line pt-5">
 				<Button type="submit" Kind="primary" Size="lg" disabled={Boolean(Limited)} IsLoading={IsWorking} className="max-sm:w-full">{Props.EventId ? T("Save changes") : T("Publish event")}</Button>
 				<Button Size="lg" Kind="ghost" onClick={() => Router.back()} className="max-sm:w-full">{T("Cancel")}</Button>

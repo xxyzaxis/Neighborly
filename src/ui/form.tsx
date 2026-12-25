@@ -1,24 +1,42 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { createContext, useContext, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ComponentProps, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+
+import { useT } from "@/i18n/client";
 
 import { Cx } from "./cx";
+import { FocusProblem } from "./toast";
 
 const FieldContext = createContext<{ Id: string; DescribedBy?: string; IsInvalid: boolean } | null>(null);
 const Control = "w-full rounded-md border border-line-strong/55 bg-surface px-3 text-ink placeholder:text-muted/80 transition-colors hover:border-line-strong focus-visible:outline-offset-0 aria-invalid:border-danger disabled:opacity-60";
 
+function useOwnWords() {
+	const T = useT();
+	const [Text, SetText] = useState<string | null>(null);
+	const OnInvalid = (Event: FormEvent<HTMLElement>) => {
+		Event.preventDefault();
+		const Control = Event.target as HTMLInputElement;
+		const { validity: Check } = Control;
+		SetText(Control.type === "checkbox" ? T("Tick this to continue.") : Check.valueMissing ? (Control.tagName === "SELECT" ? T("Choose one of the options.") : T("Fill this in.")) : Check.tooShort ? T("Use at least {n} characters.", { n: Control.minLength }) : Check.typeMismatch && Control.type === "email" ? T("Enter a valid email address.") : Check.rangeUnderflow || Check.rangeOverflow ? T("Choose a value in the allowed range.") : T("Check what you wrote here."));
+		if (Control.form) FocusProblem(Control.form);
+	};
+	return { Text, OnInvalid, Clear: () => SetText(null) };
+}
+
 export function Field(Props: { Label: string; Hint?: string; Error?: string | null; IsOptional?: string; children: ReactNode; className?: string }) {
 	const Id = useId();
-	const DescribedBy = Props.Error ? `${Id}-error` : Props.Hint ? `${Id}-hint` : undefined;
+	const Own = useOwnWords();
+	const Problem = Own.Text ?? Props.Error;
+	const DescribedBy = Problem ? `${Id}-error` : Props.Hint ? `${Id}-hint` : undefined;
 	return (
-		<div className={Cx("flex flex-col gap-1.5", Props.className)}>
+		<div className={Cx("flex flex-col gap-1.5", Props.className)} onInvalidCapture={Own.OnInvalid} onInput={Own.Clear} onChange={Own.Clear}>
 			<label htmlFor={Id} className="text-sm font-medium">
 				{Props.Label}
 				{Props.IsOptional && <span className="font-normal text-muted"> ({Props.IsOptional})</span>}
 			</label>
-			<FieldContext value={{ Id, DescribedBy, IsInvalid: Boolean(Props.Error) }}>{Props.children}</FieldContext>
-			{Props.Error ? <p id={`${Id}-error`} role="alert" className="text-sm text-danger">{Props.Error}</p> : Props.Hint ? <p id={`${Id}-hint`} className="text-sm text-muted">{Props.Hint}</p> : null}
+			<FieldContext value={{ Id, DescribedBy, IsInvalid: Boolean(Problem) }}>{Props.children}</FieldContext>
+			{Problem ? <p id={`${Id}-error`} role="alert" className="text-sm text-danger">{Problem}</p> : Props.Hint ? <p id={`${Id}-hint`} className="text-sm text-muted">{Props.Hint}</p> : null}
 		</div>
 	);
 }
@@ -61,11 +79,16 @@ export function Switch(Props: { Label: string; Hint?: string; Checked: boolean; 
 }
 
 export function Checkbox({ Label, className, ...Rest }: { Label: ReactNode } & ComponentProps<"input">) {
+	const Id = useId();
+	const Own = useOwnWords();
 	return (
-		<label className={Cx("flex min-h-9 cursor-pointer items-center gap-2.5 pointer-coarse:min-h-11", className)}>
-			<input type="checkbox" {...Rest} className="size-[18px] shrink-0 accent-brand" />
-			<span>{Label}</span>
-		</label>
+		<>
+			<label onInvalidCapture={Own.OnInvalid} onChange={Own.Clear} className={Cx("flex min-h-9 cursor-pointer items-center gap-2.5 pointer-coarse:min-h-11", className)}>
+				<input type="checkbox" {...Rest} {...(Own.Text ? { "aria-invalid": true, "aria-describedby": Id } : {})} className="size-[18px] shrink-0 accent-brand" />
+				<span>{Label}</span>
+			</label>
+			{Own.Text && <p id={Id} role="alert" className="text-sm text-danger">{Own.Text}</p>}
+		</>
 	);
 }
 

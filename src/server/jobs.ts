@@ -7,6 +7,7 @@ import { LogError } from "./observability";
 import { AdmitConfirmed } from "./services/admission";
 import { CleanInbox, DeliverNotifications, SendEmails } from "./services/delivery";
 import { SendDigests } from "./services/digest";
+import { RemindIssues } from "./services/issues";
 import { ExpireListings } from "./services/listings";
 import { RemindLoans } from "./services/loans";
 import { RemindAttendees } from "./services/events";
@@ -17,6 +18,7 @@ export const Jobs: Record<string, () => Promise<number>> = {
 	"due-posts": PublishDuePosts,
 	"confirmed-members": () => AdmitConfirmed(),
 	"event-reminders": RemindAttendees,
+	"issue-reminders": () => RemindIssues(),
 	"loan-reminders": RemindLoans,
 	"listing-expiry": ExpireListings,
 	notifications: DeliverNotifications,

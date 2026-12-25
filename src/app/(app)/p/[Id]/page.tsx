@@ -53,7 +53,7 @@ export default async function PostPage(Props: { params: Promise<{ Id: string }>;
 					<div className="space-y-3">
 						<Revisions Items={Changes} />
 						{Post.ExpiresAt && !Post.IsExpired && <p className="text-sm text-muted">{T("Relevant until {date}", { date: FormatDate(Post.ExpiresAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
-						{!Post.IsMine && Post.Priority !== "normal" && <AcknowledgeButton Post={Post} />}
+						{!Post.IsMine && Post.Priority !== "normal" && <AcknowledgeButton key={Post.Version} Post={Post} />}
 						{Reads && (
 							<dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3">
 								<div><dt className="text-sm text-muted">{T("Read by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Read, total: Reads.Members })}</dd></div>

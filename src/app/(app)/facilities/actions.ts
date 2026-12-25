@@ -8,8 +8,8 @@ export async function CreateFacility(CommunityId: string, Input: Facilities.Faci
 	return RunAction(async () => Facilities.CreateFacility(await RequireViewer(), CommunityId, Input));
 }
 
-export async function UpdateFacility(Id: string, Input: Facilities.FacilityFields) {
-	return RunAction(async () => Facilities.UpdateFacility(await RequireViewer(), Id, Input));
+export async function UpdateFacility(Id: string, Input: Facilities.FacilityFields, Before?: Record<string, unknown>) {
+	return RunAction(async () => Facilities.UpdateFacility(await RequireViewer(), Id, Input, Before));
 }
 
 export async function ArchiveFacility(Id: string) {

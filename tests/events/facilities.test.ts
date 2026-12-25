@@ -102,4 +102,16 @@ describe("booking", () => {
 		const Found = await Service.GetFacilityDay(Member, Night);
 		expect(new Set(Found.Days.map((Day) => Day.Date)).size).toBe(181);
 	});
+
+	it("returns the same booking for a double click, and still refuses a neighbor", async () => {
+		const Book = () => Service.BookSlot(Member, Id, Slot(2, "10:00"));
+		const [First, Second] = await Promise.all([Book(), Book()]);
+		expect(First.Id).toBe(Second.Id);
+		await expect(Service.BookSlot(Admin, Id, Slot(2, "10:00"))).rejects.toMatchObject({ Code: "conflict" });
+	});
+
+	it("does not overwrite rules changed by another administrator", async () => {
+		await Service.UpdateFacility(Admin, Id, { ...Input, MaxActive: 5 }, Input);
+		await expect(Service.UpdateFacility(Admin, Id, { ...Input, Name: "Laundry" }, Input)).rejects.toMatchObject({ Code: "changed", Details: { Current: { MaxActive: 5 } } });
+	});
 });

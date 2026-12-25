@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, count, desc, eq, gt, inArray, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import { ReportReasons } from "@/lib/catalog";
@@ -17,6 +17,7 @@ import type { Viewer } from "../session";
 import { EndSeat, Reinstate, RevokeInvitationsOf } from "./admission";
 import { RecountComments } from "./comments";
 import { EndActivity, TellOfMissingOrganizer } from "./departure";
+import { TargetKey } from "./evidence";
 import { ListReviewers, NotifyPlatform, NotifyReviewers, RoleRank } from "./flagging";
 
 type Report = typeof Tables.Reports.$inferSelect;
@@ -35,17 +36,17 @@ const ReportInput = z.object({
 	MessageIds: z.array(Uuid).max(20, "Choose up to 20 messages.").default([]),
 });
 const DecisionInput = z.object({
-	Action: z.enum(["dismiss", "remove", "restore", "warn", "restrict", "ban", "escalate", "suspend", "return"]),
+	Action: z.enum(["dismiss", "remove", "restore", "warn", "restrict", "ban", "escalate", "suspend", "return", "confirm"]),
 	Reason: z.string().trim().max(1000, "Keep the reason under 1000 characters."),
 	Days: Days.optional(),
 	AlsoRemove: z.boolean().default(false),
-}).refine((Value) => Value.Reason.length >= 10, { path: ["Reason"], error: (Problem) => (["dismiss", "escalate", "return"].includes((Problem.input as { Action: string }).Action) ? "Write at least 10 characters. Other administrators will read it in the activity log." : "Write a reason of at least 10 characters. The person will read it.") });
+}).refine((Value) => Value.Reason.length >= 10, { path: ["Reason"], error: (Problem) => (["dismiss", "escalate", "return", "confirm"].includes((Problem.input as { Action: string }).Action) ? "Write at least 10 characters. Other administrators will read it in the activity log." : "Write a reason of at least 10 characters. The person will read it.") });
 
 const Severity = { illegal: 60, hate: 50, harassment: 45, scam: 45, misinformation: 45, privacy: 40, other: 15, spam: 15 };
-const TargetKey = sql`coalesce(${Tables.Reports.PostId}::text, ${Tables.Reports.CommentId}::text, ${Tables.Reports.MessageId}::text, ${Tables.Reports.ReviewId}::text, ${Tables.Reports.BusinessId}::text, 'user:' || ${Tables.Reports.TargetUserId})`;
 const Ranks = { member: 0, moderator: 1, admin: 2, owner: 3 };
 
-function SameTarget(Item: Pick<Report, "PostId" | "CommentId" | "MessageId" | "ReviewId" | "BusinessId" | "TargetUserId" | "CommunityId">): SQL {
+function SameTarget(Item: Pick<Report, "PostId" | "CommentId" | "MessageId" | "ReviewId" | "BusinessId" | "TargetUserId" | "TargetReference" | "CommunityId">): SQL {
+	if (Item.TargetReference) return and(sql`${TargetKey} = ${Item.TargetReference}`, sql`${Tables.Reports.CommunityId} is not distinct from ${Item.CommunityId}`)!;
 	const Name = (["PostId", "CommentId", "MessageId", "ReviewId", "BusinessId"] as const).find((Key) => Item[Key]);
 	if (Name) return eq(Tables.Reports[Name], Item[Name]!);
 	return and(eq(Tables.Reports.TargetUserId, Item.TargetUserId!), sql`num_nonnulls(${Tables.Reports.PostId}, ${Tables.Reports.CommentId}, ${Tables.Reports.MessageId}, ${Tables.Reports.ReviewId}, ${Tables.Reports.BusinessId}) = 0`, Item.CommunityId ? eq(Tables.Reports.CommunityId, Item.CommunityId) : isNull(Tables.Reports.CommunityId))!;
@@ -101,7 +102,7 @@ export async function CreateReport(Actor: Viewer, Input: z.input<typeof ReportIn
 	await RateLimit(`report:${Actor.Id}`, 20, 86_400);
 	const Target = await ResolveTarget(Actor, Data.Target, Data.CommunityId, Data.MessageIds);
 	if (Target.TargetUserId === Actor.Id) throw new AppError("You cannot report yourself.", "invalid");
-	const Fields = { PostId: null, CommentId: null, MessageId: null, ReviewId: null, BusinessId: null, ...Target };
+	const Fields = { PostId: null, CommentId: null, MessageId: null, ReviewId: null, BusinessId: null, TargetReference: "", ...Target };
 	const Reviewers = Target.CommunityId ? await ListReviewers(Target.CommunityId, Target.TargetUserId, [Actor.Id]) : [];
 	const [Prior] = Target.TargetUserId ? await Db.select({ Total: count() }).from(Tables.ModerationActions).where(and(eq(Tables.ModerationActions.TargetUserId, Target.TargetUserId), isNull(Tables.ModerationActions.ReversedAt), inArray(Tables.ModerationActions.Kind, ["remove_content", "warn", "restrict", "ban", "suspend"]))) : [];
 	const [Reputation] = await Db.select({ Dismissed: sql<number>`count(*) filter (where ${Tables.Reports.Status} = 'dismissed')::int`, Upheld: sql<number>`count(*) filter (where ${Tables.Reports.Status} = 'resolved')::int` }).from(Tables.Reports).where(eq(Tables.Reports.ReporterId, Actor.Id));
@@ -168,12 +169,13 @@ async function LoadCases(Where: SQL, Options: { Filter: Filter; Page: number; Vi
 		.leftJoin(Tables.Businesses, sql`${Tables.Businesses.Id} = coalesce(${Tables.Reports.BusinessId}, ${Tables.BusinessReviews.BusinessId})`)
 		.where(inArray(Tables.Reports.Id, Ids));
 	const TargetIds = [...new Set(Rows.flatMap((Row) => Row.Report.TargetUserId ?? []))];
+	const Accounts = [...new Set(Rows.map((Row) => Row.Report.TargetAccount || "none"))];
 	const ReporterIds = [...new Set(Rows.flatMap((Row) => Row.Report.ReporterId ?? []))];
 	const ReviewIds = Options.IsPlatform ? [...new Set(Rows.flatMap((Row) => Row.Report.ReviewId ?? []))] : [];
 	const [Judged, People, Prior, Histories, Seats] = await Promise.all([
 		LoadReviews(ReviewIds, Ids),
 		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image }).from(Tables.user).where(inArray(Tables.user.id, [...TargetIds, ...ReporterIds, ""])),
-		Db.select().from(Tables.ModerationActions).where(and(inArray(Tables.ModerationActions.TargetUserId, [...TargetIds, ""]), ne(Tables.ModerationActions.Kind, "restore_content"))).orderBy(desc(Tables.ModerationActions.CreatedAt)).limit(400),
+		Db.select().from(Tables.ModerationActions).where(and(or(inArray(Tables.ModerationActions.TargetUserId, [...TargetIds, ""]), inArray(Tables.ModerationActions.TargetAccount, Accounts)), ne(Tables.ModerationActions.Kind, "restore_content"))).orderBy(desc(Tables.ModerationActions.CreatedAt)).limit(400),
 		Db.select({ Id: Tables.Reports.ReporterId, CommunityId: Tables.Reports.CommunityId, Total: count(), Upheld: sql<number>`count(*) filter (where ${Tables.Reports.Status} = 'resolved')::int`, Dismissed: sql<number>`count(*) filter (where ${Tables.Reports.Status} = 'dismissed')::int` }).from(Tables.Reports).where(inArray(Tables.Reports.ReporterId, [...ReporterIds, ""])).groupBy(Tables.Reports.ReporterId, Tables.Reports.CommunityId),
 		Db.select().from(Tables.Memberships).where(inArray(Tables.Memberships.UserId, [...TargetIds, ""])),
 	]);
@@ -185,7 +187,7 @@ async function LoadCases(Where: SQL, Options: { Filter: Filter; Page: number; Vi
 		const Person = People.find((Row) => Row.Id === Item.TargetUserId);
 		const Seat = Seats.find((Row) => Row.UserId === Item.TargetUserId && Row.CommunityId === Item.CommunityId);
 		const Live = Lead.Post ?? Lead.Comment;
-		const Kind = Item.PostId ? "post" : Item.CommentId ? "comment" : Item.MessageId ? "message" : Item.ReviewId ? "review" : Item.BusinessId ? "business" : "person";
+		const Kind = Item.TargetKind ? Item.TargetKind : Item.PostId ? "post" : Item.CommentId ? "comment" : Item.MessageId ? "message" : Item.ReviewId ? "review" : Item.BusinessId ? "business" : "person";
 		return {
 			Id: Item.Id,
 			Kind: Kind as "post" | "comment" | "message" | "review" | "business" | "person",
@@ -197,16 +199,17 @@ async function LoadCases(Where: SQL, Options: { Filter: Filter; Page: number; Vi
 			Snapshot: { Title: First.Snapshot.Title ?? "", Body: Kind === "person" ? [...new Set(Reports.map((Row) => Row.Report.Snapshot.Body).filter(Boolean))].join("\n\n") : (First.Snapshot.Body ?? ""), MediaIds: Kind === "person" ? [...new Set(Reports.flatMap((Row) => Row.Report.Snapshot.MediaIds ?? []))] : (First.Snapshot.MediaIds ?? []) },
 			Business: Kind === "review" && Lead.Business ? { Name: Lead.Business.Name, Href: `/directory/${Lead.Business.Slug}` } : null,
 			Review: Judged.find((Row) => Row.Id === Item.ReviewId) ?? null,
-			IsChanged: Boolean(Live && First.Snapshot.Body !== undefined && Live.Body !== First.Snapshot.Body),
+			IsAccountDeleted: Item.TargetLeftAt !== null,
+			IsChanged: Boolean(Live && !Item.TargetLeftAt && First.Snapshot.Body !== undefined && Live.Body !== First.Snapshot.Body),
 			IsRemoved: Boolean(Live?.RemovedAt ?? (Kind === "review" ? Lead.Review?.RemovedAt : Lead.Business?.RemovedAt)),
-			IsDeleted: Boolean(Live?.DeletedAt),
-			Href: Item.PostId ? `/p/${Item.PostId}` : Lead.Comment ? `/p/${Lead.Comment.PostId}#comment-${Item.CommentId}` : Lead.Business ? `/directory/${Lead.Business.Slug}${Kind === "review" ? "#reviews" : ""}` : Kind === "person" ? `/u/${Item.TargetUserId}` : null,
+			IsDeleted: Boolean(Live?.DeletedAt) || (Item.TargetReference !== "" && !Lead.Post && !Lead.Comment && !Item.MessageId && !Item.ReviewId && !Item.BusinessId),
+			Href: Item.TargetLeftAt ? null : Item.PostId ? `/p/${Item.PostId}` : Lead.Comment ? `/p/${Lead.Comment.PostId}#comment-${Item.CommentId}` : Lead.Business ? `/directory/${Lead.Business.Slug}${Kind === "review" ? "#reviews" : ""}` : Kind === "person" && Item.TargetUserId ? `/u/${Item.TargetUserId}` : null,
 			Person: Person ? { Id: Person.Id, Name: Person.Name, Image: Person.Image, Role: Seat?.Role ?? null, MemberSince: Seat?.CreatedAt ?? null, Status: Seat?.Status ?? null } : null,
 			Reports: Reports.map(({ Report }) => {
 				const Mine = Histories.filter((Row) => Row.Id === Report.ReporterId && (Options.IsPlatform || Row.CommunityId === Item.CommunityId));
 				return { Id: Report.Id, IsAutomatic: Report.IsAutomatic, IsOwner: Report.ReporterId !== null && Lead.Business?.OwnerId === Report.ReporterId, Reason: Report.Reason, Details: Report.Details, CreatedAt: Report.CreatedAt, ReporterName: Options.IsPlatform ? (People.find((Row) => Row.Id === Report.ReporterId)?.Name ?? null) : null, Earlier: Report.ReporterId ? Mine.reduce((Sum, Row) => Sum + Row.Total, 0) - 1 : 0, Upheld: Mine.reduce((Sum, Row) => Sum + Row.Upheld, 0), Dismissed: Mine.reduce((Sum, Row) => Sum + Row.Dismissed, 0) };
 			}),
-			Prior: Prior.filter((Row) => Row.TargetUserId === Item.TargetUserId && (Options.IsPlatform || Row.CommunityId === Item.CommunityId)).slice(0, 8).map((Row) => ({ Id: Row.Id, Kind: Row.Kind, Reason: Row.Reason, CreatedAt: Row.CreatedAt, ExpiresAt: Row.ExpiresAt, IsReversed: Row.ReversedAt !== null })),
+			Prior: Prior.filter((Row) => (Item.TargetLeftAt ? Row.TargetAccount === Item.TargetAccount : Row.TargetUserId === Item.TargetUserId) && (Options.IsPlatform || Row.CommunityId === Item.CommunityId)).slice(0, 8).map((Row) => ({ Id: Row.Id, Kind: Row.Kind, Reason: Row.Reason, CreatedAt: Row.CreatedAt, ExpiresAt: Row.ExpiresAt, IsReversed: Row.ReversedAt !== null })),
 			Note: Item.ResolutionNote,
 			ResolvedAt: Item.ResolvedAt,
 			IsOwnReport: Reports.some((Row) => Row.Report.ReporterId === Options.Viewer.Id),
@@ -351,9 +354,14 @@ async function Sanction(Connection: Transaction, Actor: Viewer, Scope: Scope, Ki
 	}
 }
 
+export async function SettleAppeals(Connection: Transaction, ActionIds: string[]) {
+	if (ActionIds.length > 0) await Connection.update(Tables.Appeals).set({ Status: "overturned", Decision: "The decision was reversed before the appeal was answered.", DecidedAt: new Date() }).where(and(inArray(Tables.Appeals.ActionId, ActionIds), eq(Tables.Appeals.Status, "open")));
+}
+
 export async function ReverseAction(Connection: Transaction, Row: Action) {
 	const [Marked] = await Connection.update(Tables.ModerationActions).set({ ReversedAt: new Date() }).where(and(eq(Tables.ModerationActions.Id, Row.Id), isNull(Tables.ModerationActions.ReversedAt))).returning();
 	if (!Marked) return;
+	await SettleAppeals(Connection, [Row.Id]);
 	const Where = and(eq(Tables.Memberships.CommunityId, Row.CommunityId ?? "00000000-0000-0000-0000-000000000000"), eq(Tables.Memberships.UserId, Row.TargetUserId ?? ""));
 	const [Source] = Row.ReportId ? await Connection.select().from(Tables.Reports).where(eq(Tables.Reports.Id, Row.ReportId)) : [];
 	const Standing = (Kind: Action["Kind"]) => Connection.select().from(Tables.ModerationActions).where(and(eq(Tables.ModerationActions.Kind, Kind), eq(Tables.ModerationActions.TargetUserId, Row.TargetUserId ?? ""), Row.CommunityId ? eq(Tables.ModerationActions.CommunityId, Row.CommunityId) : undefined, isNull(Tables.ModerationActions.ReversedAt), gt(Tables.ModerationActions.ExpiresAt, new Date()))).orderBy(desc(Tables.ModerationActions.ExpiresAt)).limit(1);
@@ -390,9 +398,9 @@ async function LoadOpenCase(Connection: Transaction, Lead: Report, Statuses: Rep
 	return Connection.select().from(Tables.Reports).where(and(SameTarget(Lead), inArray(Tables.Reports.Status, Statuses))).for("update");
 }
 
-async function CloseCase(Connection: Transaction, Actor: Viewer, Items: Report[], Status: "resolved" | "dismissed", Note: string) {
+async function CloseCase(Connection: Transaction, Actor: Viewer, Items: Report[], Status: "resolved" | "dismissed", Note: string, IsConfirmed = false) {
 	await Connection.update(Tables.Reports).set({ Status, ResolvedBy: Actor.Id, ResolvedAt: new Date(), ResolutionNote: Note }).where(inArray(Tables.Reports.Id, Items.map((Item) => Item.Id)));
-	const Message: Pick<Notice, "Template"> = Status === "resolved" ? { Template: "Thank you for your report. It was reviewed and action was taken." } : { Template: "Thank you for your report. It was reviewed, and the content does not break the rules." };
+	const Message: Pick<Notice, "Template"> = IsConfirmed ? { Template: "Thank you for your report. It was reviewed and found right. The account was deleted in the meantime, and we keep the record for 12 months." } : Status === "resolved" ? { Template: "Thank you for your report. It was reviewed and action was taken." } : { Template: "Thank you for your report. It was reviewed, and the content does not break the rules." };
 	await Notify(Items.flatMap((Item) => Item.ReporterId ?? []), { Kind: "moderation", ...Message, CommunityId: Items[0]!.CommunityId ?? undefined, Href: "/settings/appeals?view=reports" }, Connection);
 }
 
@@ -417,7 +425,9 @@ export async function DecideReport(Actor: Viewer, ReportId: string, Input: z.inp
 			await Audit(Actor.Id, "moderation.escalate", { CommunityId, TargetType: "report", TargetId: Lead.Id, Data: { Reason: Data.Reason } }, Connection);
 			return;
 		}
-		if (Data.Action === "dismiss") await Audit(Actor.Id, "moderation.dismiss", { CommunityId, TargetType: "report", TargetId: Lead.Id, Data: { Reason: Data.Reason } }, Connection);
+		if (Data.Action === "confirm") RequireLeft(Lead);
+		if (Data.Action === "confirm") await Audit(Actor.Id, "moderation.confirm", { CommunityId, TargetType: "report", TargetId: Lead.Id, Data: { Reason: Data.Reason } }, Connection);
+		else if (Data.Action === "dismiss") await Audit(Actor.Id, "moderation.dismiss", { CommunityId, TargetType: "report", TargetId: Lead.Id, Data: { Reason: Data.Reason } }, Connection);
 		else if (Data.Action === "restore") await RestoreSubject(Connection, Actor, Scope, Data.Reason);
 		else {
 			const HasContent = Boolean(Lead.PostId ?? Lead.CommentId);
@@ -426,7 +436,7 @@ export async function DecideReport(Actor: Viewer, ReportId: string, Input: z.inp
 			if (Data.Action !== "remove") await Sanction(Connection, Actor, Scope, Data.Action as SanctionKind, Data.Reason, Data.Days);
 		}
 		const Open = Items.filter((Item) => Item.Status === "open");
-		if (Open.length > 0) await CloseCase(Connection, Actor, Open, Data.Action === "dismiss" || Data.Action === "restore" ? "dismissed" : "resolved", Data.Reason);
+		if (Open.length > 0) await CloseCase(Connection, Actor, Open, Data.Action === "dismiss" || Data.Action === "restore" ? "dismissed" : "resolved", Data.Reason, Data.Action === "confirm");
 	});
 	if (Data.Action === "escalate") await NotifyPlatform(Lead.TargetUserId);
 }
@@ -452,6 +462,7 @@ export async function DecideEscalation(Actor: Viewer, ReportId: string, Input: z
 		const Scope: Scope = { CommunityId: Lead.CommunityId, TargetUserId: Lead.TargetUserId, ReportId: Lead.Id, PostId: Lead.PostId, CommentId: Lead.CommentId, MessageId: Lead.MessageId, ReviewId: Lead.ReviewId, BusinessId: Lead.BusinessId, IsPlatform: true };
 		const HasContent = Boolean(Lead.PostId ?? Lead.CommentId ?? Lead.MessageId ?? Lead.ReviewId ?? Lead.BusinessId);
 		if (Data.Action === "restore") await RestoreSubject(Connection, Actor, Scope, Data.Reason);
+		else if (Data.Action === "confirm") RequireLeft(Lead);
 		else if (Data.Action !== "dismiss") {
 			if (Data.Action === "remove" && !HasContent) throw new AppError("There is no content to remove in this report.");
 			if ((Data.Action === "remove" || Data.AlsoRemove) && HasContent) await RemoveSubject(Connection, Actor, Scope, Data.Reason);
@@ -459,8 +470,12 @@ export async function DecideEscalation(Actor: Viewer, ReportId: string, Input: z
 		}
 		for (const Item of Items) await Audit(Actor.Id, "platform.report_decided", { CommunityId: Lead.CommunityId, TargetType: "report", TargetId: Item.Id, Data: { Decision: Data.Action, Reason: Data.Reason } }, Connection);
 		const Open = Items.filter((Item) => Item.Status !== "resolved");
-		if (Open.length > 0) await CloseCase(Connection, Actor, Open, Data.Action === "dismiss" || Data.Action === "restore" ? "dismissed" : "resolved", Data.Reason);
+		if (Open.length > 0) await CloseCase(Connection, Actor, Open, Data.Action === "dismiss" || Data.Action === "restore" ? "dismissed" : "resolved", Data.Reason, Data.Action === "confirm");
 	});
+}
+
+function RequireLeft(Lead: Report) {
+	if (!Lead.TargetLeftAt) throw new AppError("Choose what should happen to the person.", "invalid");
 }
 
 async function RequirePlatformOutranks(Actor: Viewer, UserId: string | null) {
@@ -548,5 +563,5 @@ export async function GetModeratorActivity(Actor: Viewer, CommunityId: string) {
 
 export async function ListMyReports(Actor: Viewer) {
 	const Rows = await Db.select({ Report: Tables.Reports, Community: Tables.Communities.Name }).from(Tables.Reports).leftJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Reports.CommunityId)).where(eq(Tables.Reports.ReporterId, Actor.Id)).orderBy(desc(Tables.Reports.CreatedAt)).limit(50);
-	return Rows.map(({ Report, Community }) => ({ Id: Report.Id, Reason: Report.Reason, Excerpt: (Report.Snapshot.Title || Report.Snapshot.Body || "").slice(0, 120), Community, Status: Report.Status, CreatedAt: Report.CreatedAt, ResolvedAt: Report.ResolvedAt }));
+	return Rows.map(({ Report, Community }) => ({ Id: Report.Id, Reason: Report.Reason, Excerpt: (Report.Snapshot.Title || Report.Snapshot.Body || "").slice(0, 120), Community, Status: Report.Status, IsAccountDeleted: Report.TargetLeftAt !== null, CreatedAt: Report.CreatedAt, ResolvedAt: Report.ResolvedAt }));
 }

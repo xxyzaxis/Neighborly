@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CommunityButtons, VerifyOrganizationButton } from "@/features/platform/forms";
+import { GrantPilotButton } from "@/features/platform/pilot-forms";
 import { OpenPlatform, type Search } from "@/features/platform/guard";
 import { Nothing, Pager, SearchBar, Table } from "@/features/platform/parts";
 import { CommunityKinds, OrganizationKinds, type OrganizationKind } from "@/lib/catalog";
@@ -33,7 +34,7 @@ export default async function CommunitiesPage(Props: { searchParams: Search }) {
 							<td className="hidden text-right tabular-nums sm:table-cell">{Row.Members}</td>
 							<td className="hidden text-right tabular-nums sm:table-cell">{Row.Reports || <span className="text-muted">0</span>}</td>
 							<td className="hidden whitespace-nowrap text-muted lg:table-cell">{FormatDate(Row.CreatedAt, T.Language)}</td>
-							{IsAdmin && <td><CommunityButtons Id={Row.Id} Name={Row.Name} IsVerified={Row.VerifiedAt !== null} IsClosed={Row.DeletedAt !== null} /></td>}
+							{IsAdmin && <td><span className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end">{!Row.DeletedAt && <GrantPilotButton Target={{ Kind: "community", Id: Row.Id }} Name={Row.Name} />}<CommunityButtons Id={Row.Id} Name={Row.Name} IsVerified={Row.VerifiedAt !== null} IsClosed={Row.DeletedAt !== null} /></span></td>}
 						</tr>
 					))}
 				</Table>
@@ -45,7 +46,7 @@ export default async function CommunitiesPage(Props: { searchParams: Search }) {
 							<td className="w-full max-w-0"><span className="block truncate font-medium">{Row.Name} {Row.VerifiedAt && <VerifiedMark Label={T("Verified")} />}</span><span className="block truncate text-muted">{T(OrganizationKinds[Row.Kind as OrganizationKind] ?? "Something else")} · {Row.Owner ?? T("no owner")}</span></td>
 							<td className="hidden text-right tabular-nums sm:table-cell">{Row.Communities}</td>
 							<td className="hidden whitespace-nowrap text-muted sm:table-cell">{FormatDate(Row.CreatedAt, T.Language)}</td>
-							{IsAdmin && <td className="text-right"><VerifyOrganizationButton Id={Row.Id} IsVerified={Row.VerifiedAt !== null} /></td>}
+							{IsAdmin && <td><span className="flex flex-col items-end gap-1 sm:flex-row sm:justify-end"><GrantPilotButton Target={{ Kind: "organization", Id: Row.Id }} Name={Row.Name} /><VerifyOrganizationButton Id={Row.Id} Name={Row.Name} IsVerified={Row.VerifiedAt !== null} /></span></td>}
 						</tr>
 					))}
 				</Table>

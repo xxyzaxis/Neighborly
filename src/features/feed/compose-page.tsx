@@ -7,7 +7,7 @@ import { GetScope, HasRole } from "@/server/permissions";
 import { GetCommunityPlan } from "@/server/plans";
 import { IsAssistAvailable } from "@/server/services/assist";
 import { ListEntrances } from "@/server/services/members";
-import { CountWithoutEntrance, GetPost, ListPostingLimits } from "@/server/services/posts";
+import { CountCopies, CountWithoutEntrance, GetPost, ListPostingLimits } from "@/server/services/posts";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Empty, PageHeader } from "@/ui/display";
@@ -24,6 +24,7 @@ export async function ComposePage(Props: { Params: { kind?: string; community?: 
 		throw Caught;
 	}) : null;
 	if (Params.edit && !Editing?.View.CanEdit) notFound();
+	const Copies = Editing?.View.IsOfficial ? await CountCopies(Viewer, Editing.View.Id) : 0;
 	const Limits = await ListPostingLimits(Viewer);
 	const Communities = await Promise.all(Scope.Communities.map(async (Item) => {
 		const IsStaff = HasRole(Item.Role, "moderator");
@@ -43,7 +44,7 @@ export async function ComposePage(Props: { Params: { kind?: string; community?: 
 	return (
 		<div className="@container max-w-2xl">
 			<PageHeader Title={Editing ? (Editing.View.IsOfficial ? T("Change the announcement") : T("Edit post")) : T("Share with neighbors")} Back={Editing ? { Href: `/p/${Editing.View.Id}`, Label: T("Back to the post") } : undefined} />
-			<Composer key={`${Editing?.View.Id}-${Wanted}`} Viewer={{ Id: Viewer.Id, Name: Viewer.Name, Image: Viewer.Image }} Communities={Communities} Kind={Kind} CommunityId={Editing?.View.Community.Id ?? Target!.Id} Editing={Editing?.View ?? null} HasAssist={IsAssistAvailable()} Shared={Shared} IsCommunityAsked={Boolean(Asked)} ManyHref={Linked.length > 1 ? `/c/${Linked[0]!.Slug}/manage/announcements/new?all=1` : null} />
+			<Composer key={`${Editing?.View.Id}-${Wanted}`} Viewer={{ Id: Viewer.Id, Name: Viewer.Name, Image: Viewer.Image }} Communities={Communities} Kind={Kind} CommunityId={Editing?.View.Community.Id ?? Target!.Id} Editing={Editing?.View ?? null} Copies={Copies} HasAssist={IsAssistAvailable()} Shared={Shared} IsCommunityAsked={Boolean(Asked)} ManyHref={Linked.length > 1 ? `/c/${Linked[0]!.Slug}/manage/announcements/new?all=1` : null} />
 		</div>
 	);
 }

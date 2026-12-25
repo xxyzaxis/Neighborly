@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { PlacePicker } from "@/features/account/place-picker";
+import { ConflictNotice, useBase, type FieldLabels } from "@/features/editing/conflict";
 import { useT } from "@/i18n/client";
 import { Interests, Roles } from "@/lib/catalog";
 import type { GetSettings } from "@/server/services/communities";
@@ -22,15 +23,21 @@ import type { Privacy } from "./labels";
 type Settings = Awaited<ReturnType<typeof GetSettings>>;
 type Patch = Parameters<typeof SaveSettings>[1];
 
-function Section(Props: { Id: string; Title: string; Text?: string; children: ReactNode; Save?: { Values: Patch; IsDirty: boolean; CommunityId: string }; Problems?: (Failure: { Error: string; Field?: string } | null) => void }) {
+function Section(Props: { Id: string; Title: string; Text?: string; children: ReactNode; Save?: { Values: Patch; IsDirty: boolean; CommunityId: string; Start: Record<string, unknown>; Labels: FieldLabels }; Problems?: (Failure: { Error: string; Field?: string } | null) => void }) {
 	const T = useT();
 	const { Run, IsWorking, Failure } = useAction();
+	const Saved = useBase(Props.Save?.Start ?? {});
+	const Send = async (Save: NonNullable<typeof Props.Save>) => {
+		const Outcome = await Run(() => SaveSettings(Save.CommunityId, Save.Values, Saved.Base), { IsInline: true, Success: T("Saved.") });
+		Saved.Check(Outcome, Outcome.Ok ? Outcome.Data : undefined);
+	};
 	return (
 		<section id={Props.Id} aria-labelledby={`${Props.Id}-title`} className="grid scroll-mt-20 gap-x-10 gap-y-4 border-t border-line py-7 first:border-0 first:pt-0 xl:grid-cols-[13rem_minmax(0,1fr)]">
 			<div><h2 id={`${Props.Id}-title`} className="text-base">{Props.Title}</h2>{Props.Text && <p className="mt-1 text-sm text-muted">{Props.Text}</p>}</div>
-			<form noValidate className="max-w-[560px] min-w-0 space-y-5" onSubmit={(Event) => { Event.preventDefault(); if (Props.Save) void Run(() => SaveSettings(Props.Save!.CommunityId, Props.Save!.Values), { IsInline: true, Success: T("Saved.") }); }}>
+			<form noValidate className="max-w-[560px] min-w-0 space-y-5" onSubmit={(Event) => { Event.preventDefault(); if (Props.Save) void Send(Props.Save); }}>
 				{Props.children}
-				{Failure && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
+				{Props.Save && <ConflictNotice Current={Saved.Conflict} Mine={Props.Save.Values} OnKeep={Saved.Keep} Labels={Props.Save.Labels} />}
+				{Failure && !Saved.Conflict && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 				{Props.Save && <Button type="submit" IsLoading={IsWorking} disabled={!Props.Save.IsDirty}>{T("Save")}</Button>}
 			</form>
 		</section>
@@ -53,18 +60,18 @@ export function CommunitySettings(Props: { Settings: Settings }) {
 	};
 	return (
 		<div>
-			<Section Id="basics" Title={T("Name and description")} Save={{ CommunityId: Start.Id, Values: { Name: Basics.Name, Description: Basics.Description, Topic: Basics.Topic as "", PlaceId: Basics.Place?.Id ?? null, LogoId: Basics.LogoId }, IsDirty: IsDirty(Basics, { Name: Start.Name, Description: Start.Description, Topic: Start.Topic, Place: Start.Place, LogoId: Start.LogoId }) }}>
+			<Section Id="basics" Title={T("Name and description")} Save={{ CommunityId: Start.Id, Values: { Name: Basics.Name, Description: Basics.Description, Topic: Basics.Topic as "", PlaceId: Basics.Place?.Id ?? null, LogoId: Basics.LogoId }, Start: { Name: Start.Name, Description: Start.Description, Topic: Start.Topic, PlaceId: Start.Place?.Id ?? null, LogoId: Start.LogoId }, Labels: { Name: T("Name"), Description: T("Short description"), Topic: { Label: T("Topic") }, PlaceId: { Label: T("Place") }, LogoId: { Label: T("Logo") } }, IsDirty: IsDirty(Basics, { Name: Start.Name, Description: Start.Description, Topic: Start.Topic, Place: Start.Place, LogoId: Start.LogoId }) }}>
 				<Field Label={T("Name")} Hint={Start.IsOfficial ? T("This community is marked as official. Contact support to change its name.") : undefined}><Input value={Basics.Name} maxLength={60} disabled={Start.IsOfficial} onChange={(Event) => SetBasics({ ...Basics, Name: Event.target.value })} /></Field>
 				<Field Label={T("Short description")} Hint={T("Everyone can see this, so leave out addresses and phone numbers.")}><Textarea value={Basics.Description} maxLength={600} onChange={(Event) => SetBasics({ ...Basics, Description: Event.target.value })} /></Field>
 				<PlacePicker Label={T("Place")} Hint={T("We show only the town or district, never an address.")} Value={Basics.Place} OnChange={(Place) => SetBasics({ ...Basics, Place })} />
 				{Start.Kind === "group" && <Field Label={T("Topic")}><Select value={Basics.Topic} onChange={(Event) => SetBasics({ ...Basics, Topic: Event.target.value })}><option value="">{T("No topic")}</option>{Object.entries(Interests).map(([Key, Label]) => <option key={Key} value={Key}>{T(Label)}</option>)}</Select></Field>}
 				<ImagePicker Label={T("Logo")} Limit={1} Value={Basics.LogoId ? [Basics.LogoId] : []} OnChange={(Next) => SetBasics({ ...Basics, LogoId: Next[0] ?? null })} />
 			</Section>
-			<Section Id="rules" Title={T("Rules and welcome")} Text={T("New members see the welcome message, and moderators quote the rules in their decisions.")} Save={{ CommunityId: Start.Id, Values: Texts, IsDirty: IsDirty(Texts, { Rules: Start.Rules, WelcomeMessage: Start.WelcomeMessage }) }}>
+			<Section Id="rules" Title={T("Rules and welcome")} Text={T("New members see the welcome message, and moderators quote the rules in their decisions.")} Save={{ CommunityId: Start.Id, Values: Texts, Start: { Rules: Start.Rules, WelcomeMessage: Start.WelcomeMessage }, Labels: { Rules: T("Rules"), WelcomeMessage: T("Welcome message") }, IsDirty: IsDirty(Texts, { Rules: Start.Rules, WelcomeMessage: Start.WelcomeMessage }) }}>
 				<Field Label={T("Rules")} Hint={T("One rule per line.")}><Textarea value={Texts.Rules} maxLength={4000} className="min-h-36" onChange={(Event) => SetTexts({ ...Texts, Rules: Event.target.value })} /></Field>
 				<Field Label={T("Welcome message")}><Textarea value={Texts.WelcomeMessage} maxLength={1200} onChange={(Event) => SetTexts({ ...Texts, WelcomeMessage: Event.target.value })} /></Field>
 			</Section>
-			<Section Id="access" Title={T("Who can join and post")} Save={{ CommunityId: Start.Id, Values: { ...(Start.IsOwner ? { Privacy: Access.Privacy } : {}), RequiresVerification: Access.RequiresVerification, Domains: Access.Domains.split(/[\s,;]+/).filter(Boolean) }, IsDirty: IsDirty(Access, { Privacy: Start.Privacy, RequiresVerification: Start.RequiresVerification, Domains: Start.Domains.join(", ") }) }}>
+			<Section Id="access" Title={T("Who can join and post")} Save={{ CommunityId: Start.Id, Values: { ...(Start.IsOwner ? { Privacy: Access.Privacy } : {}), RequiresVerification: Access.RequiresVerification, Domains: Access.Domains.split(/[\s,;]+/).filter(Boolean) }, Start: { Privacy: Start.Privacy, RequiresVerification: Start.RequiresVerification, Domains: Start.Domains }, Labels: { Privacy: { Label: T("Who can join"), Show: (Value) => ({ public: T("Anyone can join"), private: T("Joining needs approval"), invite: T("By invitation only") })[Value as Privacy] }, RequiresVerification: { Label: T("Only verified residents can post"), Show: (Value) => (Value ? T("On") : T("Off")) }, Domains: { Label: T("Trusted email domains"), Show: (Value) => (Value as string[]).join(", ") } }, IsDirty: IsDirty(Access, { Privacy: Start.Privacy, RequiresVerification: Start.RequiresVerification, Domains: Start.Domains.join(", ") }) }}>
 				<Field Label={T("Who can join")} Hint={!Start.IsOwner ? T("Only an owner can change this.") : { public: T("People nearby find it and join right away. Posts stay visible to members only."), private: T("People nearby find it, and you approve each person."), invite: T("Nobody can find it. People come in with a link or code from you.") }[Access.Privacy]}>
 					<Select value={Access.Privacy} disabled={!Start.IsOwner} onChange={(Event) => SetAccess({ ...Access, Privacy: Event.target.value as Privacy })}><option value="public">{T("Anyone can join")}</option><option value="private">{T("Joining needs approval")}</option><option value="invite">{T("By invitation only")}</option></Select>
 				</Field>
@@ -73,7 +80,7 @@ export function CommunitySettings(Props: { Settings: Settings }) {
 				<Field Label={T("Trusted email domains")} IsOptional={T("optional")} Hint={T("People with a confirmed address at these domains join right away and count as verified, for example school.sk.")}><Input value={Access.Domains} autoComplete="off" spellCheck={false} onChange={(Event) => SetAccess({ ...Access, Domains: Event.target.value })} /></Field>
 			</Section>
 			{Start.HasBranding && (
-				<Section Id="look" Title={T("Look and shortcuts")} Save={{ CommunityId: Start.Id, Values: Look, IsDirty: IsDirty(Look, { Accent: Start.Accent, CoverId: Start.CoverId, Shortcuts: Start.Shortcuts }) }}>
+				<Section Id="look" Title={T("Look and shortcuts")} Save={{ CommunityId: Start.Id, Values: Look, Start: { Accent: Start.Accent, CoverId: Start.CoverId, Shortcuts: Start.Shortcuts }, Labels: { Accent: { Label: T("Accent color") }, CoverId: { Label: T("Cover photo") }, Shortcuts: { Label: T("Shortcuts"), Show: (Value) => (Value as { Label: string }[]).map((Item) => Item.Label).join(", ") } }, IsDirty: IsDirty(Look, { Accent: Start.Accent, CoverId: Start.CoverId, Shortcuts: Start.Shortcuts }) }}>
 					<div role="radiogroup" onKeyDown={MoveRadio} aria-label={T("Accent color")}>
 						<p className="mb-1.5 text-sm font-medium">{T("Accent color")}</p>
 						<div className="flex flex-wrap gap-2">{Accents.map((Item) => <button key={Item.Key} type="button" role="radio" tabIndex={Look.Accent === Item.Key ? 0 : -1} aria-checked={Look.Accent === Item.Key} data-accent={Item.Key} onClick={() => SetLook({ ...Look, Accent: Item.Key as "green" })} className={Cx("inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11", Look.Accent === Item.Key ? "border-brand bg-brand-soft" : "border-line bg-surface hover:bg-hover")}><span className="size-4 rounded-full bg-brand" aria-hidden />{Item.Label}</button>)}</div>

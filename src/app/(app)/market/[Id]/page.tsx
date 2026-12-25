@@ -20,7 +20,7 @@ import { ListListingLoans, LocalDay } from "@/server/services/loans";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Avatar, BackLink, Badge, Notice, VerifiedMark } from "@/ui/display";
-import { Ago, FormatDate } from "@/ui/time";
+import { Ago, FormatDate, FormatMonth } from "@/ui/time";
 
 import { DeleteListingAction } from "../actions";
 
@@ -53,7 +53,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 						<div>
 							<div className="mb-2 flex items-center gap-2">
 								<span className="text-sm text-muted">{T(ListingTypes[Listing.Type])} · {Listing.CommunityName}</span>
-								<span className="-my-2 ml-auto"><ItemMenu PostId={Listing.PostId} CommunityId={Listing.CommunityId} IsMine={Listing.IsMine} BackHref="/market/mine" EditHref={Listing.IsLeft ? undefined : `/market/${Id}/edit`} Delete={{ Work: DeleteListingAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this listing?"), Text: T("It disappears for everyone, together with the comments. If it found a new owner, change the status instead."), Done: T("Listing deleted.") }} /></span>
+								<span className="-my-2 ml-auto"><ItemMenu Person={Listing.Seller} PostId={Listing.PostId} CommunityId={Listing.CommunityId} IsMine={Listing.IsMine} BackHref="/market/mine" EditHref={Listing.IsLeft ? undefined : `/market/${Id}/edit`} Delete={{ Work: DeleteListingAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this listing?"), Text: T("It disappears for everyone, together with the comments. If it found a new owner, change the status instead."), Done: T("Listing deleted.") }} /></span>
 							</div>
 							<h1 lang={Spoken} className="text-2xl break-words">{Listing.Title}</h1>
 							<p className="mt-1.5 flex flex-wrap items-center gap-2 text-xl font-semibold"><span className={Listing.Type === "wanted" ? "text-clay" : Listing.Type === "free" || Listing.Type === "borrow" ? "text-brand-ink" : undefined}>{PriceText(T, Listing)}</span>{Listing.Status !== "available" && <Badge Tone={Listing.Status === "reserved" ? "amber" : "neutral"}>{StatusText(T, Listing.Type, Listing.Status)}</Badge>}</p>
@@ -82,7 +82,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 						{Loans && !Listing.IsMine && Taken.length > 0 && (
 							<div className="text-sm">
 								<p className="font-medium">{T("Already taken")}</p>
-								<ul className="mt-1 text-muted">{Taken.map((Range) => <li key={Range.From}>{Short(DayToDate(Range.From))} – {Short(DayToDate(Range.Due))}</li>)}</ul>
+								<ul className="mt-1 text-muted">{Taken.map((Range) => <li key={Range.From}>{Short(DayToDate(Range.From))}{Range.From !== Range.Due && <> – {Short(DayToDate(Range.Due))}</>}</li>)}</ul>
 							</div>
 						)}
 						<dl className="space-y-2.5 text-sm">{Facts.map((Fact) => <div key={Fact.Label} className="flex gap-2.5"><dt className="flex w-32 shrink-0 items-start gap-2 text-muted"><Fact.Icon className="mt-0.5 size-4 shrink-0" aria-hidden />{Fact.Label}</dt><dd className="min-w-0 break-words">{Fact.Value}</dd></div>)}</dl>
@@ -91,7 +91,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 								<Avatar Name={Listing.Seller.Name} Image={Listing.Seller.Image} />
 								<span className="min-w-0">
 									<span className="flex items-center gap-1 font-medium"><span className="truncate">{Listing.Seller.Name}</span>{Listing.Seller.IsVerified && <VerifiedMark Label={T("Verified resident")} />}</span>
-									<span className="block text-sm text-muted">{[Listing.Seller.JoinedAt && T("Here since {date}", { date: FormatDate(Listing.Seller.JoinedAt, T.Language, { month: "long", year: "numeric" }) }), Listing.Seller.Finished > 0 && T.Count(Listing.Seller.Finished, "{n} item passed on", "{n} items passed on")].filter(Boolean).join(" · ")}</span>
+									<span className="block text-sm text-muted">{[Listing.Seller.JoinedAt && T("Here since {date}", { date: FormatMonth(Listing.Seller.JoinedAt, T.Language) }), Listing.Seller.Finished > 0 && T.Count(Listing.Seller.Finished, "{n} item passed on", "{n} items passed on")].filter(Boolean).join(" · ")}</span>
 								</span>
 							</Link>
 						)}

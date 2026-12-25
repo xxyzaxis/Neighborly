@@ -82,7 +82,14 @@ export async function RedeemCode(Code: string) {
 	});
 }
 
-export async function SaveProfile(Input: { Name: string; Bio: string; PhotoId?: string | null }, Step?: "interests") {
+export async function SavePhoto(PhotoId: string | null) {
+	return RunAction(async () => {
+		await UpdateProfile(await RequireViewer(), { PhotoId });
+		revalidatePath("/", "layout");
+	});
+}
+
+export async function SaveProfile(Input: { Name: string; Bio: string }, Step?: "interests") {
 	return RunAction(async () => {
 		await UpdateProfile(await RequireViewer(), Input);
 		if (Step) await Remember(Step);

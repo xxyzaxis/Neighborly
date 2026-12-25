@@ -8,5 +8,6 @@ import { Inbox } from "./inbox";
 import { Market } from "./market";
 import { Platform } from "./platform";
 import { Site } from "./site";
+import { Staff } from "./staff";
 
-export const Slovak: Record<string, string> = { ...Admin, ...Business, ...Community, ...Events, ...Feed, ...Inbox, ...Market, ...Platform, ...Site, ...Common };
+export const Slovak: Record<string, string> = { ...Admin, ...Business, ...Community, ...Events, ...Feed, ...Inbox, ...Market, ...Platform, ...Site, ...Staff, ...Common };

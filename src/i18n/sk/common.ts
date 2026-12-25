@@ -229,4 +229,10 @@ export const Common: Record<string, string> = {
 	Organization: "Organizácia",
 	"Main menu": "Hlavná ponuka",
 	"{name}. Your account": "{name}. Váš účet",
+	"Tick this to continue.": "Ak chcete pokračovať, zaškrtnite toto.",
+	"Choose one of the options.": "Vyberte jednu z možností.",
+	"Fill this in.": "Vyplňte toto pole.",
+	"Use at least {n} characters.": "Použite aspoň {n} znakov.",
+	"Choose a value in the allowed range.": "Vyberte hodnotu v povolenom rozsahu.",
+	"Check what you wrote here.": "Skontrolujte, čo ste sem napísali.",
 };

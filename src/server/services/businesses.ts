@@ -16,10 +16,12 @@ import { AppError } from "../errors";
 import { AttachMedia, DeleteMediaFiles } from "../media";
 import { Notify } from "../notify";
 import { ListMyCommunities, NotBlocked, RequireGoodStanding, RequirePlatform, type MyCommunity } from "../permissions";
-import { GetBusinessPlan, GetBusinessPlans } from "../plans";
+import { GetBusinessPlan, GetBusinessPlans, MayHavePro } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { RequireUnchanged, type Base } from "../versions";
 
+import { FixReports } from "./evidence";
 import { CheckBusinessClaim } from "./flagging";
 import { GetPlace } from "./places";
 
@@ -150,7 +152,7 @@ export async function ListBusinesses(_Actor: Viewer, Input: z.input<typeof Filte
 }
 
 async function FindFeatured(Where: SQL, From: Origin): Promise<BusinessRow | null> {
-	const Candidates = await Db.select(Row(From)).from(Biz).innerJoin(Tables.Subscriptions, eq(Tables.Subscriptions.BusinessId, Biz.Id)).where(and(Where, eq(Tables.Subscriptions.Plan, "business_pro"), isNotNull(Biz.OwnerId))).orderBy(sql`md5(${Biz.Id}::text || current_date::text)`).limit(20);
+	const Candidates = await Db.select(Row(From)).from(Biz).where(and(Where, MayHavePro, isNotNull(Biz.OwnerId))).orderBy(sql`md5(${Biz.Id}::text || current_date::text)`).limit(20);
 	const Live = await GetBusinessPlans(Candidates.map((Item) => Item.Id));
 	return (Candidates.find((Item) => Live.has(Item.Id)) as BusinessRow | undefined) ?? null;
 }
@@ -158,14 +160,14 @@ async function FindFeatured(Where: SQL, From: Origin): Promise<BusinessRow | nul
 export const GetBusiness = cache(async (Slug: string) => {
 	const [Found] = await Db.select().from(Biz).where(and(eq(Biz.Slug, Slug), isNull(Biz.RemovedAt)));
 	if (!Found) return null;
-	const { Plan, Entitlements } = await GetBusinessPlan(Found.Id);
+	const { Plan, Entitlements, PilotUntil } = await GetBusinessPlan(Found.Id);
 	const [Gallery, Services, Updates] = await Promise.all([
 		Db.select({ Id: Tables.BusinessMedia.MediaId, Alt: Tables.Media.Alt }).from(Tables.BusinessMedia).innerJoin(Tables.Media, eq(Tables.Media.Id, Tables.BusinessMedia.MediaId)).where(eq(Tables.BusinessMedia.BusinessId, Found.Id)).orderBy(asc(Tables.BusinessMedia.Position)).limit(Entitlements.GalleryImages),
 		Db.select({ Id: Tables.BusinessServices.Id, Name: Tables.BusinessServices.Name, Description: Tables.BusinessServices.Description, PriceLabel: Tables.BusinessServices.PriceLabel }).from(Tables.BusinessServices).where(eq(Tables.BusinessServices.BusinessId, Found.Id)).orderBy(asc(Tables.BusinessServices.Position)).limit(Entitlements.Services),
 		Entitlements.Updates ? Db.select({ Id: Tables.BusinessUpdates.Id, Body: Tables.BusinessUpdates.Body, CreatedAt: Tables.BusinessUpdates.CreatedAt }).from(Tables.BusinessUpdates).where(eq(Tables.BusinessUpdates.BusinessId, Found.Id)).orderBy(desc(Tables.BusinessUpdates.CreatedAt)).limit(10) : [],
 	]);
 	const { RemovedAt: _Removed, AddedBy: _AddedBy, PlaceId, VerifiedAt, ...Fields } = Found;
-	return { ...Fields, HasPlace: PlaceId !== null, IsVerified: VerifiedAt !== null, Plan, Gallery, Services, Updates };
+	return { ...Fields, HasPlace: PlaceId !== null, IsVerified: VerifiedAt !== null, Plan, PilotUntil, Gallery, Services, Updates };
 });
 export type BusinessProfile = NonNullable<Awaited<ReturnType<typeof GetBusiness>>>;
 
@@ -243,15 +245,21 @@ async function IsNameSuspicious(Name: string, BusinessId: string) {
 	return Found.rows.length > 0;
 }
 
-export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: Placed & { Email?: string }) {
+function DetailsOf({ Name, Category, Description, Address, ServiceArea, Phone, Email, Website, PlaceId, Lat, Lng }: typeof Biz.$inferSelect) {
+	return { Name, Category, Description, Address, ServiceArea, Phone, Email, Website, PlaceId, Lat, Lng };
+}
+
+export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: Placed & { Email?: string }, Seen?: Base) {
 	const Before = await RequireEditor(Actor, BusinessId);
 	const { Name, Category: Kind, ...Values } = Basics.parse(Input);
 	const { Email } = z.object({ Email: z.literal("").or(z.email("Enter a valid email address.")) }).parse({ Email: Input.Email?.trim() ?? "" });
 	const PlaceId = PlaceChoice.parse(Input.PlaceId ?? Before.PlaceId);
 	if (Values.Lat !== Before.Lat || Values.Lng !== Before.Lng || PlaceId !== Before.PlaceId) await CheckPlace(PlaceId, Values, Input.IsFarConfirmed === true);
 	const IsFlagged = await IsNameSuspicious(Name, BusinessId);
-	return Db.transaction(async (Change) => {
+	const { IsWaiting } = await Db.transaction(async (Change) => {
 		const [Current] = await Change.select().from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
+		if (!Current || Current.OwnerId !== Actor.Id) throw new AppError("Not found.", "not_found");
+		RequireUnchanged(Seen, DetailsOf(Current));
 		const Next = { ...Values, Email, PlaceId };
 		const Fields = Object.entries(Next).filter(([Key, Value]) => Current![Key as keyof typeof Next] !== Value).map(([Key]) => Key);
 		const HasNewIdentity = Name !== Current!.Name || Kind !== Current!.Category;
@@ -279,6 +287,8 @@ export async function UpdateBusiness(Actor: Viewer, BusinessId: string, Input: P
 		await Audit(Actor.Id, "business.change_requested", { TargetType: "business", TargetId: BusinessId, Data: { ...Identity, IsFlagged } }, Change);
 		return { IsWaiting: true };
 	});
+	const [Saved] = await Db.select().from(Biz).where(eq(Biz.Id, BusinessId));
+	return { IsWaiting, Saved: DetailsOf(Saved!) };
 }
 
 export async function GetLastChange(Actor: Viewer, BusinessId: string) {
@@ -344,40 +354,53 @@ async function PauseSponsorships(Change: Transaction, Before: Shown, After: Show
 	if (Paused.length > 0 && Before.OwnerId) await Notify([Before.OwnerId], { Kind: "business", Template: "Your sponsorship {title} is paused while we check the new name or picture", Params: { title: Paused[0]!.Title }, Href: `/directory/${Before.Slug}/manage/sponsorships` }, Change);
 }
 
-export async function SaveHours(Actor: Viewer, BusinessId: string, Input: unknown, Exceptions: unknown = undefined) {
+export async function SaveHours(Actor: Viewer, BusinessId: string, Input: unknown, Exceptions: unknown = undefined, Seen?: Base) {
 	await RequireEditor(Actor, BusinessId);
 	const Hours = HoursSchema.parse(Input);
-	await Db.update(Biz).set({ Hours, ...(Exceptions === undefined ? {} : { HourExceptions: ExceptionsSchema.parse(Exceptions) }) }).where(eq(Biz.Id, BusinessId));
+	const Next = { Hours, ...(Exceptions === undefined ? {} : { HourExceptions: ExceptionsSchema.parse(Exceptions) }) };
+	return Db.transaction(async (Change) => {
+		const [Current] = await Change.select({ Hours: Biz.Hours, HourExceptions: Biz.HourExceptions }).from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
+		RequireUnchanged(Seen, Current!);
+		await Change.update(Biz).set(Next).where(eq(Biz.Id, BusinessId));
+		return Next;
+	});
 }
 
-export async function SavePhotos(Actor: Viewer, BusinessId: string, Input: { LogoId: string | null; CoverId: string | null; GalleryIds: string[] }) {
+export async function SavePhotos(Actor: Viewer, BusinessId: string, Input: { LogoId: string | null; CoverId: string | null; GalleryIds: string[] }, Seen?: Base) {
 	await RequireEditor(Actor, BusinessId);
 	const Values = z.object({ LogoId: z.uuid().nullable(), CoverId: z.uuid().nullable(), GalleryIds: z.array(z.uuid()).max(100) }).parse(Input);
 	const Gallery = [...new Set(Values.GalleryIds)];
 	const { Entitlements } = await GetBusinessPlan(BusinessId);
 	if (Gallery.length > Entitlements.GalleryImages) throw new AppError("Your plan includes {n} gallery photos. Remove some or upgrade to Business Pro.", "upgrade_required", "GalleryIds", { n: Entitlements.GalleryImages });
 	await Db.transaction(async (Change) => {
-		const Kept = await Change.select({ Id: Tables.BusinessMedia.MediaId }).from(Tables.BusinessMedia).where(eq(Tables.BusinessMedia.BusinessId, BusinessId));
+		const Kept = await Change.select({ Id: Tables.BusinessMedia.MediaId }).from(Tables.BusinessMedia).where(eq(Tables.BusinessMedia.BusinessId, BusinessId)).orderBy(asc(Tables.BusinessMedia.Position));
 		const [Before] = await Change.select().from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
+		RequireUnchanged(Seen, { LogoId: Before!.LogoId, CoverId: Before!.CoverId, GalleryIds: Kept.slice(0, Entitlements.GalleryImages).map((Item) => Item.Id) });
+		const Hidden = Kept.slice(Entitlements.GalleryImages).map((Item) => Item.Id).filter((Id) => !Gallery.includes(Id));
 		const Existing = new Set([...Kept.map((Item) => Item.Id), Before!.LogoId, Before!.CoverId]);
 		await AttachMedia(Actor, [...new Set([Values.LogoId, Values.CoverId, ...Gallery])].filter((Id): Id is string => Id !== null && !Existing.has(Id)), "public", null, Change);
 		await Change.update(Biz).set({ LogoId: Values.LogoId, CoverId: Values.CoverId }).where(eq(Biz.Id, BusinessId));
 		await PauseSponsorships(Change, Before!, { ...Before!, LogoId: Values.LogoId, CoverId: Values.CoverId });
 		await Change.delete(Tables.BusinessMedia).where(eq(Tables.BusinessMedia.BusinessId, BusinessId));
-		if (Gallery.length > 0) await Change.insert(Tables.BusinessMedia).values(Gallery.map((MediaId, Position) => ({ BusinessId, MediaId, Position })));
+		if (Gallery.length + Hidden.length > 0) await Change.insert(Tables.BusinessMedia).values([...Gallery, ...Hidden].map((MediaId, Position) => ({ BusinessId, MediaId, Position })));
 	});
 }
 
-export async function SaveServices(Actor: Viewer, BusinessId: string, Input: { Name: string; Description: string; PriceLabel: string }[]) {
+export async function SaveServices(Actor: Viewer, BusinessId: string, Input: { Name: string; Description: string; PriceLabel: string }[], Seen?: Base) {
 	await RequireEditor(Actor, BusinessId);
 	const Services = z.array(z.object({ Name: z.string().trim().min(1, "Every service needs a name.").max(80, "This text is too long. Shorten it a little."), Description: Text(300), PriceLabel: Text(40) })).max(200).parse(Input);
 	const { Entitlements } = await GetBusinessPlan(BusinessId);
 	if (Services.length > Entitlements.Services) throw new AppError("Your plan includes {n} services. Remove some or upgrade to Business Pro.", "upgrade_required", undefined, { n: Entitlements.Services });
 	await Db.transaction(async (Change) => {
+		await Change.select({ Id: Biz.Id }).from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
+		const Stored = await Change.select({ Name: Tables.BusinessServices.Name, Description: Tables.BusinessServices.Description, PriceLabel: Tables.BusinessServices.PriceLabel }).from(Tables.BusinessServices).where(eq(Tables.BusinessServices.BusinessId, BusinessId)).orderBy(asc(Tables.BusinessServices.Position));
+		RequireUnchanged(Seen, { Services: Stored.slice(0, Entitlements.Services) });
+		const Kept = [...Services, ...Stored.slice(Entitlements.Services)];
 		await Change.delete(Tables.BusinessServices).where(eq(Tables.BusinessServices.BusinessId, BusinessId));
-		if (Services.length > 0) await Change.insert(Tables.BusinessServices).values(Services.map((Service, Position) => ({ ...Service, BusinessId, Position })));
+		if (Kept.length > 0) await Change.insert(Tables.BusinessServices).values(Kept.map((Service, Position) => ({ ...Service, BusinessId, Position })));
 		await CheckBusinessClaim(BusinessId, Services.map((Service) => `${Service.Name}\n${Service.Description}`), Change);
 	});
+	return Services;
 }
 
 export async function AddUpdate(Actor: Viewer, BusinessId: string, Body: string) {
@@ -385,9 +408,15 @@ export async function AddUpdate(Actor: Viewer, BusinessId: string, Body: string)
 	const { Entitlements } = await GetBusinessPlan(BusinessId);
 	if (!Entitlements.Updates) throw new AppError("Updates are part of Business Pro.", "upgrade_required");
 	const Content = z.string().trim().min(3, "Write a short update first.").max(600, "This text is too long. Shorten it a little.").parse(Body);
-	await RateLimit(`business-update:${BusinessId}`, 5, 86_400);
-	await Db.insert(Tables.BusinessUpdates).values({ BusinessId, Body: Content });
-	await CheckBusinessClaim(BusinessId, [Content]);
+	const IsNew = await Db.transaction(async (Change) => {
+		await Change.select({ Id: Biz.Id }).from(Biz).where(eq(Biz.Id, BusinessId)).for("update");
+		const [Repeat] = await Change.select({ Id: Tables.BusinessUpdates.Id }).from(Tables.BusinessUpdates).where(and(eq(Tables.BusinessUpdates.BusinessId, BusinessId), eq(Tables.BusinessUpdates.Body, Content), sql`${Tables.BusinessUpdates.CreatedAt} > now() - interval '10 minutes'`)).limit(1);
+		if (Repeat) return false;
+		await RateLimit(`business-update:${BusinessId}`, 5, 86_400);
+		await Change.insert(Tables.BusinessUpdates).values({ BusinessId, Body: Content });
+		return true;
+	});
+	if (IsNew) await CheckBusinessClaim(BusinessId, [Content]);
 }
 
 export async function DeleteUpdate(Actor: Viewer, BusinessId: string, UpdateId: string) {
@@ -399,8 +428,9 @@ export async function PickNews(Actor: Viewer, From: Origin) {
 	if (!From) return null;
 	const News = Tables.BusinessUpdates;
 	const Rows = await Db.select({ Id: News.Id, Body: sql<string>`left(${News.Body}, 280)`, CreatedAt: News.CreatedAt, BusinessId: Biz.Id, Name: Biz.Name, Slug: Biz.Slug, Category: Biz.Category, LogoId: Biz.LogoId, CoverId: Biz.CoverId, Km: sql<number>`${Distance(BaseLat, BaseLng, From)}` })
-		.from(News).innerJoin(Biz, eq(Biz.Id, News.BusinessId)).innerJoin(Tables.Subscriptions, and(eq(Tables.Subscriptions.BusinessId, Biz.Id), eq(Tables.Subscriptions.Plan, "business_pro")))
+		.from(News).innerJoin(Biz, eq(Biz.Id, News.BusinessId))
 		.where(and(
+			MayHavePro,
 			isNull(Biz.RemovedAt), isNotNull(Biz.VerifiedAt), isNotNull(Biz.OwnerId), ne(Biz.OwnerId, Actor.Id), NotBlocked(Actor.Id, Biz.OwnerId),
 			sql`${News.CreatedAt} > now() - interval '14 days'`,
 			sql`not exists (select 1 from business_updates newer where newer.business_id = ${Biz.Id} and newer.created_at > ${News.CreatedAt})`,
@@ -536,6 +566,15 @@ export async function ListClaims(Actor: Viewer, Input: { Status?: "pending" | "a
 	return { Items: Rows.slice(0, 25).map((Item) => ({ ...Item, IsFlagged: SoundsOfficial(Item.Business.Name), HasDocument: Item.DocumentId !== null, DocumentId: Actor.PlatformRole === "admin" ? Item.DocumentId : null })), HasMore: Rows.length > 25 };
 }
 
+export async function ListManagedBusinesses(Actor: Viewer, Input: { Query?: string; Page?: number } = {}) {
+	RequirePlatform(Actor, "moderator");
+	const Page = Math.max(1, Math.min(200, Math.floor(Input.Page ?? 1) || 1));
+	const Wanted = (Input.Query ?? "").trim().slice(0, 80).replace(/[\\%_]/g, "\\$&");
+	const Rows = await Db.select({ Id: Biz.Id, Slug: Biz.Slug, Name: Biz.Name, Category: Biz.Category, Address: Biz.Address, Owner: { Id: Tables.user.id, Name: Tables.user.name } }).from(Biz).innerJoin(Tables.user, eq(Tables.user.id, Biz.OwnerId))
+		.where(and(isNull(Biz.RemovedAt), Wanted ? sql`(unaccent(${Biz.Name}) ilike '%' || unaccent(${Wanted}) || '%' or unaccent(${Tables.user.name}) ilike '%' || unaccent(${Wanted}) || '%')` : undefined)).orderBy(asc(Biz.Name), asc(Biz.Id)).limit(26).offset((Page - 1) * 25);
+	return { Items: Rows.slice(0, 25), HasMore: Rows.length > 25 };
+}
+
 export async function DecideClaim(Actor: Viewer, ClaimId: string, Input: { IsApproved: boolean; Note?: string }) {
 	RequirePlatform(Actor, "moderator");
 	const Note = z.string().trim().max(500, "This text is too long. Shorten it a little.").parse(Input.Note ?? "");
@@ -552,6 +591,7 @@ export async function DecideClaim(Actor: Viewer, ClaimId: string, Input: { IsApp
 		await Change.update(Tables.BusinessClaims).set({ ...Decision, Status: Input.IsApproved ? "approved" : "rejected", DecisionNote: Note }).where(eq(Tables.BusinessClaims.Id, ClaimId));
 		if (Input.IsApproved) {
 			await Change.update(Biz).set({ OwnerId: Claim.UserId, VerifiedAt: new Date() }).where(eq(Biz.Id, Claim.BusinessId));
+			await FixReports(Change, sql`review_id in (select id from business_reviews where business_id = ${Claim.BusinessId} and author_id = ${Claim.UserId})`);
 			await Change.delete(Tables.BusinessReviews).where(and(eq(Tables.BusinessReviews.BusinessId, Claim.BusinessId), eq(Tables.BusinessReviews.AuthorId, Claim.UserId)));
 			await RecountRating(Change, Claim.BusinessId);
 			const Others = await Change.select().from(Tables.BusinessClaims).where(and(eq(Tables.BusinessClaims.BusinessId, Claim.BusinessId), eq(Tables.BusinessClaims.Status, "pending")));
@@ -565,6 +605,79 @@ export async function DecideClaim(Actor: Viewer, ClaimId: string, Input: { IsApp
 		return Ids.length > 0 ? Change.delete(Tables.Media).where(and(inArray(Tables.Media.Id, Ids), eq(Tables.Media.Scope, "private"))).returning({ Key: Tables.Media.Key }) : [];
 	});
 	await DeleteMediaFiles(Documents.map((Item) => Item.Key));
+}
+
+async function EndOwnership(Change: Transaction, Business: typeof Biz.$inferSelect, NextOwnerId: string | null) {
+	await Change.update(Biz).set({ OwnerId: NextOwnerId, ...(NextOwnerId ? {} : { VerifiedAt: null }) }).where(eq(Biz.Id, Business.Id));
+	await Change.update(Tables.BusinessChanges).set({ Status: "rejected", DecisionNote: "The business has a new manager.", DecidedAt: new Date() }).where(and(eq(Tables.BusinessChanges.BusinessId, Business.Id), eq(Tables.BusinessChanges.Status, "pending")));
+	const Ads = Tables.Sponsorships;
+	if (NextOwnerId) return;
+	await Change.delete(Ads).where(and(eq(Ads.BusinessId, Business.Id), isNull(Ads.PaidAt), inArray(Ads.Status, ["pending", "approved"])));
+	await Change.update(Ads).set({ StoppedAt: new Date() }).where(and(eq(Ads.BusinessId, Business.Id), eq(Ads.Status, "approved"), isNull(Ads.StoppedAt), sql`${Ads.EndsAt} > now()`));
+}
+
+async function LockOwned(Change: Transaction, Actor: Viewer, BusinessId: string) {
+	const [Found] = await Change.select().from(Biz).where(and(eq(Biz.Id, z.uuid("Not found.").parse(BusinessId)), isNull(Biz.RemovedAt))).for("update");
+	if (!Found || Found.OwnerId !== Actor.Id) throw new AppError("Not found.", "not_found");
+	return Found;
+}
+
+async function RequireNoPlan(Change: Transaction, BusinessId: string) {
+	const [Running] = await Change.select({ Id: Tables.Subscriptions.Id }).from(Tables.Subscriptions).where(and(eq(Tables.Subscriptions.BusinessId, BusinessId), isNotNull(Tables.Subscriptions.StripeSubscriptionId), inArray(Tables.Subscriptions.Status, ["active", "trialing", "past_due", "unpaid"]), eq(Tables.Subscriptions.CancelAtPeriodEnd, false)));
+	if (Running) throw new AppError("Cancel the subscription under Billing first, so you do not keep paying for a page you no longer manage.", "conflict");
+}
+
+export async function SearchSuccessors(Actor: Viewer, BusinessId: string, Query: string) {
+	await RequireOwner(Actor, z.uuid("Not found.").parse(BusinessId));
+	const Wanted = Query.trim().slice(0, 60);
+	if (Wanted.length < 2) return [];
+	await RateLimit(`successors:${Actor.Id}`, 120, 600);
+	const Rows = await Db.execute<{ id: string; name: string; image: string | null }>(sql`
+		select u.id, u.name, u.image from "user" u join profiles q on q.user_id = u.id
+		where unaccent(u.name) ilike '%' || unaccent(${Wanted.replace(/[\\%_]/g, "\\$&")}) || '%' and u.id <> ${Actor.Id} and u.email_verified and (q.suspended_until is null or q.suspended_until < now())
+			and exists (select 1 from memberships them join memberships me on me.community_id = them.community_id and me.user_id = ${Actor.Id} and me.status = 'active' where them.user_id = u.id and them.status = 'active')
+			and ${NotBlocked(Actor.Id, sql`u.id`)}
+		order by u.name limit 8`);
+	return Rows.rows.map((Item) => ({ Id: Item.id, Name: Item.name, Image: Item.image }));
+}
+
+export async function HandOverBusiness(Actor: Viewer, BusinessId: string, UserId: string) {
+	RequireGoodStanding(Actor);
+	if (UserId === Actor.Id) throw new AppError("Choose another person.", "invalid", "UserId");
+	const Known = await Db.execute(sql`select 1 from memberships them join memberships me on me.community_id = them.community_id and me.user_id = ${Actor.Id} and me.status = 'active' join "user" u on u.id = them.user_id and u.email_verified join profiles q on q.user_id = u.id and (q.suspended_until is null or q.suspended_until < now()) where them.user_id = ${UserId} and them.status = 'active' and ${NotBlocked(Actor.Id, sql`them.user_id`)} limit 1`);
+	if (Known.rows.length === 0) throw new AppError("You can hand it over to someone from one of your communities.", "forbidden");
+	await Db.transaction(async (Change) => {
+		const Business = await LockOwned(Change, Actor, BusinessId);
+		await RequireNoPlan(Change, BusinessId);
+		await EndOwnership(Change, Business, UserId);
+		await Change.delete(Tables.BusinessReviews).where(and(eq(Tables.BusinessReviews.BusinessId, BusinessId), eq(Tables.BusinessReviews.AuthorId, UserId)));
+		await RecountRating(Change, BusinessId);
+		await Audit(Actor.Id, "business.handed_over", { TargetType: "business", TargetId: BusinessId, Data: { Name: Business.Name, UserId } }, Change);
+		await Notify([UserId], { Kind: "business", Template: "{actor} handed {name} over to you. You now manage its page.", Params: { actor: Actor.Name, name: Business.Name }, Href: `/directory/${Business.Slug}/manage`, Priority: "important" }, Change);
+	});
+}
+
+export async function LeaveBusiness(Actor: Viewer, BusinessId: string) {
+	await Db.transaction(async (Change) => {
+		const Business = await LockOwned(Change, Actor, BusinessId);
+		await RequireNoPlan(Change, BusinessId);
+		await EndOwnership(Change, Business, null);
+		await Audit(Actor.Id, "business.owner_left", { TargetType: "business", TargetId: BusinessId, Data: { Name: Business.Name, UserId: Actor.Id } }, Change);
+	});
+}
+
+export async function RemoveOwner(Actor: Viewer, BusinessId: string, Reason: string) {
+	RequirePlatform(Actor, "moderator");
+	const Note = z.string().trim().min(3, "Give the person a reason.").max(500, "This text is too long. Shorten it a little.").parse(Reason);
+	await Db.transaction(async (Change) => {
+		const [Business] = await Change.select().from(Biz).where(and(eq(Biz.Id, z.uuid("Not found.").parse(BusinessId)), isNull(Biz.RemovedAt))).for("update");
+		if (!Business) throw new AppError("Not found.", "not_found");
+		if (!Business.OwnerId) throw new AppError("Nobody manages this business anymore.", "conflict");
+		if (Business.OwnerId === Actor.Id) throw new AppError("You cannot do this to your own business.", "forbidden");
+		await EndOwnership(Change, Business, null);
+		await Audit(Actor.Id, "business.owner_removed", { TargetType: "business", TargetId: BusinessId, Data: { Name: Business.Name, UserId: Business.OwnerId, Reason: Note } }, Change);
+		await Notify([Business.OwnerId], { Kind: "moderation", Template: "You no longer manage {name}: {reason}. If you disagree, write to support.", Params: { name: Business.Name, reason: Note }, Href: "/settings/support", Priority: "important" }, Change);
+	});
 }
 
 export async function RemoveBusiness(Actor: Viewer, BusinessId: string, Reason: string) {

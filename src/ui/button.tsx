@@ -1,6 +1,6 @@
 import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 
 import { Cx } from "./cx";
 
@@ -19,9 +19,22 @@ export function ButtonClass({ Kind: Tone = "secondary", Size = "md" }: Pick<Look
 	);
 }
 
+const Busy = new WeakSet<HTMLElement>();
+
+export function Once(OnClick: ComponentProps<"button">["onClick"]) {
+	return (Event: MouseEvent<HTMLButtonElement>) => {
+		const Target = Event.currentTarget;
+		if (Busy.has(Target)) return;
+		const Outcome: unknown = OnClick!(Event);
+		if (!(Outcome instanceof Promise)) return;
+		Busy.add(Target);
+		void Outcome.finally(() => Busy.delete(Target));
+	};
+}
+
 export function Button({ Kind, Size, Icon, IsLoading, className, children, ...Rest }: Look & ComponentProps<"button">) {
 	return (
-		<button type="button" {...Rest} {...(IsLoading ? { onClick: (Event) => Event.preventDefault(), "aria-disabled": true, "aria-busy": true } : {})} className={Cx(ButtonClass({ Kind, Size }), className)}>
+		<button type="button" {...Rest} {...(Rest.onClick ? { onClick: Once(Rest.onClick) } : {})} {...(IsLoading ? { onClick: (Event) => Event.preventDefault(), "aria-disabled": true, "aria-busy": true } : {})} className={Cx(ButtonClass({ Kind, Size }), className)}>
 			{IsLoading ? <LoaderCircle className="animate-spin" aria-hidden /> : Icon}
 			{children}
 		</button>
@@ -39,7 +52,7 @@ export function LinkButton({ Kind, Size, Icon, IsLoading: _Unused, className, ch
 
 export function IconButton({ Label, className, children, ...Rest }: { Label: string } & ComponentProps<"button">) {
 	return (
-		<button type="button" aria-label={Label} title={Label} {...Rest} className={Cx("inline-flex size-[min(2.25rem,44px)] shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-55 pointer-coarse:size-[44px] [&_svg]:size-[18px]", className)}>
+		<button type="button" aria-label={Label} title={Label} {...Rest} {...(Rest.onClick ? { onClick: Once(Rest.onClick) } : {})} className={Cx("inline-flex size-[min(2.25rem,44px)] shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-55 pointer-coarse:size-[44px] [&_svg]:size-[18px]", className)}>
 			{children}
 		</button>
 	);

@@ -9,7 +9,7 @@ import { Dialog } from "@/ui/dialog";
 import { Checkbox, Field, Select, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
-export type DecisionKind = "dismiss" | "remove" | "restore" | "warn" | "restrict" | "ban" | "remove_member" | "escalate" | "suspend" | "return";
+export type DecisionKind = "dismiss" | "remove" | "restore" | "warn" | "restrict" | "ban" | "remove_member" | "escalate" | "suspend" | "return" | "confirm";
 export type Decision<Kind extends DecisionKind = DecisionKind> = { Kind: Kind; Reason: string; Days?: number; AlsoRemove: boolean };
 
 export function DecisionDialog<Kind extends DecisionKind>(Props: { IsOpen: boolean; OnClose: () => void; Title: string; Kinds: Kind[]; Initial?: Kind; HasContent?: boolean; Rules: string[]; OnDecide: (Value: Decision<Kind>) => Promise<Result<unknown>> }) {
@@ -34,10 +34,11 @@ function Body<Kind extends DecisionKind>(Props: Parameters<typeof DecisionDialog
 		remove_member: { Label: T("Remove from the community"), Hint: T("For breaking the rules. They lose access but may ask to join again. If they only moved away, use Moved out instead."), Verb: T("Remove") },
 		escalate: { Label: T("Pass it to Neighborly"), Hint: T("For threats, crimes, or anything you should not decide alone."), Verb: T("Pass on") },
 		suspend: { Label: T("Suspend the account"), Hint: T("They can read but not write anywhere on Neighborly."), Verb: T("Suspend") },
+		confirm: { Label: T("The report was right"), Hint: T("The account no longer exists, so there is nobody to warn or restrict. The person who reported it is told."), Verb: T("Close report") },
 		return: { Label: T("Return to the community"), Hint: T("Its moderators decide."), Verb: T("Return") },
 	};
 	const Needs = { Days: Kind === "restrict" || Kind === "suspend", Removal: Boolean(Props.HasContent) && ["warn", "restrict", "ban", "suspend"].includes(Kind) };
-	const IsInternal = ["dismiss", "escalate", "return"].includes(Kind);
+	const IsInternal = ["dismiss", "escalate", "return", "confirm"].includes(Kind);
 	return (
 		<Dialog
 			IsOpen

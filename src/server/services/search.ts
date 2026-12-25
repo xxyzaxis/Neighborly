@@ -126,11 +126,13 @@ function ToHit(Type: SearchType, Found: Row, Query: Query): SearchHit {
 		const InTitle = Title.match(Pattern);
 		const InText = InTitle ? null : Text.match(Pattern);
 		if (InTitle) IsInTitle = true;
-		if (InTitle ?? InText) Matched.push((InTitle ?? InText)![0]);
+		const Word = (InTitle ?? InText)?.[0];
+		const IsRepeated = Word !== undefined && Matched.includes(Word);
+		if (Word !== undefined && !IsRepeated) Matched.push(Word);
 		const IsExact = (InTitle ?? InText)?.[0] === Term.Text;
 		const InTopic = TopicsFor(Type, Term).includes(Found.topic);
 		if (InTopic) IsInTopic = true;
-		Score += InTitle ? 10 : InTopic && (Type === "events" || Type === "businesses") ? 8 : InText ? 5 : InTopic ? 4 : Found.near ? 2 : 0;
+		Score += IsRepeated ? 0 : InTitle ? 10 : InTopic && (Type === "events" || Type === "businesses") ? 8 : InText ? 5 : InTopic ? 4 : Found.near ? 2 : 0;
 		if (IsExact) Score += 2;
 	}
 	const Days = Found.at ? Math.abs(Date.now() - Found.at.getTime()) / 86_400_000 : 60;
@@ -185,7 +187,7 @@ async function FindPages(Connection: Transaction, Actor: Viewer, Query: Query): 
 		const Total = Found.filter((Item) => Item.InTitle || Item.InText || Item.IsKnown).length;
 		const IsRule = Page.Kind === "rule";
 		if (Total * 2 < Query.Terms.length || Total === 0 || (IsRule && !Found.some((Item) => Item.InText))) return [];
-		const Matched = Found.flatMap((Item) => (IsRule ? (Item.InText ?? []) : (Item.InTitle ?? Item.InText ?? [])));
+		const Matched = [...new Set(Found.flatMap((Item) => (IsRule ? (Item.InText ?? []) : (Item.InTitle ?? Item.InText ?? []))))];
 		const Score = Found.reduce((Sum, Item) => Sum + (Item.InTitle ? 10 : Item.InText ? 5 : Item.IsKnown ? 8 : 0), 0);
 		return [{ Type: "pages" as const, Id: `${Page.Kind}-${Position}`, Title: Page.Title, Text: SnippetOf(Page.Text, Matched[0]), Meta: Page.Meta, Href: Page.Href, At: null, EndsAt: null, MediaId: null, Image: null, Category: Page.Kind, Topic: "", PriceCents: null, MatchedIn: Matched.length === 0 ? ("kind" as const) : Found.some((Item) => Item.InTitle) && !IsRule ? ("title" as const) : ("text" as const), Matched, IsNear: false, Score }];
 	});

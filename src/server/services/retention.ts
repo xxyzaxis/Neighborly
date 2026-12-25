@@ -5,6 +5,8 @@ import { inArray, sql } from "drizzle-orm";
 import { Db, Tables } from "../db";
 import { DeleteMediaFiles } from "../media";
 
+import { RemoveOldEvidence } from "./evidence";
+
 export async function RemoveOrphanedMedia() {
 	const Orphans = await Db.execute<{ id: string; key: string }>(sql`
 		select m.id, m.key from media m
@@ -16,6 +18,7 @@ export async function RemoveOrphanedMedia() {
 			and not exists (select 1 from business_media x where x.media_id = m.id)
 			and not exists (select 1 from review_media x where x.media_id = m.id)
 			and not exists (select 1 from messages x where x.media_id = m.id)
+			and not exists (select 1 from reports x where x.snapshot -> 'MediaIds' ? m.id::text)
 			and not exists (select 1 from events x where x.cover_id = m.id)
 			and not exists (select 1 from communities x where x.logo_id = m.id or x.cover_id = m.id)
 			and not exists (select 1 from businesses x where x.logo_id = m.id or x.cover_id = m.id)
@@ -66,7 +69,7 @@ const Shared = globalThis as unknown as { NeighborlyRetentionAt?: number };
 
 export async function RunRetention() {
 	if (Shared.NeighborlyRetentionAt && Date.now() - Shared.NeighborlyRetentionAt < 3_600_000) return 0;
-	const Total = (await RemoveOrphanedMedia()) + (await RemoveExpiredRecords()) + (await RemoveStaleNotifications());
+	const Total = (await RemoveOldEvidence()) + (await RemoveOrphanedMedia()) + (await RemoveExpiredRecords()) + (await RemoveStaleNotifications());
 	Shared.NeighborlyRetentionAt = Date.now();
 	return Total;
 }

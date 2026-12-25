@@ -97,7 +97,7 @@ export function Thread(Props: { Data: Data; Viewer: Person }) {
 					<p className="whitespace-pre-line">{Summarized}</p>
 				</div>
 			)}
-			{Data.CanWrite && Data.Comments.length > 0 && <Composer CommunityId={Data.CommunityId} PostId={Data.PostId} Viewer={Props.Viewer} Placeholder={IsQuestion ? T("Write an answer") : T("Write a comment")} OnSent={(Id) => Sent(Id)} />}
+			{Data.CanWrite && Data.Comments.length > 0 && <Composer CommunityId={Data.CommunityId} PostId={Data.PostId} Viewer={Props.Viewer} IsAnswer={IsQuestion} Placeholder={IsQuestion ? T("Write an answer") : T("Write a comment")} OnSent={(Id) => Sent(Id)} />}
 			{Data.HasEarlier && <Link href={`${Path}#discussion`} className="mt-3 inline-flex min-h-9 items-center text-sm font-medium text-brand-ink hover:underline pointer-coarse:min-h-11">{T("Show earlier comments")}</Link>}
 			{Data.Comments.length > 0 ? (
 				<ol className="mt-1 divide-y divide-line">
@@ -108,7 +108,7 @@ export function Thread(Props: { Data: Data; Viewer: Person }) {
 					{Data.CanWrite ? (
 						<>
 							<p className="mb-3 text-muted">{IsQuestion ? (Data.IsPostMine ? T("No answers yet. You will get a notification when a neighbor replies.") : T("No answers yet. If you know, or know who knows, write it here.")) : T("No comments yet.")}</p>
-							<Composer CommunityId={Data.CommunityId} PostId={Data.PostId} Viewer={Props.Viewer} Placeholder={IsQuestion ? T("Write an answer") : T("Write a comment")} OnSent={(Id) => Sent(Id)} />
+							<Composer CommunityId={Data.CommunityId} PostId={Data.PostId} Viewer={Props.Viewer} IsAnswer={IsQuestion} Placeholder={IsQuestion ? T("Write an answer") : T("Write a comment")} OnSent={(Id) => Sent(Id)} />
 						</>
 					) : !Data.IsLocked && Data.CommentsEnabled ? <p className="text-muted">{T("No comments yet.")}</p> : null}
 				</div>
@@ -135,7 +135,7 @@ function Apply(Item: CommentView, Id: string, Patch: Partial<CommentView>): Comm
 	return Item.Id === Id ? { ...Item, ...Patch } : { ...Item, Replies: Item.Replies.map((Reply) => Apply(Reply, Id, Patch)) };
 }
 
-function Composer(Props: { CommunityId: string; PostId: string; ParentId?: string; Viewer: Person; Placeholder: string; Draft?: string; IsFocused?: boolean; OnSent: (Id: string) => Promise<unknown>; OnCancel?: () => void; OnClose?: () => void }) {
+function Composer(Props: { CommunityId: string; PostId: string; ParentId?: string; Viewer: Person; Placeholder: string; IsAnswer?: boolean; Draft?: string; IsFocused?: boolean; OnSent: (Id: string) => Promise<unknown>; OnCancel?: () => void; OnClose?: () => void }) {
 	const T = useT();
 	const { Run, IsWorking, Failure } = useAction();
 	const Key = `draft:${Props.Viewer.Id}:comment:${Props.PostId}:${Props.ParentId ?? ""}`;
@@ -169,7 +169,7 @@ function Composer(Props: { CommunityId: string; PostId: string; ParentId?: strin
 				{Failure && <p role="alert" className="mt-1.5 text-sm text-danger">{Failure.Error}</p>}
 				{(Body || Props.ParentId) && (
 					<div className="mt-2 flex items-center gap-2">
-						<Button type="submit" Kind="primary" Size="sm" IsLoading={IsWorking} disabled={!Body.trim()}>{Props.ParentId ? T("Reply") : T("Add a comment")}</Button>
+						<Button type="submit" Kind="primary" Size="sm" IsLoading={IsWorking} disabled={!Body.trim()}>{Props.ParentId ? T("Reply") : Props.IsAnswer ? T("Send answer") : T("Add a comment")}</Button>
 						{Props.OnCancel && <Button Size="sm" Kind="ghost" onClick={() => { Write(""); Props.OnCancel?.(); }}>{T("Cancel")}</Button>}
 						<span className="ml-auto hidden text-xs text-muted sm:inline">{T("Type @ to mention a neighbor")}</span>
 					</div>

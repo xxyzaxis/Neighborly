@@ -11,7 +11,7 @@ import { Dialog } from "@/ui/dialog";
 import { Field, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
-export function ContactButton(Props: { UserId: string; Context?: { ListingId: string } | { EventId: string } | { HelpRequestId: string } | { BusinessId: string }; Label: string; Draft?: string; Note?: string; Kind?: "primary" | "secondary" | "ghost"; className?: string }) {
+export function ContactButton(Props: { UserId: string; Context?: { ListingId: string } | { EventId: string } | { HelpRequestId: string } | { BusinessId: string }; Label: string; Draft?: string; Note?: string; Kind?: "primary" | "secondary" | "ghost"; Size?: "sm" | "md"; className?: string }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure } = useAction();
@@ -28,7 +28,7 @@ export function ContactButton(Props: { UserId: string; Context?: { ListingId: st
 	};
 	return (
 		<>
-			<Button Kind={Props.Kind} Icon={<MessageCircle />} className={Props.className} onClick={() => SetIsOpen(true)}>{Props.Label}</Button>
+			<Button Kind={Props.Kind} Size={Props.Size} Icon={<MessageCircle />} className={Props.className} onClick={() => SetIsOpen(true)}>{Props.Label}</Button>
 			<Dialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={Props.Label}>
 				<form onSubmit={Submit}>
 					<Field Label={T("Your message")} Hint={[Props.Note, T("Only the two of you can read it. Keep addresses and payment details out of the first message.")].filter(Boolean).join(" ")} Error={Failure?.Error}>

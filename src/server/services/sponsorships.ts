@@ -57,8 +57,14 @@ export async function SubmitSponsorship(Actor: Viewer, BusinessId: string, Input
 	if (!(await ListSponsorable(Actor, BusinessId)).some((Community) => Community.Id === Values.CommunityId)) throw new AppError("Choose a community.", "invalid", "CommunityId");
 	const StartsAt = new Date(`${Values.StartsOn}T00:00:00Z`);
 	if (StartsAt.getTime() < Date.now() - 86_400_000 || StartsAt.getTime() > Date.now() + 120 * 86_400_000) throw new AppError("Choose a start date within the next four months.", "invalid", "StartsOn");
-	await RateLimit(`sponsorship:${BusinessId}`, 10, 86_400);
-	await Db.insert(Ads).values({ BusinessId, CommunityId: Values.CommunityId, Title: Values.Title, Body: Values.Body, StartsAt, EndsAt: new Date(StartsAt.getTime() + Values.Weeks * 7 * 86_400_000) });
+	const EndsAt = new Date(StartsAt.getTime() + Values.Weeks * 7 * 86_400_000);
+	await Db.transaction(async (Change) => {
+		await Change.select({ Id: Tables.Businesses.Id }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId)).for("update");
+		const [Repeat] = await Change.select({ Id: Ads.Id }).from(Ads).where(and(eq(Ads.BusinessId, BusinessId), eq(Ads.CommunityId, Values.CommunityId), eq(Ads.Title, Values.Title), eq(Ads.Body, Values.Body), eq(Ads.StartsAt, StartsAt), eq(Ads.EndsAt, EndsAt), eq(Ads.Status, "pending"))).limit(1);
+		if (Repeat) return;
+		await RateLimit(`sponsorship:${BusinessId}`, 10, 86_400);
+		await Change.insert(Ads).values({ BusinessId, CommunityId: Values.CommunityId, Title: Values.Title, Body: Values.Body, StartsAt, EndsAt });
+	});
 }
 
 export async function WithdrawSponsorship(Actor: Viewer, SponsorshipId: string) {
