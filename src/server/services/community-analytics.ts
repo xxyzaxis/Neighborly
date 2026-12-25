@@ -7,6 +7,7 @@ import { MakeT } from "@/i18n";
 import { ToWall } from "@/lib/zoned";
 
 import { Audit } from "../audit";
+import { Cached } from "../cached";
 import { Db, Tables } from "../db";
 import { AppError } from "../errors";
 import { FindMembership, HasRole, InAudience, RequireMember } from "../permissions";
@@ -50,42 +51,48 @@ export function ComputeHealth(Input: HealthInput): Health {
 	return { Score, Level: Score >= 75 && IsBalanced ? "thriving" : Score >= 50 ? "steady" : Score >= 25 ? "quiet" : "struggling", Parts, Weakest: Lowest.Score < 75 ? Lowest.Key : null };
 }
 
+async function MeasureActivity(CommunityId: string, Span: number) {
+	const Rows = await Db.execute<Record<"joined_before" | "active" | "active_before" | "posts" | "posts_before" | "questions" | "answered" | "lively" | "weekly" | "reached", number> & { reach: number | null }>(sql`
+		with activity as materialized (select a.uid, a.at from ${Activity(CommunityId)} a where a.uid is not null and a.at > now() - interval '60 days'),
+		members as materialized (select user_id, community_id, status, entrance, created_at from memberships where community_id = ${CommunityId} and status = 'active'),
+		live as materialized (select id, author_id, community_id, category, entrance, is_official, event_id, created_at, publish_at from posts where community_id = ${CommunityId} and deleted_at is null and removed_at is null and publish_at <= now() and (created_at > now() - interval '60 days' or publish_at > now() - interval '90 days')),
+		asked as (select p.id, p.author_id, p.created_at from live p where p.category in ('question', 'help') and p.created_at between now() - interval '60 days' and now() - interval '2 days'),
+		told as (select p.id, (select count(*) from announcement_reads r join members m on m.user_id = r.user_id where r.post_id = p.id and ${InAudience(sql`m`, sql`p`)})::float / greatest(1, (select count(*) from members m where ${InAudience(sql`m`, sql`p`)} and m.created_at < p.publish_at + interval '7 days')) as reach
+			from live p where p.is_official and p.event_id is null and p.publish_at between now() - interval '90 days' and now() - interval '1 day' order by p.publish_at desc limit 5)
+		select (select count(*)::int from members where created_at between now() - interval '60 days' and now() - interval '30 days') as joined_before,
+			(select count(*)::int from members m where m.user_id in (select uid from activity where at > now() - interval '30 days')) as active,
+			(select count(*)::int from members m where m.user_id in (select uid from activity where at <= now() - interval '30 days')) as active_before,
+			(select count(*)::float / ${Span} from (select a.uid, floor(extract(epoch from now() - a.at) / 604800) as week from activity a join members m on m.user_id = a.uid where a.at > now() - make_interval(weeks => ${Span}::int) group by 1, 2) x) as weekly,
+			(select count(*)::int from live where created_at > now() - interval '30 days') as posts,
+			(select count(*)::int from live where created_at between now() - interval '60 days' and now() - interval '30 days') as posts_before,
+			(select count(*)::int from asked) as questions,
+			(select count(*)::int from asked q where exists (select 1 from comments c where c.post_id = q.id and c.author_id is distinct from q.author_id and c.deleted_at is null and c.removed_at is null and c.created_at < q.created_at + interval '48 hours')) as answered,
+			(select avg(reach)::float from told) as reach, (select count(*)::int from told) as reached,
+			(select count(*)::int from (select date_trunc('week', at) from activity where at > now() - interval '56 days' group by 1 having min(uid) <> max(uid)) w) as lively`);
+	return Rows.rows[0]!;
+}
+
 export async function GetOverview(Actor: Viewer, CommunityId: string) {
 	const { Community, Membership } = await RequireMember(Actor, CommunityId, "moderator");
 	const IsAdmin = HasRole(Membership.Role, "admin");
 	const Span = Math.max(1, Math.min(4, Math.ceil((Date.now() - Community.CreatedAt.getTime()) / 604_800_000)));
-	const [Numbers, Reports, Appeals, Requests] = await Promise.all([
-		Db.execute<Record<"members" | "joined" | "joined_before" | "active" | "active_before" | "posts" | "posts_before" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "greeted" | "questions" | "answered" | "lively" | "issues" | "facilities", number> & { weekly: number; reach: number | null; reached: number; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
-			with activity as (select * from ${Activity(CommunityId)} a where a.uid is not null and a.at > now() - interval '60 days'),
-			members as (select * from memberships where community_id = ${CommunityId} and status = 'active'),
-			live as (select * from posts where community_id = ${CommunityId} and deleted_at is null and removed_at is null and publish_at <= now()),
-			asked as (select p.id, p.author_id, p.created_at from live p where p.category in ('question', 'help') and p.created_at between now() - interval '60 days' and now() - interval '2 days'),
-			told as (select p.id, (select count(*) from announcement_reads r join members m on m.user_id = r.user_id where r.post_id = p.id and ${InAudience(sql`m`, sql`p`)})::float / greatest(1, (select count(*) from members m where ${InAudience(sql`m`, sql`p`)} and m.created_at < p.publish_at + interval '7 days')) as reach
-				from live p where p.is_official and p.event_id is null and p.publish_at between now() - interval '90 days' and now() - interval '1 day' order by p.publish_at desc limit 5),
+	const [Numbers, Trend, Reports, Appeals, Requests] = await Promise.all([
+		Db.execute<Record<"members" | "joined" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "issues", number> & { greeted: boolean; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
+			with members as (select user_id, role, created_at from memberships where community_id = ${CommunityId} and status = 'active'),
 			next as (select id, title, starts_at from events where community_id = ${CommunityId} and starts_at > now() and cancelled_at is null and removed_at is null order by starts_at limit 1)
 			select (select count(*)::int from members) as members,
 				(select count(*)::int from members where created_at > now() - interval '30 days') as joined,
-				(select count(*)::int from members where created_at between now() - interval '60 days' and now() - interval '30 days') as joined_before,
-				(select count(distinct uid)::int from activity a join members m on m.user_id = a.uid where a.at > now() - interval '30 days') as active,
-				(select count(distinct uid)::int from activity a join members m on m.user_id = a.uid where a.at <= now() - interval '30 days') as active_before,
-				(select count(*)::float / ${Span} from (select distinct a.uid, floor(extract(epoch from now() - a.at) / 604800) as week from activity a join members m on m.user_id = a.uid where a.at > now() - make_interval(weeks => ${Span}::int)) x) as weekly,
-				(select count(*)::int from live where created_at > now() - interval '30 days') as posts,
-				(select count(*)::int from live where created_at between now() - interval '60 days' and now() - interval '30 days') as posts_before,
 				(select count(*)::int from events where community_id = ${CommunityId} and starts_at between now() and now() + interval '30 days' and cancelled_at is null and removed_at is null) as upcoming,
 				(select count(*)::int from memberships where community_id = ${CommunityId} and status = 'pending' and not awaits_email) as pending,
 				(select min(created_at) from memberships where community_id = ${CommunityId} and status = 'pending' and not awaits_email) as oldest,
 				(select count(*)::int from members where role <> 'member') as staff,
-				(select count(*)::int from live where is_official and event_id is null and created_at > (select c.created_at from communities c where c.id = ${CommunityId})) as announcements,
+				(select count(*)::int from posts where community_id = ${CommunityId} and is_official and event_id is null and deleted_at is null and removed_at is null and publish_at <= now() and created_at > (select c.created_at from communities c where c.id = ${CommunityId})) as announcements,
 				(select count(*)::int from events where community_id = ${CommunityId} and removed_at is null) as events,
 				(select coalesce(sum(uses), 0)::int from invitations where community_id = ${CommunityId}) as invited,
-				(select count(*)::int from comments c join live p on p.id = c.post_id join members w on w.user_id = c.author_id and w.role <> 'member' join members n on n.user_id = p.author_id and n.role = 'member' where c.deleted_at is null and c.removed_at is null) as greeted,
-				(select count(*)::int from asked) as questions,
-				(select count(*)::int from asked q where exists (select 1 from comments c where c.post_id = q.id and c.author_id is distinct from q.author_id and c.deleted_at is null and c.removed_at is null and c.created_at < q.created_at + interval '48 hours')) as answered,
-				(select avg(reach)::float from told) as reach, (select count(*)::int from told) as reached,
-				(select count(*)::int from (select date_trunc('week', at) from activity where at > now() - interval '56 days' group by 1 having count(distinct uid) >= 2) w) as lively,
+				exists (select 1 from members w join comments c on c.author_id = w.user_id join posts p on p.id = c.post_id join memberships n on n.user_id = p.author_id and n.community_id = p.community_id where w.role <> 'member' and n.role = 'member' and n.status = 'active' and p.community_id = ${CommunityId} and p.deleted_at is null and p.removed_at is null and p.publish_at <= now() and c.deleted_at is null and c.removed_at is null) as greeted,
 				(select count(*)::int from issues where community_id = ${CommunityId} and status = 'submitted' and removed_at is null) as issues,
-				(select count(*)::int from facilities where community_id = ${CommunityId} and archived_at is null) as facilities,
 				(select id from next) as next_id, (select title from next) as next_title, (select starts_at from next) as next_at`),
+		Cached(`overview:${CommunityId}:${IsAdmin ? "admin" : "moderator"}`, () => MeasureActivity(CommunityId, Span)),
 		CountOpenReports(Actor, CommunityId),
 		CountAppeals(Actor, CommunityId),
 		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Note: Tables.Memberships.RequestNote, Flat: Tables.Memberships.Flat, Entrance: Tables.Memberships.Entrance, CameWith: sql<string | null>`(select nullif(i.label, '') from invitations i where i.id = ${Tables.Memberships.InvitationId} and i.email is null)`, Former: sql<"removed" | "moved_out" | "declined" | null>`(select f.kind from former_members f where f.community_id = ${Tables.Memberships.CommunityId} and f.user_id = ${Tables.Memberships.UserId})`, CreatedAt: Tables.Memberships.CreatedAt }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, false))).orderBy(Tables.Memberships.CreatedAt).limit(4),
@@ -95,7 +102,7 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 	const Checklist = [
 		{ Key: "description", IsDone: Community.Description.length >= 20 },
 		{ Key: "rules", IsDone: Community.Rules.length > 0 },
-		{ Key: "welcome", IsDone: Row.greeted > 0 },
+		{ Key: "welcome", IsDone: Row.greeted },
 		{ Key: "invite", IsDone: Row.invited > 0 || Row.members >= 10 },
 		{ Key: "neighbors", IsDone: Row.members >= 10 },
 		{ Key: "helper", IsDone: Row.staff >= 2 },
@@ -103,14 +110,14 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 		{ Key: "event", IsDone: Row.events > 0 },
 	] as const;
 	return {
-		Members: { Now: Row.members, Joined: Row.joined, Change: Row.joined - Row.joined_before },
-		Active: { Now: Row.active, Change: Row.active - Row.active_before },
-		Posts: { Now: Row.posts, Change: Row.posts - Row.posts_before },
+		Members: { Now: Row.members, Joined: Row.joined, Change: Row.joined - Trend.joined_before },
+		Active: { Now: Trend.active, Change: Trend.active - Trend.active_before },
+		Posts: { Now: Trend.posts, Change: Trend.posts - Trend.posts_before },
 		Events: { Upcoming: Row.upcoming, Next: Row.next_id ? { Id: Row.next_id, Title: Row.next_title!, StartsAt: new Date(Row.next_at!) } : null },
 		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, Issues: Row.issues },
 		Requests,
 		Checklist: IsAdmin ? [...Checklist] : [],
-		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Weekly: Row.weekly, Questions: Row.questions, Answered: Row.answered, AnnouncementReach: Row.reach, Announcements: Row.reached, LivelyWeeks: Row.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,
+		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Weekly: Trend.weekly, Questions: Trend.questions, Answered: Trend.answered, AnnouncementReach: Trend.reach, Announcements: Trend.reached, LivelyWeeks: Trend.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,
 	};
 }
 

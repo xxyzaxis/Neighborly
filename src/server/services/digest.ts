@@ -7,6 +7,7 @@ import { IssueStatuses } from "@/lib/catalog";
 import { FormatDate, FormatPrice } from "@/ui/time";
 
 import { Db, Tables } from "../db";
+import { EmailOrder } from "../email";
 import { Env } from "../env";
 import { NotBlocked, NotMuted, ReachesEntrance } from "../permissions";
 import { UnsubscribeUrl } from "./delivery";
@@ -158,27 +159,31 @@ export function ComposeDigestEmail(Digest: Digest, Person: { Id: string; Name: s
 	const Reason = Digest.Period === "daily" ? T("You get this summary every morning when there is something to say.") : T("You get this summary on Fridays when there is something to say.");
 	const Html = `<!doctype html><html lang="${T.Language}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${Escape(Subject)}</title></head><body style="margin:0;background:#faf8f4;color:#1f2421;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.55"><div style="display:none;max-height:0;overflow:hidden">${Escape(Clip(Unread[0]?.Excerpt || Greeting, 110))}</div><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 20px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px"><tr><td><div style="font-weight:700;color:#1f6b52;font-size:17px">Neighborly</div><h1 style="font-size:22px;line-height:1.3;margin:20px 0 4px">${Escape(Digest.Period === "daily" ? T("Today nearby") : T("Your week nearby"))}</h1><p style="margin:0;color:#5f655f">${Escape(Greeting)}${Newcomers ? ` ${Escape(Newcomers)}` : ""}</p>${Sections.join("")}<p style="margin:32px 0 0"><a href="${Escape(Url(`/notifications/digest?period=${Digest.Period}`))}" style="background:#1f6b52;color:#ffffff;text-decoration:none;font-weight:600;padding:11px 18px;border-radius:8px;display:inline-block">${Escape(T("Open in Neighborly"))}</a></p><p style="margin:32px 0 0;padding-top:16px;border-top:1px solid #e7e2d8;color:#5f655f;font-size:13px">${Escape(Reason)}<br><a href="${Escape(Url("/settings/notifications"))}" style="color:#5f655f">${Escape(T("Change how often"))}</a> · <a href="${Escape(Unsubscribe)}" style="color:#5f655f">${Escape(T("Stop these emails"))}</a></p></td></tr></table></td></tr></table></body></html>`;
 	const Plain = [Greeting, Newcomers, ...Text, "", `${T("Open in Neighborly")}: ${Url(`/notifications/digest?period=${Digest.Period}`)}`, "", Reason, `${T("Stop these emails")}: ${Unsubscribe}`].filter((Line, Position) => Line !== "" || Position > 1).join("\n");
-	return { Subject, Html, Text: Plain, UnsubscribeUrl: Unsubscribe };
+	return { Subject, Html, Text: Plain, UnsubscribeUrl: Unsubscribe, Priority: EmailOrder.digest };
 }
 
 export async function SendDigests(Now = new Date()) {
 	const Local = sql`(${Now}::timestamptz at time zone 'Europe/Bratislava')`;
 	const Daily = sql`((date_trunc('day', ${Local} - interval '7 hours') + interval '7 hours') at time zone 'Europe/Bratislava')`;
 	const Weekly = sql`((date_trunc('week', ${Local} - interval '4 days 7 hours') + interval '4 days 7 hours') at time zone 'Europe/Bratislava')`;
-	const Due = await Db.execute<{ id: string; name: string; email: string; language: string; interests: string[]; digest: Period }>(sql`
+	const Until = Date.now() + 45_000;
+	const Find = () => Db.execute<{ id: string; name: string; email: string; language: string; interests: string[]; digest: Period }>(sql`
 		select u.id, u.name, u.email, p.language, p.interests, p.digest from profiles p join "user" u on u.id = p.user_id
 		where u.email_verified and p.onboarded_at is not null and (p.suspended_until is null or p.suspended_until < ${Now}) and p.created_at < ${Now}::timestamptz - interval '12 hours'
 			and ((p.digest = 'daily' and coalesce(p.digest_sent_at, '-infinity') < ${Daily} and ${Daily} > ${Now}::timestamptz - interval '6 hours') or (p.digest = 'weekly' and coalesce(p.digest_sent_at, '-infinity') < ${Weekly} and ${Weekly} > ${Now}::timestamptz - interval '1 day'))
 		order by u.id limit 200`);
 	let Sent = 0;
-	for (const Row of Due.rows) {
-		const [Claimed] = await Db.update(Tables.Profiles).set({ DigestSentAt: Now }).where(and(eq(Tables.Profiles.UserId, Row.id), sql`coalesce(${Tables.Profiles.DigestSentAt}, '-infinity') < ${Row.digest === "daily" ? Daily : Weekly}`)).returning({ Id: Tables.Profiles.UserId });
-		if (!Claimed) continue;
-		const Digest = await BuildDigest({ Id: Row.id, Interests: Row.interests }, Row.digest, Now);
-		const Email = Digest.IsEmpty ? null : ComposeDigestEmail(Digest, { Id: Row.id, Name: Row.name }, MakeT(Row.language === "sk" ? "sk" : "en"));
-		if (!Email) continue;
-		await Db.insert(Tables.EmailOutbox).values({ ToAddress: Row.email, ...Email });
-		Sent++;
+	for (let Due = await Find(); Due.rows.length > 0 && Date.now() < Until; Due = await Find()) {
+		for (const Row of Due.rows) {
+			if (Date.now() > Until) break;
+			const [Claimed] = await Db.update(Tables.Profiles).set({ DigestSentAt: Now }).where(and(eq(Tables.Profiles.UserId, Row.id), sql`coalesce(${Tables.Profiles.DigestSentAt}, '-infinity') < ${Row.digest === "daily" ? Daily : Weekly}`)).returning({ Id: Tables.Profiles.UserId });
+			if (!Claimed) continue;
+			const Digest = await BuildDigest({ Id: Row.id, Interests: Row.interests }, Row.digest, Now);
+			const Email = Digest.IsEmpty ? null : ComposeDigestEmail(Digest, { Id: Row.id, Name: Row.name }, MakeT(Row.language === "sk" ? "sk" : "en"));
+			if (!Email) continue;
+			await Db.insert(Tables.EmailOutbox).values({ ToAddress: Row.email, ...Email });
+			Sent++;
+		}
 	}
 	return Sent;
 }

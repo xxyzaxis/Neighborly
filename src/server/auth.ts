@@ -23,15 +23,15 @@ export const Auth = betterAuth({
 		maxPasswordLength: 128,
 		revokeSessionsOnPasswordReset: true,
 		sendResetPassword: async ({ user: Person, url }) => {
-			await QueueEmail(Person.id, Person.email, { Subject: "Reset your Neighborly password", Intro: "Someone asked to reset the password for this account. If it was you, choose a new one below. The link works for one hour.", Action: "Choose a new password", Url: url, Outro: "If you did not ask for this, ignore this email. Your password stays the same." });
+			await QueueEmail(Person.id, Person.email, { Urgency: "account", Subject: "Reset your Neighborly password", Intro: "Someone asked to reset the password for this account. If it was you, choose a new one below. The link works for one hour.", Action: "Choose a new password", Url: url, Outro: "If you did not ask for this, ignore this email. Your password stays the same." });
 		},
 		onPasswordReset: async ({ user: Person }) => {
 			await Db.update(Tables.user).set({ emailVerified: true }).where(eq(Tables.user.id, Person.id));
 			await AdmitConfirmed(Person.id);
-			await QueueEmail(Person.id, Person.email, { Subject: "Your Neighborly password was changed", Intro: "The password for your account was just changed and all other devices were signed out.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, reset your password right away and write to our support." });
+			await QueueEmail(Person.id, Person.email, { Urgency: "account", Subject: "Your Neighborly password was changed", Intro: "The password for your account was just changed and all other devices were signed out.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, reset your password right away and write to our support." });
 		},
 		onExistingUserSignUp: async ({ user: Person }) => {
-			await QueueEmail(Person.id, Person.email, { Subject: "You already have a Neighborly account", Intro: "Someone tried to create an account with this email, but you already have one. Sign in, or choose a new password if you forgot yours.", Action: "Sign in", Url: `${Env.APP_URL}/login`, Outro: "If this was not you, ignore this email. Nothing has changed." });
+			await QueueEmail(Person.id, Person.email, { Urgency: "account", Subject: "You already have a Neighborly account", Intro: "Someone tried to create an account with this email, but you already have one. Sign in, or choose a new password if you forgot yours.", Action: "Sign in", Url: `${Env.APP_URL}/login`, Outro: "If this was not you, ignore this email. Nothing has changed." });
 		},
 	},
 	user: { changeEmail: { enabled: true } },
@@ -44,10 +44,10 @@ export const Auth = betterAuth({
 		sendVerificationEmail: async ({ user: Person, url }) => {
 			const [Current] = await Db.select({ Email: Tables.user.email }).from(Tables.user).where(eq(Tables.user.id, Person.id));
 			if (Current && Current.Email !== Person.email) {
-				await QueueEmail(Person.id, Person.email, { Subject: "Confirm your new email for Neighborly", Intro: "You asked to use this address for your Neighborly account. Confirm it below. Until then, your old address stays in use. The link works for one hour.", Action: "Confirm new email", Url: url, Outro: "If you did not ask for this, ignore this email. Nothing will change." });
+				await QueueEmail(Person.id, Person.email, { Urgency: "account", Subject: "Confirm your new email for Neighborly", Intro: "You asked to use this address for your Neighborly account. Confirm it below. Until then, your old address stays in use. The link works for one hour.", Action: "Confirm new email", Url: url, Outro: "If you did not ask for this, ignore this email. Nothing will change." });
 				return;
 			}
-			await QueueEmail(Person.id, Person.email, { Subject: "Confirm your email for Neighborly", Intro: "Confirm your email so you can post, comment, and message your neighbors.", Action: "Confirm email", Url: url, Outro: "If you did not create an account, ignore this email." });
+			await QueueEmail(Person.id, Person.email, { Urgency: "account", Subject: "Confirm your email for Neighborly", Intro: "Confirm your email so you can post, comment, and message your neighbors.", Action: "Confirm email", Url: url, Outro: "If you did not create an account, ignore this email." });
 		},
 	},
 	socialProviders: {

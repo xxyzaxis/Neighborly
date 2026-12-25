@@ -10,7 +10,7 @@ import { Db, Tables } from "../db";
 import { AppError } from "../errors";
 import { AttachMedia } from "../media";
 import { ListMemberIds, Notify } from "../notify";
-import { FindMembership, HasRole, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
+import { FindMembership, HasRole, NotBlocked, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 import { IsReadablePost, ParseId } from "./listings";
@@ -56,7 +56,7 @@ function Readable(Actor: Viewer) {
 	return and(
 		isNull(Issues.RemovedAt),
 		IsReadablePost(Actor.Id),
-		sql`(not exists (select 1 from blocks where (blocker_id = ${Actor.Id} and blocked_id = ${Issues.ReporterId}) or (blocker_id = ${Issues.ReporterId} and blocked_id = ${Actor.Id})) or exists (select 1 from memberships s where s.community_id = ${Issues.CommunityId} and s.user_id = ${Actor.Id} and s.status = 'active' and s.role <> 'member'))`,
+		sql`(${NotBlocked(Actor.Id, Issues.ReporterId)} or exists (select 1 from memberships s where s.community_id = ${Issues.CommunityId} and s.user_id = ${Actor.Id} and s.status = 'active' and s.role <> 'member'))`,
 	);
 }
 

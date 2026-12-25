@@ -34,7 +34,7 @@ export function Menu(Props: { Label: string; Trigger: ReactNode; TriggerClass?: 
 		const [Above, Below] = [Anchor.top - Area.Top - 4, Area.Bottom - Anchor.bottom - 4];
 		const Wanted = Box.scrollHeight + 2;
 		const IsAbove = Props.Side === "top" ? Above >= Wanted || Above > Below : Below < Wanted && Above > Below;
-		Object.assign(Box.style, { top: IsAbove ? "auto" : "100%", bottom: IsAbove ? "100%" : "auto", marginTop: IsAbove ? "0" : "4px", marginBottom: IsAbove ? "4px" : "0", maxHeight: `${Math.max(120, Math.min(IsAbove ? Above : Below, innerHeight * 0.7))}px` });
+		Object.assign(Box.style, { width: "max-content", top: IsAbove ? "auto" : "100%", bottom: IsAbove ? "100%" : "auto", marginTop: IsAbove ? "0" : "4px", marginBottom: IsAbove ? "4px" : "0", maxHeight: `${Math.max(120, Math.min(IsAbove ? Above : Below, innerHeight * 0.7))}px` });
 		const Placed = Box.getBoundingClientRect();
 		Box.style.marginLeft = `${Math.min(0, Area.Right - Placed.right) + Math.max(0, Area.Left - Placed.left)}px`;
 		if (Props.Align !== "start") Box.style.marginRight = `${Math.min(0, Placed.left - Area.Left)}px`;

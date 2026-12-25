@@ -66,9 +66,9 @@ export async function SkipTo(Step: "communities" | "profile" | "interests") {
 	});
 }
 
-export async function JoinNearby(CommunityId: string, Note = "") {
+export async function JoinNearby(CommunityId: string, Note = "", Home: { Flat?: string; Entrance?: string } = {}) {
 	return RunAction(async () => {
-		const Outcome = await JoinCommunity(await RequireViewer(), CommunityId, Note);
+		const Outcome = await JoinCommunity(await RequireViewer(), CommunityId, Note, Home);
 		revalidatePath("/onboarding");
 		return Outcome;
 	});

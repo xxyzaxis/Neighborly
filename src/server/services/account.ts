@@ -95,7 +95,7 @@ export async function ChangePassword(Actor: Viewer, Given: Proof, NewPassword: s
 		if (Updated.length === 0) await Connection.insert(Tables.account).values({ id: crypto.randomUUID(), accountId: Actor.Id, providerId: "credential", userId: Actor.Id, password: Hash });
 		await Connection.delete(Tables.session).where(and(eq(Tables.session.userId, Actor.Id), ne(Tables.session.id, Given.SessionId)));
 	});
-	await QueueEmail(Actor.Id, Actor.Email, { Subject: "Your Neighborly password was changed", Intro: "The password for your account was just changed and all other devices were signed out.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, reset your password right away and write to our support." });
+	await QueueEmail(Actor.Id, Actor.Email, { Urgency: "account", Subject: "Your Neighborly password was changed", Intro: "The password for your account was just changed and all other devices were signed out.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, reset your password right away and write to our support." });
 }
 
 export async function PrepareEmailChange(Actor: Viewer, Given: Proof, NewEmail: string) {
@@ -104,7 +104,7 @@ export async function PrepareEmailChange(Actor: Viewer, Given: Proof, NewEmail: 
 	if (Next.data === Actor.Email.toLowerCase()) throw new AppError("That is already your email.", "invalid", "Email");
 	await RateLimit(`email:${Actor.Id}`, 5, 3600);
 	await RequireProof(Actor, Given);
-	await QueueEmail(Actor.Id, Actor.Email, { Subject: "Someone asked to change your Neighborly email", Intro: "A request was made to move your account to a different email. It takes effect only after the new address is confirmed.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, change your password right away." });
+	await QueueEmail(Actor.Id, Actor.Email, { Urgency: "account", Subject: "Someone asked to change your Neighborly email", Intro: "A request was made to move your account to a different email. It takes effect only after the new address is confirmed.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, change your password right away." });
 	return Next.data;
 }
 

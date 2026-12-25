@@ -15,7 +15,7 @@ const Sections: Section[] = [
 	{ Name: "profile", Order: "user_id", Query: (Id) => sql`select p.*, l.name as place_name, l.region as place_region, l.postal_code as place_postal_code from profiles p left join places l on l.id = p.place_id where p.user_id = ${Id}` },
 	{ Name: "signInMethods", Order: "id", Query: (Id) => sql`select id, provider_id, account_id, scope, created_at from account where user_id = ${Id}` },
 	{ Name: "devices", Order: "id", Query: (Id) => sql`select id, ip_address, user_agent, created_at, updated_at, expires_at from session where user_id = ${Id}` },
-	{ Name: "memberships", Order: "community_id", Query: (Id) => sql`select m.community_id, c.name as community, m.role, m.status, m.flat, m.entrance, m.request_note, m.verified_at, m.verified_method, m.flat, m.entrance, m.restricted_until, m.muted, m.created_at from memberships m join communities c on c.id = m.community_id where m.user_id = ${Id}` },
+	{ Name: "memberships", Order: "community_id", Query: (Id) => sql`select m.community_id, c.name as community, m.role, m.status, m.flat, m.entrance, m.request_note, m.verified_at, m.verified_method, m.restricted_until, m.muted, m.created_at from memberships m join communities c on c.id = m.community_id where m.user_id = ${Id}` },
 	{ Name: "communitiesYouLeft", Order: "community_id", Query: (Id) => sql`select f.community_id, c.name as community, f.kind, f.ended_at from former_members f join communities c on c.id = f.community_id where f.user_id = ${Id}` },
 	{ Name: "organizations", Order: "organization_id", Query: (Id) => sql`select m.organization_id, g.name as organization, m.role, m.created_at from organization_members m join organizations g on g.id = m.organization_id where m.user_id = ${Id}` },
 	{ Name: "invitationsCreated", Order: "id", Query: (Id) => sql`select id, code, community_id, label, email, max_uses, uses, expires_at, revoked_at, created_at from invitations where created_by = ${Id}` },
@@ -64,7 +64,7 @@ const Sections: Section[] = [
 	{ Name: "usageEvents", Order: "id", Query: (Id) => sql`select id, kind, community_id, created_at from analytics_events where user_id = ${Id}` },
 	{ Name: "activityLog", Order: "id", Query: (Id) => sql`select id, action, community_id, target_type, created_at from audit_logs where actor_id = ${Id}` },
 	{ Name: "subscriptionsYouPayFor", Order: "id", Query: (Id) => sql`select id, community_id, business_id, organization_id, plan, interval, status, current_period_end, cancel_at_period_end, created_at from subscriptions where billed_by = ${Id}` },
-	{ Name: "uploads", Order: "id", Query: (Id) => sql`select id, name, mime, width, height, bytes, alt, created_at, ${`${Env.APP_URL}/api/media/`} || id as url from media where owner_id = ${Id}` },
+	{ Name: "uploads", Order: "id", Query: (Id) => sql`select id, name, mime, width, height, bytes, alt, created_at, ${Env.APP_URL}::text || case when mime = 'application/pdf' then '/api/documents/' else '/api/media/' end || id as url from media where owner_id = ${Id}` },
 ];
 
 export async function* WriteExport(Actor: Viewer): AsyncGenerator<string> {

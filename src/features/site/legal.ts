@@ -12,12 +12,13 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 			T("We collect what the service needs and nothing for later."),
 			[
 				T("Account: name, email, a protected form of your password, or the link to your Google or Apple account."),
-				T("Profile, if you fill it in: photo, a sentence about you, interests, and the town you chose. We do not ask for a street or flat number."),
+				T("Profile, if you fill it in: photo, a sentence about you, interests, and the town you chose."),
+				T("Flat and entrance, optional: you or an administrator of your building can note them for that community. Your street address is not asked for."),
 				T("What you do here: posts, comments, reactions, messages, events, listings, help requests, votes, bookings, reviews, reports, and memberships in communities."),
 				T("Notifications: your choices and, if you allow them, the address of your browser for push messages."),
 				T("Security: signed-in devices with IP address and browser type, and short-lived counters that stop abuse."),
 				T("Payments, only if you pay for a plan: the plan, amounts, and invoices. Stripe has the card details, we do not."),
-				T("Messages to support, and documents you send to prove that a business is yours."),
+				T("Messages to support, and documents you send to prove that a business is yours or attach to an announcement."),
 			],
 		] },
 		{ Id: "location", Title: T("Location"), Body: [T("If you tap Use my current location, your device sends an approximate position once. We find the nearest town and discard the position. A point you place on a map, for example for an issue, is rounded to about 100 meters. We never show where you live and never follow your movement.")] },
@@ -34,10 +35,12 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 			[
 				T("Members of a community see what you post there, your name, photo, and the communities you share. Other people see only your name."),
 				T("The person you write to sees your messages. We open messages only when someone in the conversation reports one, or when the law requires it."),
+				T("Your flat and entrance are visible only to you and to the people who run that community, never to other members."),
+				T("Documents attached to an announcement, such as PDF minutes of a meeting, can be opened and saved by members of that community."),
 				T("Moderators see reported content and earlier decisions in their community."),
 				T("Everyone, also without an account, sees public events, business pages, and the description of open communities."),
 			],
-			T("Nobody sees your email, address, or the time you were last online. We do not sell data and do not give it to advertisers. Businesses that pay for a promotion learn only how many times it was shown and opened."),
+			T("Other people never see your email or the time you were last online, and neighbors never see your flat. We do not sell data and do not give it to advertisers. Businesses that pay for a promotion learn only how many times it was shown and opened."),
 		] },
 		{ Id: "partners", Title: T("Companies that work for us"), Body: [
 			T("They may use the data only for the job we give them."),
@@ -55,6 +58,7 @@ export function BuildPrivacy(T: Translate): LegalPart[] {
 		{ Id: "how-long", Title: T("How long"), Body: [
 			[
 				T("Your account and what you wrote: until you delete it."),
+				T("Flat and entrance: until you or an administrator remove them, or your membership ends."),
 				T("A deleted post or comment: hidden right away. Its record is erased with your account."),
 				T("Signed-in devices: 30 days from last use."),
 				T("Read notifications: 180 days. Emails we sent: 14 days. Error records without the content of messages: 60 days."),

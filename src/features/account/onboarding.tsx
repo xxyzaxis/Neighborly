@@ -4,6 +4,7 @@ import { Baby, Building2, CalendarHeart, Check, Clock, Dumbbell, HandHeart, Land
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 
+import { HomeFields } from "@/features/community/home-fields";
 import { useT } from "@/i18n/client";
 import { Interests } from "@/lib/catalog";
 import type { PlaceOption } from "@/server/services/places";
@@ -96,14 +97,16 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 	const [CodeError, SetCodeError] = useState<string | null>(null);
 	const [Asking, SetAsking] = useState<Nearby | null>(null);
 	const [Note, SetNote] = useState("");
+	const [Home, SetHome] = useState({ Flat: "", Entrance: "" });
 	const Others = Props.Nearby.filter((Row) => Row.Status === null);
 	const Join = async (Row: Nearby) => {
 		SetJoining(Row.Id);
-		const Outcome = await Run(() => JoinNearby(Row.Id, Note), { IsInline: Row.Privacy !== "public", Success: Row.Privacy === "public" ? T("You joined {name}", { name: Row.Name }) : T("Request sent to {name}", { name: Row.Name }) });
+		const Outcome = await Run(() => JoinNearby(Row.Id, Note, Home), { IsInline: Row.Privacy !== "public", Success: Row.Privacy === "public" ? T("You joined {name}", { name: Row.Name }) : T("Request sent to {name}", { name: Row.Name }) });
 		SetJoining(null);
 		if (!Outcome.Ok) return;
 		SetAsking(null);
 		SetNote("");
+		SetHome({ Flat: "", Entrance: "" });
 	};
 	return (
 		<>
@@ -165,7 +168,8 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 				Description={T("An administrator will look at your request.")}
 				Footer={<><Button onClick={() => SetAsking(null)}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={() => Asking && Join(Asking)}>{T("Send request")}</Button></>}
 			>
-				<Field Label={T("Note for the administrator")} IsOptional={T("optional")} Hint={Asking?.Kind === "building" ? T("For example your floor or flat number. Only administrators see it, and it is deleted once they decide.") : T("Only administrators see it, and it is deleted once they decide.")} Error={Asking ? Failure?.Error : null}>
+				{Asking?.Kind === "building" && <HomeFields Value={Home} OnChange={SetHome} className="mb-4" />}
+				<Field Label={T("Note for the administrator")} IsOptional={T("optional")} Hint={Asking?.Kind === "building" ? T("Who you are and since when you live here. Only administrators see it, and it is deleted once they decide.") : T("Only administrators see it, and it is deleted once they decide.")} Error={Asking ? Failure?.Error : null}>
 					<Textarea value={Note} maxLength={300} onChange={(Event) => SetNote(Event.target.value)} />
 				</Field>
 			</Dialog>

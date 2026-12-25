@@ -7,6 +7,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, like, sql } from "dri
 import { z } from "zod";
 
 import { Audit } from "../audit";
+import { Cached } from "../cached";
 import { Db, Tables } from "../db";
 import { QueueEmail } from "../email";
 import { Env } from "../env";
@@ -42,8 +43,12 @@ export async function CountQueues(Actor: Viewer) {
 
 export async function GetPlatformOverview(Actor: Viewer) {
 	RequirePlatform(Actor, "support");
-	const [Queues, Weeks, Totals, Joined] = await Promise.all([
-		CountQueues(Actor),
+	const [Queues, Numbers] = await Promise.all([CountQueues(Actor), Cached(`platform:${Actor.PlatformRole}`, MeasurePlatform)]);
+	return { Queues, ...Numbers };
+}
+
+async function MeasurePlatform() {
+	const [Weeks, Totals, Joined] = await Promise.all([
 		CountMeaningful(12),
 		Db.execute<{ people: number; joined: number; joined_before: number; active: number; communities: number; living: number }>(sql`
 			select (select count(*)::int from "user") as people,
@@ -57,7 +62,7 @@ export async function GetPlatformOverview(Actor: Viewer) {
 			left join "user" u on date_trunc('week', u.created_at) = w.week group by w.week order by w.week`),
 	]);
 	const Row = Totals.rows[0]!;
-	return { Queues, Weeks, Registrations: Joined.rows.map((Item) => ({ Week: Item.week, Total: Item.people })), People: Row.people, Joined: Row.joined, JoinedBefore: Row.joined_before, Active: Row.active, Communities: Row.communities, LivingCommunities: Row.living };
+	return { Weeks, Registrations: Joined.rows.map((Item) => ({ Week: Item.week, Total: Item.people })), People: Row.people, Joined: Row.joined, JoinedBefore: Row.joined_before, Active: Row.active, Communities: Row.communities, LivingCommunities: Row.living };
 }
 
 export async function ListUsers(Actor: Viewer, Filter: { Query?: string; Show?: string; Page?: number } = {}) {

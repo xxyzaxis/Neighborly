@@ -1,11 +1,11 @@
 {
 	"notice-wide-en": [
 		824,
-		292
+		322
 	],
 	"notice-narrow-en": [
 		390,
-		393
+		424
 	],
 	"notice-wide-sk": [
 		824,
@@ -85,7 +85,7 @@
 	],
 	"manage-narrow-en": [
 		390,
-		620
+		471
 	],
 	"manage-wide-sk": [
 		1360,
@@ -134,5 +134,13 @@
 	"phone-narrow-en": [
 		390,
 		760
+	],
+	"market-wide-en": [
+		824,
+		354
+	],
+	"market-narrow-en": [
+		390,
+		478
 	]
 }

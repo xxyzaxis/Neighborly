@@ -15,13 +15,13 @@ export function HasRole(Current: Role, Needed: Role) {
 	return Rank[Current] >= Rank[Needed];
 }
 
-export async function FindMembership(UserId: string, CommunityId: string) {
+export const FindMembership = cache(async (UserId: string, CommunityId: string) => {
 	const [Row] = await Db.select({ Membership: Tables.Memberships, Community: Tables.Communities })
 		.from(Tables.Memberships)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
 		.where(and(eq(Tables.Memberships.UserId, UserId), eq(Tables.Memberships.CommunityId, CommunityId), isNull(Tables.Communities.DeletedAt)));
 	return Row ?? null;
-}
+});
 
 export async function RequireMember(Actor: Viewer, CommunityId: string, Needed: Role = "member") {
 	const Found = await FindMembership(Actor.Id, CommunityId);
@@ -70,11 +70,11 @@ export function RequirePlatform(Actor: Viewer, Needed: "support" | "moderator" |
 }
 
 export function NotBlocked(ViewerId: string, AuthorColumn: unknown) {
-	return sql`not exists (select 1 from blocks where (blocker_id = ${ViewerId} and blocked_id = ${AuthorColumn}) or (blocker_id = ${AuthorColumn} and blocked_id = ${ViewerId}))`;
+	return sql`(${AuthorColumn} is null or ${AuthorColumn} <> all(array(select blocked_id from blocks where blocker_id = ${ViewerId} union all select blocker_id from blocks where blocked_id = ${ViewerId})))`;
 }
 
 export function NotMuted(ViewerId: string, AuthorColumn: unknown) {
-	return sql`not exists (select 1 from mutes where muter_id = ${ViewerId} and muted_id = ${AuthorColumn})`;
+	return sql`(${AuthorColumn} is null or ${AuthorColumn} <> all(array(select muted_id from mutes where muter_id = ${ViewerId})))`;
 }
 
 export function ReachesEntrance(ViewerId: string, Post: SQL = sql`posts`) {

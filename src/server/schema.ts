@@ -184,7 +184,8 @@ export const Communities = pgTable("communities", {
 	index().on(Table.PlaceId),
 	index().on(Table.ParentId),
 	index().on(Table.OrganizationId),
-	index("communities_search").using("gin", sql`fold(${Table.Name} || ' ' || ${Table.Description}) gin_trgm_ops`),
+	index("communities_search_text").using("gin", sql`search_text gin_trgm_ops`),
+	index("communities_search_title").using("gin", sql`search_title gin_trgm_ops`),
 	index("communities_name_trgm").using("gin", Table.Name.op("gin_trgm_ops")),
 ]);
 
@@ -272,7 +273,10 @@ export const Events = pgTable("events", {
 	index().on(Table.CommunityId, Table.StartsAt),
 	index().on(Table.StartsAt),
 	index().on(Table.SeriesId),
-	index("events_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description} || ' ' || ${Table.Venue}) gin_trgm_ops`),
+	index("events_search_text").using("gin", sql`search_text gin_trgm_ops`),
+	index("events_search_title").using("gin", sql`search_title gin_trgm_ops`),
+	index("events_cover").on(Table.CoverId).where(sql`${Table.CoverId} is not null`),
+	index("events_organizer").on(Table.OrganizerId),
 	check("events_time_order", sql`${Table.EndsAt} > ${Table.StartsAt}`),
 ]);
 
@@ -308,7 +312,8 @@ export const Listings = pgTable("listings", {
 }, (Table) => [
 	index().on(Table.CommunityId, Table.Status, Table.CreatedAt),
 	index().on(Table.SellerId),
-	index("listings_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description}) gin_trgm_ops`),
+	index("listings_search_text").using("gin", sql`search_text gin_trgm_ops`),
+	index("listings_search_title").using("gin", sql`search_title gin_trgm_ops`),
 	index("listings_title_trgm").using("gin", Table.Title.op("gin_trgm_ops")),
 	check("listings_price", sql`${Table.PriceCents} is null or ${Table.PriceCents} >= 0`),
 ]);
@@ -317,7 +322,7 @@ export const ListingMedia = pgTable("listing_media", {
 	ListingId: uuid().notNull().references(() => Listings.Id, { onDelete: "cascade" }),
 	MediaId: uuid().notNull().references(() => Media.Id, { onDelete: "cascade" }),
 	Position: integer().notNull().default(0),
-}, (Table) => [primaryKey({ columns: [Table.ListingId, Table.MediaId] })]);
+}, (Table) => [primaryKey({ columns: [Table.ListingId, Table.MediaId] }), index("listing_media_media").on(Table.MediaId)]);
 
 export const Loans = pgTable("loans", {
 	Id: Id(),
@@ -350,7 +355,7 @@ export const HelpRequests = pgTable("help_requests", {
 	RemovedAt: Stamp(),
 	DeletedAt: Stamp(),
 	CreatedAt: CreatedAt(),
-}, (Table) => [index().on(Table.CommunityId, Table.Status, Table.CreatedAt), index().on(Table.AuthorId), index("help_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Description}) gin_trgm_ops`)]);
+}, (Table) => [index().on(Table.CommunityId, Table.Status, Table.CreatedAt), index().on(Table.AuthorId), index("help_search_text").using("gin", sql`search_text gin_trgm_ops`), index("help_search_title").using("gin", sql`search_title gin_trgm_ops`)]);
 
 export const HelpResponses = pgTable("help_responses", {
 	Id: Id(),
@@ -467,14 +472,16 @@ export const Posts = pgTable("posts", {
 	index("posts_unnotified").on(Table.PublishAt).where(sql`${Table.NotifiedAt} is null`),
 	index("posts_official").on(Table.CommunityId, Table.PublishAt.desc()).where(sql`${Table.IsOfficial}`),
 	index("posts_highlights").on(Table.CommunityId, Table.PublishAt.desc()).where(sql`${Table.PinnedAt} is not null or ${Table.Priority} <> 'normal'`),
-	index("posts_search").using("gin", sql`fold(${Table.Title} || ' ' || ${Table.Body}) gin_trgm_ops`),
+	index("posts_search_text").using("gin", sql`search_text gin_trgm_ops`),
+	index("posts_search_title").using("gin", sql`search_title gin_trgm_ops`),
+	index("posts_shared").on(Table.SharedPostId).where(sql`${Table.SharedPostId} is not null`),
 ]);
 
 export const PostMedia = pgTable("post_media", {
 	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
 	MediaId: uuid().notNull().references(() => Media.Id, { onDelete: "cascade" }),
 	Position: integer().notNull().default(0),
-}, (Table) => [primaryKey({ columns: [Table.PostId, Table.MediaId] })]);
+}, (Table) => [primaryKey({ columns: [Table.PostId, Table.MediaId] }), index("post_media_media").on(Table.MediaId)]);
 
 export const PostDocuments = pgTable("post_documents", {
 	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
@@ -516,6 +523,7 @@ export const Comments = pgTable("comments", {
 	foreignKey({ columns: [Table.ParentId], foreignColumns: [Table.Id] }).onDelete("cascade"),
 	index().on(Table.PostId, Table.CreatedAt),
 	index().on(Table.AuthorId, Table.CreatedAt),
+	index("comments_parent").on(Table.ParentId).where(sql`${Table.ParentId} is not null`),
 ]);
 
 export const Reactions = pgTable("reactions", {
@@ -545,7 +553,7 @@ export const UserFollows = pgTable("user_follows", {
 export const HiddenPosts = pgTable("hidden_posts", {
 	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
 	UserId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
-}, (Table) => [primaryKey({ columns: [Table.UserId, Table.PostId] })]);
+}, (Table) => [primaryKey({ columns: [Table.UserId, Table.PostId] }), index("hidden_posts_post").on(Table.PostId)]);
 
 export const DismissedNotices = pgTable("dismissed_notices", {
 	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
@@ -593,7 +601,10 @@ export const Businesses = pgTable("businesses", {
 }, (Table) => [
 	index().on(Table.PlaceId, Table.Category),
 	index().on(Table.OwnerId),
-	index("businesses_search").using("gin", sql`fold(${Table.Name} || ' ' || ${Table.Description}) gin_trgm_ops`),
+	index("businesses_search_text").using("gin", sql`search_text gin_trgm_ops`),
+	index("businesses_search_title").using("gin", sql`search_title gin_trgm_ops`),
+	index("businesses_logo").on(Table.LogoId).where(sql`${Table.LogoId} is not null`),
+	index("businesses_cover").on(Table.CoverId).where(sql`${Table.CoverId} is not null`),
 	index("businesses_name_trgm").using("gin", Table.Name.op("gin_trgm_ops")),
 ]);
 
@@ -786,7 +797,7 @@ export const Messages = pgTable("messages", {
 	MediaId: uuid().references(() => Media.Id, { onDelete: "set null" }),
 	DeletedAt: Stamp(),
 	CreatedAt: CreatedAt(),
-}, (Table) => [index().on(Table.ConversationId, Table.CreatedAt)]);
+}, (Table) => [index().on(Table.ConversationId, Table.CreatedAt), index("messages_sender").on(Table.SenderId), index("messages_media").on(Table.MediaId).where(sql`${Table.MediaId} is not null`)]);
 
 export const Notifications = pgTable("notifications", {
 	Id: Id(),
@@ -969,12 +980,13 @@ export const EmailOutbox = pgTable("email_outbox", {
 	Text: text().notNull(),
 	Html: text().notNull(),
 	UnsubscribeUrl: text(),
+	Priority: integer().notNull().default(2),
 	NextAttemptAt: Stamp(),
 	SentAt: Stamp(),
 	Attempts: integer().notNull().default(0),
 	Error: text(),
 	CreatedAt: CreatedAt(),
-}, (Table) => [index("email_unsent").on(Table.CreatedAt).where(sql`${Table.SentAt} is null`)]);
+}, (Table) => [index("email_waiting").on(Table.Priority, Table.CreatedAt).where(sql`${Table.SentAt} is null`)]);
 
 export const RateLimits = pgTable("rate_limits", {
 	Key: text().primaryKey(),

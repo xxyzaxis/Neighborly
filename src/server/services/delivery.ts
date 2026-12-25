@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { Agent } from "node:https";
 
 import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import nodemailer, { type Transporter } from "nodemailer";
@@ -10,8 +11,9 @@ import { MakeT } from "@/i18n";
 import { NotificationDefaults, NotificationKinds, type NotificationKind } from "@/lib/catalog";
 
 import { Db, Tables } from "../db";
-import { QueueEmail } from "../email";
+import { ComposeEmail } from "../email";
 import { Env } from "../env";
+import { LogError } from "../observability";
 import { SaveDigest } from "./notifications";
 
 export type EmailTopic = NotificationKind | "digest" | "all";
@@ -44,6 +46,8 @@ async function InBatches<Item>(Items: Item[], Size: number, Work: (Item: Item) =
 	for (let Start = 0; Start < Items.length; Start += Size) await Promise.all(Items.slice(Start, Start + Size).map(Work));
 }
 
+const PushAgent = new Agent({ keepAlive: true, maxSockets: 50 });
+
 async function PushNotifications() {
 	const Rows = await Db.select({ Notice: Tables.Notifications, Language: Tables.Profiles.Language, CommunityName: Tables.Communities.Name })
 		.from(Tables.Notifications)
@@ -52,19 +56,20 @@ async function PushNotifications() {
 		.where(and(isNull(Tables.Notifications.DeliveredAt), eq(Tables.Notifications.WantsPush, true), or(isNull(Tables.Notifications.DeliverAfter), lt(Tables.Notifications.DeliverAfter, sql`now()`))))
 		.orderBy(sql`${Tables.Notifications.Priority} desc, ${Tables.Notifications.CreatedAt}`)
 		.limit(500);
-	if (Rows.length === 0) return 0;
+	if (Rows.length === 0) return { IsFull: false, Sent: 0 };
 	const IsReady = Boolean(Env.VAPID_PUBLIC_KEY && Env.VAPID_PRIVATE_KEY);
-	const Devices = IsReady ? await Db.select().from(Tables.PushSubscriptions).where(inArray(Tables.PushSubscriptions.UserId, [...new Set(Rows.map((Row) => Row.Notice.UserId))])) : [];
+	const Stored = IsReady ? await Db.select().from(Tables.PushSubscriptions).where(inArray(Tables.PushSubscriptions.UserId, [...new Set(Rows.map((Row) => Row.Notice.UserId))])) : [];
+	const Devices = Map.groupBy(Stored, (Device) => Device.UserId);
 	const Done: string[] = [];
 	let Sent = 0;
-	await InBatches(Rows, 25, async ({ Notice, Language, CommunityName }) => {
-		const Mine = Notice.ReadAt ? [] : Devices.filter((Device) => Device.UserId === Notice.UserId);
+	await InBatches(Rows, 50, async ({ Notice, Language, CommunityName }) => {
+		const Mine = Notice.ReadAt ? [] : (Devices.get(Notice.UserId) ?? []);
 		const T = MakeT(Language === "sk" ? "sk" : "en");
 		const Payload = JSON.stringify({ Title: CommunityName ?? "Neighborly", Body: T(Notice.Template, Notice.Params).slice(0, 300), Url: Notice.Href, Tag: Notice.GroupKey ?? Notice.Id, IsUrgent: Notice.Priority === "urgent" });
 		let NeedsRetry = false;
 		await Promise.all(Mine.map(async (Device) => {
 			try {
-				await sendNotification({ endpoint: Device.Endpoint, keys: { p256dh: Device.P256dh, auth: Device.Auth } }, Payload, { vapidDetails: { subject: Env.VAPID_SUBJECT, publicKey: Env.VAPID_PUBLIC_KEY!, privateKey: Env.VAPID_PRIVATE_KEY! }, TTL: 86_400, timeout: 10_000, urgency: Notice.Priority === "normal" ? "normal" : "high" });
+				await sendNotification({ endpoint: Device.Endpoint, keys: { p256dh: Device.P256dh, auth: Device.Auth } }, Payload, { vapidDetails: { subject: Env.VAPID_SUBJECT, publicKey: Env.VAPID_PUBLIC_KEY!, privateKey: Env.VAPID_PRIVATE_KEY! }, TTL: 86_400, timeout: 10_000, agent: PushAgent, urgency: Notice.Priority === "normal" ? "normal" : "high" });
 				Sent++;
 			} catch (Caught) {
 				const Status = Caught instanceof WebPushError ? Caught.statusCode : 0;
@@ -76,52 +81,71 @@ async function PushNotifications() {
 		else Done.push(Notice.Id);
 	});
 	if (Done.length > 0) await Db.update(Tables.Notifications).set({ WantsPush: false }).where(inArray(Tables.Notifications.Id, Done));
-	return Sent;
+	return { IsFull: Rows.length === 500, Sent };
 }
 
 async function EmailNotifications() {
 	const Waiting = and(isNull(Tables.Notifications.DeliveredAt), eq(Tables.Notifications.WantsEmail, true));
 	await Db.update(Tables.Notifications).set({ WantsEmail: false }).where(and(Waiting, isNotNull(Tables.Notifications.ReadAt)));
-	const Due = await Db.selectDistinct({ UserId: Tables.Notifications.UserId }).from(Tables.Notifications).where(and(Waiting, sql`(${Tables.Notifications.Priority} <> 'normal' or ${Tables.Notifications.CreatedAt} < now() - interval '15 minutes')`)).limit(200);
-	let Queued = 0;
-	await InBatches(Due, 10, async ({ UserId }) => {
-		const [Person] = await Db.select({ Email: Tables.user.email, IsVerified: Tables.user.emailVerified, Language: Tables.Profiles.Language }).from(Tables.user).innerJoin(Tables.Profiles, eq(Tables.Profiles.UserId, Tables.user.id)).where(eq(Tables.user.id, UserId));
-		const Notices = await Db.update(Tables.Notifications).set({ WantsEmail: false }).where(and(Waiting, eq(Tables.Notifications.UserId, UserId))).returning();
-		if (!Person?.IsVerified || Notices.length === 0) return;
-		const T = MakeT(Person.Language === "sk" ? "sk" : "en");
-		const Kinds = new Set(Notices.map((Row) => Row.Kind));
-		const Link = UnsubscribeUrl(UserId, Kinds.size === 1 ? (Notices[0]!.Kind as NotificationKind) : "all");
-		const Shared = { UnsubscribeUrl: Link, Outro: "You get this because of your notification settings. You can change them in Neighborly at any time." };
-		const [First] = Notices;
-		if (Notices.length === 1) await QueueEmail(UserId, Person.Email, { ...Shared, Subject: First!.Template, Intro: First!.Template, Values: First!.Params, Action: "Open in Neighborly", Url: `${Env.APP_URL}${First!.Href}` });
-		else await QueueEmail(UserId, Person.Email, { ...Shared, Subject: "News from your neighborhood", Intro: "Here is what is waiting for you.", Lines: [{ Heading: "New for you", Items: Notices.sort((A, B) => B.CreatedAt.getTime() - A.CreatedAt.getTime()).slice(0, 12).map((Row) => ({ Text: T(Row.Template, Row.Params), Url: `${Env.APP_URL}${Row.Href}` })) }], Action: "See all notifications", Url: `${Env.APP_URL}/notifications` });
-		Queued++;
+	const Due = await Db.select({ UserId: Tables.Notifications.UserId })
+		.from(Tables.Notifications)
+		.where(and(Waiting, sql`(${Tables.Notifications.Priority} <> 'normal' or ${Tables.Notifications.CreatedAt} < now() - interval '15 minutes')`))
+		.groupBy(Tables.Notifications.UserId)
+		.orderBy(sql`max(${Tables.Notifications.Priority}) desc, min(${Tables.Notifications.CreatedAt})`)
+		.limit(500);
+	if (Due.length === 0) return { IsFull: false, Sent: 0 };
+	const Ids = Due.map((Row) => Row.UserId);
+	const Queued = await Db.transaction(async (Work) => {
+		const People = await Work.select({ Id: Tables.user.id, Email: Tables.user.email, IsVerified: Tables.user.emailVerified, Language: Tables.Profiles.Language }).from(Tables.user).innerJoin(Tables.Profiles, eq(Tables.Profiles.UserId, Tables.user.id)).where(inArray(Tables.user.id, Ids));
+		const Claimed = Map.groupBy(await Work.update(Tables.Notifications).set({ WantsEmail: false }).where(and(Waiting, inArray(Tables.Notifications.UserId, Ids))).returning(), (Row) => Row.UserId);
+		const Emails = People.flatMap((Person) => {
+			const Notices = Claimed.get(Person.Id) ?? [];
+			if (!Person.IsVerified || Notices.length === 0) return [];
+			const Language = Person.Language === "sk" ? "sk" : "en";
+			const T = MakeT(Language);
+			const Kinds = new Set(Notices.map((Row) => Row.Kind));
+			const Link = UnsubscribeUrl(Person.Id, Kinds.size === 1 ? (Notices[0]!.Kind as NotificationKind) : "all");
+			const Shared = { UnsubscribeUrl: Link, Outro: "You get this because of your notification settings. You can change them in Neighborly at any time.", Urgency: Notices.some((Row) => Row.Priority === "urgent") ? ("urgent" as const) : ("normal" as const) };
+			const [First] = Notices;
+			if (Notices.length === 1) return [ComposeEmail(Person.Email, { ...Shared, Subject: First!.Template, Intro: First!.Template, Values: First!.Params, Action: "Open in Neighborly", Url: `${Env.APP_URL}${First!.Href}` }, Language)];
+			return [ComposeEmail(Person.Email, { ...Shared, Subject: "News from your neighborhood", Intro: "Here is what is waiting for you.", Lines: [{ Heading: "New for you", Items: Notices.sort((A, B) => B.CreatedAt.getTime() - A.CreatedAt.getTime()).slice(0, 12).map((Row) => ({ Text: T(Row.Template, Row.Params), Url: `${Env.APP_URL}${Row.Href}` })) }], Action: "See all notifications", Url: `${Env.APP_URL}/notifications` }, Language)];
+		});
+		if (Emails.length > 0) await Work.insert(Tables.EmailOutbox).values(Emails);
+		return Emails.length;
 	});
-	return Queued;
+	if (Queued > 0) void SendEmails().catch((Caught) => LogError("email", Caught));
+	return { IsFull: Due.length === 500, Sent: Queued };
 }
 
 export async function DeliverNotifications() {
+	const Until = Date.now() + 45_000;
 	const Finish = () => Db.update(Tables.Notifications).set({ DeliveredAt: new Date() }).where(and(isNull(Tables.Notifications.DeliveredAt), sql`((not ${Tables.Notifications.WantsPush} and not ${Tables.Notifications.WantsEmail}) or ${Tables.Notifications.CreatedAt} < now() - interval '1 day')`));
 	await Finish();
-	const Sent = (await PushNotifications()) + (await EmailNotifications());
+	let Sent = 0;
+	let IsFull = true;
+	while (IsFull && Date.now() < Until) {
+		const Pushed = await PushNotifications();
+		const Mailed = await EmailNotifications();
+		Sent += Pushed.Sent + Mailed.Sent;
+		IsFull = Pushed.IsFull || Mailed.IsFull;
+	}
 	await Finish();
 	return Sent;
 }
 
 let Mailer: Transporter | null = null;
 
-export async function SendEmails() {
-	if (!Env.SMTP_URL) return 0;
-	const Claimed = await Db.execute<{ id: string; to_address: string; subject: string; text: string; html: string; attempts: number; unsubscribe_url: string | null }>(sql`
+async function SendBatch() {
+	const Claimed = await Db.execute<{ id: string; to_address: string; subject: string; text: string; html: string; attempts: number; unsubscribe_url: string | null; priority: number }>(sql`
 		update email_outbox set next_attempt_at = now() + interval '5 minutes' where id in (
 			select id from email_outbox where sent_at is null and attempts < 6 and created_at > now() - interval '2 days' and (next_attempt_at is null or next_attempt_at <= now())
-			order by created_at limit 50 for update skip locked)
-		returning id, to_address, subject, text, html, attempts, unsubscribe_url`);
-	if (Claimed.rows.length === 0) return 0;
-	Mailer ??= nodemailer.createTransport(Env.SMTP_URL, { connectionTimeout: 15_000, socketTimeout: 30_000 } as never);
+			order by priority, created_at limit 50 for update skip locked)
+		returning id, to_address, subject, text, html, attempts, unsubscribe_url, priority`);
+	if (Claimed.rows.length === 0) return { IsFull: false, Sent: 0 };
+	Mailer ??= nodemailer.createTransport(Env.SMTP_URL, { pool: true, maxConnections: 10, connectionTimeout: 15_000, socketTimeout: 30_000 } as never);
 	const Sender = Mailer;
 	let Sent = 0;
-	await InBatches(Claimed.rows, 5, async (Item) => {
+	await InBatches(Claimed.rows.sort((A, B) => A.priority - B.priority), 10, async (Item) => {
 		try {
 			await Sender.sendMail({ from: Env.EMAIL_FROM, to: Item.to_address, subject: Item.subject, text: Item.text, html: Item.html, headers: Item.unsubscribe_url ? { "List-Unsubscribe": `<${Item.unsubscribe_url}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } : {} });
 			await Db.update(Tables.EmailOutbox).set({ SentAt: new Date(), Attempts: Item.attempts + 1, Error: null }).where(eq(Tables.EmailOutbox.Id, Item.id));
@@ -132,7 +156,33 @@ export async function SendEmails() {
 			await Db.update(Tables.EmailOutbox).set({ Attempts: IsPermanent ? 6 : Item.attempts + 1, NextAttemptAt: new Date(Date.now() + 4 ** Item.attempts * 60_000), Error: [Failure.code, Failure.responseCode].filter(Boolean).join(" ") || "unknown" }).where(eq(Tables.EmailOutbox.Id, Item.id));
 		}
 	});
-	return Sent;
+	return { IsFull: Claimed.rows.length === 50 && Sent > 0, Sent };
+}
+
+let Sending: Promise<number> | null = null;
+let HasMore = false;
+
+async function DrainEmails() {
+	const Until = Date.now() + 45_000;
+	let Total = 0;
+	try {
+		while (HasMore && Date.now() < Until) {
+			HasMore = false;
+			const Batch = await SendBatch();
+			Total += Batch.Sent;
+			HasMore ||= Batch.IsFull;
+		}
+		return Total;
+	} finally {
+		Sending = null;
+	}
+}
+
+export async function SendEmails() {
+	if (!Env.SMTP_URL) return 0;
+	HasMore = true;
+	Sending ??= DrainEmails();
+	return Sending;
 }
 
 let CleanedAt = 0;

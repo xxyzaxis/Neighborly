@@ -2,6 +2,7 @@ import "server-only";
 
 import { sql } from "drizzle-orm";
 
+import { Cached } from "../cached";
 import { Db } from "../db";
 import { RequirePlatform } from "../permissions";
 import type { Viewer } from "../session";
@@ -10,17 +11,18 @@ export type MeaningfulWeek = { Week: string; Answered: number; Attended: number;
 
 export async function CountMeaningful(Weeks = 12, CommunityId: string | null = null): Promise<MeaningfulWeek[]> {
 	const Within = (Column: string) => (CommunityId ? sql`${sql.raw(Column)} = ${CommunityId}` : sql`true`);
+	const Since = (Column: string) => sql`${sql.raw(Column)} >= (select since from span) at time zone 'Europe/Bratislava'`;
 	const Rows = await Db.execute<{ week: string; answered: number; attended: number; helped: number; exchanged: number; seen: number }>(sql`
 		with span as (select date_trunc('week', now() at time zone 'Europe/Bratislava') - make_interval(weeks => ${Weeks - 1}) as since),
 		happened as (
 			select 'answered' as kind, min(c.created_at) as at from posts p join comments c on c.post_id = p.id and c.author_id is distinct from p.author_id and c.deleted_at is null and c.removed_at is null
-				where p.category = 'question' and p.deleted_at is null and p.removed_at is null and ${Within("p.community_id")} group by p.id
+				where p.category = 'question' and p.deleted_at is null and p.removed_at is null and ${Within("p.community_id")} group by p.id having min(c.created_at) >= (select since from span) at time zone 'Europe/Bratislava'
 			union all select 'attended', e.starts_at from event_attendees a join events e on e.id = a.event_id
-				where (a.checked_in_at is not null or a.status = 'going') and e.ends_at < now() and e.cancelled_at is null and e.removed_at is null and ${Within("e.community_id")}
-			union all select 'helped', h.closed_at from help_requests h where h.status = 'completed' and h.closed_at is not null and h.removed_at is null and ${Within("h.community_id")}
-			union all select 'exchanged', l.updated_at from listings l where l.status in ('sold', 'given_away') and l.removed_at is null and ${Within("l.community_id")}
-			union all select 'exchanged', o.returned_at from loans o join listings l on l.id = o.listing_id where o.status = 'returned' and o.returned_at is not null and ${Within("l.community_id")}
-			union all select 'seen', r.read_at from announcement_reads r join posts p on p.id = r.post_id where ${Within("p.community_id")}
+				where (a.checked_in_at is not null or a.status = 'going') and e.ends_at < now() and ${Since("e.starts_at")} and e.cancelled_at is null and e.removed_at is null and ${Within("e.community_id")}
+			union all select 'helped', h.closed_at from help_requests h where h.status = 'completed' and ${Since("h.closed_at")} and h.removed_at is null and ${Within("h.community_id")}
+			union all select 'exchanged', l.updated_at from listings l where l.status in ('sold', 'given_away') and ${Since("l.updated_at")} and l.removed_at is null and ${Within("l.community_id")}
+			union all select 'exchanged', o.returned_at from loans o join listings l on l.id = o.listing_id where o.status = 'returned' and ${Since("o.returned_at")} and ${Within("l.community_id")}
+			union all select 'seen', r.read_at from announcement_reads r join posts p on p.id = r.post_id where ${Since("r.read_at")} and ${Within("p.community_id")}
 		),
 		weeks as (select generate_series((select since from span), date_trunc('week', now() at time zone 'Europe/Bratislava'), interval '1 week') as week)
 		select to_char(w.week, 'YYYY-MM-DD') as week,
@@ -64,6 +66,10 @@ export async function GetFunnel(Actor: Viewer, Days = 90) {
 
 export async function GetMetrics(Actor: Viewer) {
 	RequirePlatform(Actor, "support");
+	return Cached(`metrics:${Actor.PlatformRole}`, () => MeasurePlatform(Actor));
+}
+
+async function MeasurePlatform(Actor: Viewer) {
 	const [Weeks, Funnel, Usage, Consent] = await Promise.all([
 		CountMeaningful(12),
 		GetFunnel(Actor),

@@ -7,7 +7,7 @@ import { Env } from "./env";
 import * as Tables from "./schema";
 
 const Shared = globalThis as unknown as { NeighborlyPool?: Pool };
-const Connection = Shared.NeighborlyPool ?? new Pool({ connectionString: Env.DATABASE_URL, max: 15 });
+const Connection = Shared.NeighborlyPool ?? new Pool({ connectionString: Env.DATABASE_URL, max: 15, connectionTimeoutMillis: 5000 });
 Shared.NeighborlyPool = Connection;
 
 export const Db = drizzle(Connection, { schema: Tables, casing: "snake_case" });

@@ -61,9 +61,9 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 						<LinkButton href="/help/new?kind=offer" Icon={<HandHeart />}>{T("Offer help")}</LinkButton>
 					</div>
 				</header>
-				<div className="mt-7 flex flex-col-reverse gap-x-6 gap-y-2 sm:flex-row sm:items-end">
+				<div className="mt-7 flex flex-col-reverse gap-x-6 gap-y-2 xl:flex-row xl:items-end">
 					<Tabs Label={T("Requests and offers")} className="min-w-0 flex-1" Items={[{ Label: T("Could use a hand"), Href: At({ show: undefined }), IsActive: Direction === "request" }, { Label: T("Happy to help"), Href: At({ show: "offers" }), IsActive: Direction === "offer" }]} />
-					<SearchBox Label={Direction === "offer" ? T("Search offers") : T("Search requests")} className="sm:mb-1.5 sm:w-56" />
+					<SearchBox Label={Direction === "offer" ? T("Search offers") : T("Search requests")} className="sm:max-w-xs xl:mb-1.5 xl:w-56" />
 				</div>
 				<Chips Label={T("Kind of help")} className="mt-3" Items={[{ Label: T("Everything"), Href: At({ category: undefined }), IsOn: !Query.category }, ...Object.entries(HelpCategories).map(([Key, Label]) => {
 					const Icon = HelpIcons[Key as keyof typeof HelpCategories];

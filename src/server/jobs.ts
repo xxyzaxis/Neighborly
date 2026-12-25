@@ -17,12 +17,12 @@ export const Jobs: Record<string, () => Promise<number>> = {
 	"due-posts": PublishDuePosts,
 	"confirmed-members": () => AdmitConfirmed(),
 	"event-reminders": RemindAttendees,
-	"listing-expiry": ExpireListings,
 	"loan-reminders": RemindLoans,
-	retention: RunRetention,
-	digests: () => SendDigests(),
+	"listing-expiry": ExpireListings,
 	notifications: DeliverNotifications,
 	emails: SendEmails,
+	digests: () => SendDigests(),
+	retention: RunRetention,
 	"inbox-cleanup": CleanInbox,
 };
 

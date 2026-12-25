@@ -55,8 +55,8 @@ export async function RemoveStaleNotifications() {
 	let Total = 0;
 	for (const [Prefix, Exists] of Sources) {
 		const Outcome = await Db.execute(sql`
-			with t as (select id, substring(href from ${`^${Prefix}([0-9a-f]{8}-[0-9a-f-]{27})`}) as target from notifications where href like ${`${Prefix}%`} and kind <> 'moderation')
-			delete from notifications n using t where n.id = t.id and t.target is not null and not exists (${Exists})`);
+			with t as (select id, substr(href, ${Prefix.length + 1}::int, 36) as target from notifications where href like ${`${Prefix}%`} and kind <> 'moderation')
+			delete from notifications n using t where n.id = t.id and t.target like '________-____-____-____-____________' and not exists (${Exists})`);
 		Total += Outcome.rowCount ?? 0;
 	}
 	return Total;
