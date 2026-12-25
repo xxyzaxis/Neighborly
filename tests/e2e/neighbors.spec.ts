@@ -123,7 +123,7 @@ test("a request for help ends with a public thank you", async ({ Town }) => {
 	const Helper = await Town.Person("Pavol Pomáha");
 	const Home = await Town.Community("Dobrá", [[Asker, "owner"], [Helper, "member"]]);
 	await Open(Asker.Page, `/help/new?community=${Home.Id}`);
-	await Asker.Page.getByRole("radio", { name: /I could use a hand/ }).click();
+	await Asker.Page.getByRole("radio", { name: /I need help/ }).click();
 	await Asker.Page.getByLabel("What do you need a hand with?").fill("Carrying a wardrobe upstairs");
 	await Asker.Page.getByRole("radiogroup", { name: "What kind of help?" }).getByRole("radio").first().click();
 	await Asker.Page.getByRole("button", { name: "Ask neighbors" }).click();
