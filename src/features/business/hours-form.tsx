@@ -26,9 +26,9 @@ export function HoursForm(Props: { BusinessId: string; Initial: Hours }) {
 							<Checkbox className="w-32" Label={T(Name)} checked={Value !== null} onChange={(Event) => Change(Day, Event.target.checked ? { Open: "09:00", Close: "17:00" } : null)} />
 							{Value ? (
 								<span className="flex items-center gap-2">
-									<Input type="time" className="w-28!" aria-label={T("{day}, opens", { day: T(Name) })} value={Value.Open} onChange={(Event) => Change(Day, { ...Value, Open: Event.target.value })} />
+									<Input type="time" className="w-34!" aria-label={T("{day}, opens", { day: T(Name) })} value={Value.Open} onChange={(Event) => Change(Day, { ...Value, Open: Event.target.value })} />
 									<span aria-hidden>–</span>
-									<Input type="time" className="w-28!" aria-label={T("{day}, closes", { day: T(Name) })} value={Value.Close === "24:00" ? "00:00" : Value.Close} onChange={(Event) => Change(Day, { ...Value, Close: Event.target.value })} />
+									<Input type="time" className="w-34!" aria-label={T("{day}, closes", { day: T(Name) })} value={Value.Close === "24:00" ? "00:00" : Value.Close} onChange={(Event) => Change(Day, { ...Value, Close: Event.target.value })} />
 								</span>
 							) : <span className="text-muted">{T("Closed")}</span>}
 							{Day === "1" && Value && <Button Kind="ghost" Size="sm" Icon={<Copy />} onClick={() => SetWeek((Before) => ({ ...Before, ...Object.fromEntries(["2", "3", "4", "5"].map((Other) => [Other, Value])) }))}>{T("Copy to weekdays")}</Button>}

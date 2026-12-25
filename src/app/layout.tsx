@@ -36,7 +36,7 @@ export default async function RootLayout(Props: { children: ReactNode }) {
 	const [Language, Viewer, Incoming] = await Promise.all([GetLanguage(), GetViewer(), headers()]);
 	const Theme = Viewer?.Theme ?? "system";
 	return (
-		<html lang={Language} data-theme={Theme === "system" ? undefined : Theme} data-theme-choice={Theme} suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
+		<html lang={Language} data-theme={Theme === "system" ? undefined : Theme} data-theme-choice={Theme} data-no-purchases={Incoming.get("user-agent")?.includes("NoPurchases") || undefined} suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
 			<head>
 				<script nonce={Incoming.get("x-nonce") ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `(function(){var R=document.documentElement,M=matchMedia("(prefers-color-scheme: dark)");function A(){if(R.dataset.themeChoice==="system")R.dataset.theme=M.matches?"dark":"light"}A();M.addEventListener("change",A)})()` }} />
 			</head>

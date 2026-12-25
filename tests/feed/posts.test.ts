@@ -94,6 +94,27 @@ describe("writing posts", () => {
 	});
 });
 
+describe("posts that belong to something else", () => {
+	it("cannot be edited, deleted, or restored as plain posts", async () => {
+		const Soon = { StartsAt: new Date(Date.now() + 1e7), EndsAt: new Date(Date.now() + 2e7) };
+		const [Event] = await Db.insert(Tables.Events).values({ CommunityId: Community.Id, OrganizerId: Member.Id, Title: "Picnic", ...Soon }).returning();
+		const [Listing] = await Db.insert(Tables.Listings).values({ CommunityId: Community.Id, SellerId: Member.Id, Type: "free", Title: "Lamp", Category: "home", ExpiresAt: new Date(Date.now() + 1e9) }).returning();
+		const [Help] = await Db.insert(Tables.HelpRequests).values({ CommunityId: Community.Id, AuthorId: Member.Id, Title: "Shelf", Category: "repairs" }).returning();
+		const [Issue] = await Db.insert(Tables.Issues).values({ CommunityId: Community.Id, ReporterId: Member.Id, Title: "Dark street", Category: "lighting" }).returning();
+		const [Item] = await Db.insert(Tables.LostItems).values({ CommunityId: Community.Id, AuthorId: Member.Id, Kind: "lost", Subject: "keys", Title: "Keys" }).returning();
+		for (const Link of [{ EventId: Event!.Id }, { ListingId: Listing!.Id }, { HelpRequestId: Help!.Id }, { IssueId: Issue!.Id }, { LostItemId: Item!.Id }]) {
+			const Linked = await MakePost(Member, Community.Id, Link);
+			await expect(DeletePost(Member, Linked.Id)).rejects.toMatchObject({ Code: "conflict" });
+			await expect(EditPost(Member, Linked.Id, { Title: "New", Body: "Text" })).rejects.toMatchObject({ Code: "conflict" });
+			expect((await Reload<Post>("Posts", Linked.Id)).DeletedAt).toBeNull();
+			await Db.update(Tables.Posts).set({ DeletedAt: new Date() }).where(eq(Tables.Posts.Id, Linked.Id));
+			await expect(RestorePost(Member, Linked.Id)).rejects.toMatchObject({ Code: "conflict" });
+		}
+		const Official = await MakePost(Staff, Community.Id, { IsOfficial: true, EventId: (await Db.insert(Tables.Events).values({ CommunityId: Community.Id, Title: "Meeting", ...Soon }).returning())[0]!.Id });
+		await expect(DeletePost(Staff, Official.Id)).rejects.toThrow("everyone who is going is told");
+	});
+});
+
 describe("reactions, follow, pin, lock", () => {
 	it("keeps one reaction per person and counts right under concurrency", async () => {
 		const Item = await MakePost(Member, Community.Id);

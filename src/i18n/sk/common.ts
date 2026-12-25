@@ -69,6 +69,8 @@ export const Common: Record<string, string> = {
 	Saved: "Uložené",
 	"My communities": "Moje komunity",
 	Settings: "Nastavenia",
+	Organizations: "Organizácie",
+	"Plans cannot be changed in this app.": "V tejto aplikácii sa balíky nedajú meniť.",
 	"Platform administration": "Správa platformy",
 	"Use light theme": "Svetlý režim",
 	"Use dark theme": "Tmavý režim",

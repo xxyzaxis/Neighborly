@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChartBar, CircleHelp, Eye, Megaphone, MessageSquareText, Plus, Sparkles, Star, X } from "lucide-react";
+import { ArrowRight, ChartBar, CircleHelp, Eye, ImagePlus, Megaphone, MessageSquareText, Plus, Sparkles, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,7 +12,7 @@ import { Dialog } from "@/ui/dialog";
 import { Badge, Notice } from "@/ui/display";
 import { Checkbox, Choices, Field, Input, Select, Switch } from "@/ui/form";
 import { useAction, useToast } from "@/ui/toast";
-import { ImagePicker } from "@/ui/upload";
+import { ImagePicker, useUpload } from "@/ui/upload";
 
 import { Draft as DraftText, FindSimilarContent, PublishPost, SavePostEdit } from "./actions";
 import { MentionField } from "./mention-field";
@@ -22,6 +22,7 @@ import type { Person, PostView } from "./types";
 
 export type ComposeKind = "post" | "question" | "recommendation" | "poll" | "announcement";
 export type ComposeCommunity = { Id: string; Name: string; Slug: string; Kind: string; IsStaff: boolean; IsScheduling: boolean };
+export type SharedContent = { Title: string; Body: string; Files: number };
 type Form = {
 	Kind: ComposeKind;
 	CommunityId: string;
@@ -43,7 +44,7 @@ type Form = {
 const ToLocal = (Value: Date) => new Date(Value.getTime() - Value.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 const ToIso = (Value: string) => (Value ? new Date(Value).toISOString() : null);
 
-export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[]; Kind: ComposeKind; CommunityId: string; Editing: PostView | null; HasAssist: boolean }) {
+export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[]; Kind: ComposeKind; CommunityId: string; Editing: PostView | null; HasAssist: boolean; Shared?: SharedContent }) {
 	const T = useT();
 	const Router = useRouter();
 	const ShowToast = useToast();
@@ -53,8 +54,8 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	const Blank: Form = {
 		Kind: Props.Kind,
 		CommunityId: Props.CommunityId,
-		Title: Editing?.Title ?? "",
-		Body: Editing?.Body ?? "",
+		Title: Editing?.Title ?? Props.Shared?.Title ?? "",
+		Body: Editing?.Body ?? Props.Shared?.Body ?? "",
 		Category: Editing?.Category ?? (Props.Kind === "announcement" ? "announcement" : "general"),
 		Area: Editing?.Area ?? "",
 		MediaIds: Editing?.Media.map((Item) => Item.Id) ?? [],
@@ -75,11 +76,15 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	const [Similar, SetSimilar] = useState<{ Id: string; Title: string; Comments: number; Href: string }[]>([]);
 	const [Notes, SetNotes] = useState("");
 	const [IsDrafting, SetIsDrafting] = useState(false);
+	const [Waiting, SetWaiting] = useState(Props.Shared?.Files ?? 0);
+	const SharedPhotos = useRef<HTMLInputElement>(null);
+	const { Upload, Pending } = useUpload();
 	const IsDone = useRef(false);
 	const Key = `draft:${Props.Viewer.Id}:${Editing?.Id ?? "new"}`;
 	const Set = <Name extends keyof Form>(Name: Name, Value: Form[Name]) => SetForm((Current) => ({ ...Current, [Name]: Value }));
 	const HasContent = Boolean(Form.Title.trim() || Form.Body.trim() || Form.MediaIds.length > 0 || Form.Options.some((Option) => Option.trim()));
 	useEffect(() => {
+		if (Props.Shared) return;
 		try {
 			const Stored = JSON.parse(localStorage.getItem(Key) ?? "null") as (Form & { SavedAt: number }) | null;
 			if (Stored && Date.now() - Stored.SavedAt < 14 * 86_400_000) {
@@ -161,6 +166,20 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 	return (
 		<form className="space-y-5" onSubmit={(Event) => { Event.preventDefault(); void Submit(); }}>
 			{IsRestored && <Notice Tone="sky" Action={<Button Size="sm" Kind="ghost" onClick={Discard}>{T("Discard draft")}</Button>}>{T("We brought back your unfinished draft.")}</Notice>}
+			{Waiting > 0 && (
+				<Notice Tone="brand" Icon={<ImagePlus />} Title={T.Count(Waiting, "{n} photo is waiting to be added.", "{n} photos are waiting to be added.")}>
+					<p>{T("Nothing is published until you press Publish.")}</p>
+					<Button className="mt-2.5" Icon={<ImagePlus />} IsLoading={Pending > 0} onClick={() => SharedPhotos.current?.click()}>{T("Add shared photos")}</Button>
+					<input ref={SharedPhotos} type="file" accept="image/*" multiple hidden onChange={async (Event) => {
+						const Files = [...(Event.target.files ?? [])].slice(0, 8 - Form.MediaIds.length);
+						Event.target.value = "";
+						const Added = await Upload(Files);
+						if (Added.length === 0) return;
+						SetForm((Current) => ({ ...Current, MediaIds: [...Current.MediaIds, ...Added].slice(0, 8) }));
+						SetWaiting(0);
+					}} />
+				</Notice>
+			)}
 			{!Editing && <Choices Label={T("What are you writing?")} Options={Kinds} Selected={[Form.Kind]} OnChange={([Next]) => SetForm((Current) => ({ ...Current, Kind: Next!, Category: Next === "announcement" ? "announcement" : Current.Category === "announcement" ? "general" : Current.Category }))} />}
 			{!Editing && (
 				<Field Label={T("Who sees it")} Hint={IsOfficial ? T("Every member of {name} gets a notification.", { name: Community.Name }) : T("Only members of this community can read it.")} Error={ErrorFor("CommunityId")}>
@@ -286,7 +305,7 @@ export function Composer(Props: { Viewer: Person; Communities: ComposeCommunity[
 			<div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center gap-2 border-t border-line bg-canvas px-4 py-3 sm:mx-0 sm:px-0 lg:bottom-0">
 				<Button type="submit" Kind="primary" IsLoading={IsWorking} disabled={!HasContent}>{SubmitLabel}</Button>
 				<Button Icon={<Eye />} disabled={!HasContent} onClick={() => SetIsPreviewing(true)}>{T("Preview")}</Button>
-				{!Editing && HasContent && <span className="ml-auto text-sm text-muted max-sm:sr-only">{T("Draft kept on this device")}</span>}
+				{!Editing && !Props.Shared && HasContent && <span className="ml-auto text-sm text-muted max-sm:sr-only">{T("Draft kept on this device")}</span>}
 			</div>
 			<Dialog IsOpen={IsPreviewing} OnClose={() => SetIsPreviewing(false)} Size="lg" Title={T("Preview")} Footer={<><Button onClick={() => SetIsPreviewing(false)}>{T("Keep editing")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={Submit}>{SubmitLabel}</Button></>}>
 				{IsOfficial && Form.Priority !== "normal" && <Badge Tone={Form.Priority === "urgent" ? "danger" : "amber"} className="mb-3">{Form.Priority === "urgent" ? T("Urgent") : T("Important")}</Badge>}

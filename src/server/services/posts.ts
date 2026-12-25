@@ -38,6 +38,14 @@ export async function FindPost(Actor: Viewer, PostId: string) {
 	return { Post, Community: Found.Community, Membership: Found.Membership, IsStaff, IsMine };
 }
 
+function RequireStandalone(Post: typeof Posts.$inferSelect) {
+	if (Post.EventId) throw new AppError("This belongs to an event. Change or cancel it on the event page, so everyone who is going is told.", "conflict");
+	if (Post.ListingId) throw new AppError("This belongs to a listing. Edit or remove it on the listing page.", "conflict");
+	if (Post.HelpRequestId) throw new AppError("This belongs to a help request. Edit or cancel it on its page.", "conflict");
+	if (Post.IssueId) throw new AppError("This belongs to a reported issue. Update or withdraw it on the issue page.", "conflict");
+	if (Post.LostItemId) throw new AppError("This belongs to a lost and found notice. Edit or remove it on its page.", "conflict");
+}
+
 async function FindStaffPost(Actor: Viewer, PostId: string) {
 	const Found = await FindPost(Actor, PostId);
 	await RequireWriter(Actor, Found.Post.CommunityId, "moderator");
@@ -272,7 +280,7 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 	const { Post, IsMine, IsStaff } = await FindPost(Actor, PostId);
 	await RequireWriter(Actor, Post.CommunityId, Post.IsOfficial ? "moderator" : "member");
 	if (!IsMine && !(Post.IsOfficial && IsStaff)) throw new AppError("You do not have permission to do that.", "forbidden");
-	if (PostHref(Post) !== `/p/${Post.Id}`) throw new AppError("Edit this from its own page.", "invalid");
+	RequireStandalone(Post);
 	CheckContent(Input, Post.Category !== "general" && Post.Category !== "news" && !(Post.Category === "safety" && !Post.IsOfficial));
 	const IsPending = Post.IsOfficial && Post.PublishAt > new Date();
 	if (IsPending && Input.PublishAt && Input.PublishAt > new Date()) await RequireEntitlement(Post.CommunityId, "ScheduledAnnouncements");
@@ -305,7 +313,7 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 export async function DeletePost(Actor: Viewer, PostId: string) {
 	const { Post, IsMine, IsStaff } = await FindPost(Actor, PostId);
 	if (!IsMine && !(Post.IsOfficial && IsStaff)) throw new AppError("You do not have permission to do that.", "forbidden");
-	if (PostHref(Post) !== `/p/${Post.Id}`) throw new AppError("Remove this from its own page.", "invalid");
+	RequireStandalone(Post);
 	await Db.update(Posts).set({ DeletedAt: new Date() }).where(eq(Posts.Id, Post.Id));
 	if (Post.IsOfficial) await Audit(Actor.Id, "announcement.deleted", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id });
 }
@@ -315,6 +323,7 @@ export async function RestorePost(Actor: Viewer, PostId: string) {
 	if (!Post?.DeletedAt || Post.RemovedAt) throw new AppError("Not found.", "not_found");
 	if (Post.AuthorId !== Actor.Id && !Post.IsOfficial) throw new AppError("Not found.", "not_found");
 	await RequireWriter(Actor, Post.CommunityId, Post.AuthorId === Actor.Id && !Post.IsOfficial ? "member" : "moderator");
+	RequireStandalone(Post);
 	if (Post.DeletedAt.getTime() < Date.now() - 600_000) throw new AppError("It is too late to bring this back.", "conflict");
 	await Db.update(Posts).set({ DeletedAt: null }).where(eq(Posts.Id, Post.Id));
 	if (Post.IsOfficial) await Audit(Actor.Id, "announcement.restored", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id });

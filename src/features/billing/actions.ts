@@ -1,13 +1,23 @@
 "use server";
 
+import { headers } from "next/headers";
+
 import { RunAction } from "@/server/action";
+import { AppError } from "@/server/errors";
 import { CancelPlan, ChangePlan, OpenPortal, PreviewChange, ResumePlan, StartCheckout, type BillingTarget, type Interval, type PaidPlan } from "@/server/services/billing";
 import { RequireViewer } from "@/server/session";
+
+async function RequirePurchases() {
+	if ((await headers()).get("user-agent")?.includes("NoPurchases")) throw new AppError("Plans cannot be changed in this app.", "forbidden");
+}
 
 type Choice = { Plan: PaidPlan; Interval: Interval };
 
 export async function StartCheckoutAction(Target: BillingTarget, Wanted: Choice) {
-	return RunAction(async () => StartCheckout(await RequireViewer(), Target, Wanted));
+	return RunAction(async () => {
+		await RequirePurchases();
+		return StartCheckout(await RequireViewer(), Target, Wanted);
+	});
 }
 
 export async function PreviewChangeAction(Target: BillingTarget, Wanted: Choice) {
@@ -15,7 +25,10 @@ export async function PreviewChangeAction(Target: BillingTarget, Wanted: Choice)
 }
 
 export async function ChangePlanAction(Target: BillingTarget, Wanted: Choice) {
-	return RunAction(async () => ChangePlan(await RequireViewer(), Target, Wanted));
+	return RunAction(async () => {
+		await RequirePurchases();
+		return ChangePlan(await RequireViewer(), Target, Wanted);
+	});
 }
 
 export async function CancelPlanAction(Target: BillingTarget) {
@@ -27,5 +40,8 @@ export async function ResumePlanAction(Target: BillingTarget) {
 }
 
 export async function OpenPortalAction(Target: BillingTarget) {
-	return RunAction(async () => OpenPortal(await RequireViewer(), Target));
+	return RunAction(async () => {
+		await RequirePurchases();
+		return OpenPortal(await RequireViewer(), Target);
+	});
 }

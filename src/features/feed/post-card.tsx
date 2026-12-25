@@ -108,7 +108,7 @@ export function PostCard(Props: PostCardProps) {
 		{ Label: Post.IsFollowing ? T("Stop following discussion") : T("Follow discussion"), Icon: Post.IsFollowing ? <BellOff /> : <BellRing />, OnSelect: () => void Patch({ IsFollowing: !Post.IsFollowing }, () => ToggleFollow(Post.Id, !Post.IsFollowing), Post.IsFollowing ? T("You will not get more replies from this discussion") : T("You will be told about new replies")) },
 		...(Post.Reasons.length > 0 ? [{ Label: T("Why am I seeing this?"), Icon: <CircleHelp />, OnSelect: () => SetOpen("why") }] : []),
 		...(Post.CanEdit ? ["divider" as const, { Label: T("Edit"), Icon: <Pencil />, Href: `/create?edit=${Post.Id}` }, { Label: T("Delete"), Icon: <Trash2 />, IsDangerous: true, OnSelect: Delete }] : []),
-		...(IsLinked && Post.IsMine ? ["divider" as const, { Label: T("Open to edit or remove"), Icon: <SquareArrowOutUpRight />, Href }] : []),
+		...(IsLinked && Post.IsMine ? ["divider" as const, { Label: Post.Attachment?.Kind === "event" ? T("Change or cancel event") : Post.Attachment?.Kind === "listing" ? T("Edit or remove listing") : T("Open to edit or remove"), Icon: <SquareArrowOutUpRight />, Href }] : []),
 		...(!Post.IsMine ? ["divider" as const, { Label: T("Hide this post"), Icon: <EyeOff />, OnSelect: Hide }] : []),
 		...(IsOther && !Post.IsOfficial ? [
 			{ Label: Post.FollowsAuthor ? T("Unfollow {name}", { name: Name }) : T("Follow {name}", { name: Name }), Icon: Post.FollowsAuthor ? <UserMinus /> : <UserPlus />, OnSelect: () => void Patch({ FollowsAuthor: !Post.FollowsAuthor }, () => TogglePersonFollow(Author.Id, !Post.FollowsAuthor), Post.FollowsAuthor ? T("Unfollowed {name}", { name: Name }) : T("Following {name}", { name: Name })) },

@@ -10,6 +10,7 @@ export async function register() {
 
 export async function onRequestError(Caught: unknown, Request: { path: string }) {
 	if (process.env.NEXT_RUNTIME !== "nodejs") return;
+	if (Caught instanceof Error && /destination stream (errored|closed)|aborted/i.test(Caught.message)) return;
 	const { LogError } = await import("./server/observability");
 	await LogError("render", Caught, Request.path);
 }

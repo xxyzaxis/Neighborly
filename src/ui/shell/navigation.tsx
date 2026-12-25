@@ -86,6 +86,7 @@ function PersonMenu(Props: { Person: Person; IsCompact?: boolean }) {
 		{ Label: T("Profile"), Icon: <UserRound />, Href: `/u/${Props.Person.Id}` },
 		{ Label: T("Saved"), Icon: <Bookmark />, Href: "/saved" },
 		{ Label: T("My communities"), Icon: <Users />, Href: "/communities" },
+		{ Label: T("Organizations"), Icon: <Landmark />, Href: "/organizations" },
 		{ Label: T("Settings"), Icon: <Settings />, Href: "/settings" },
 		...(Props.Person.IsPlatform ? [{ Label: T("Platform administration"), Icon: <Shield />, Href: "/platform" }] : []),
 		"divider",
