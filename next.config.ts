@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const Config: NextConfig = {
+	output: "standalone",
 	poweredByHeader: false,
 	devIndicators: false,
 	serverExternalPackages: ["sharp", "pg", "web-push", "nodemailer"],

@@ -24,6 +24,8 @@ const Schema = z.object({
 	ANTHROPIC_API_KEY: Optional,
 	MAP_STYLE_URL: z.string().default("https://tiles.openfreemap.org/styles/positron"),
 	MAP_STYLE_DARK_URL: z.string().default("https://tiles.openfreemap.org/styles/dark"),
+	APPLE_TEAM_ID: Optional,
+	ANDROID_CERT_FINGERPRINTS: Optional,
 	DEMO_MODE: z.string().optional().transform((Value) => Value === "true"),
 });
 

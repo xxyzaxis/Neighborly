@@ -10,3 +10,9 @@ Severity: P0 critical, P1 high, P2 medium, P3 low. Status: open, fixed, verified
 | 4 | "Saturday cleanup" falls on a Sunday in demo data | seed | P3 | open | |
 | 5 | Audit actions without a label appear in English in the Slovak UI | /c/[Slug]/manage/log | P3 | open | |
 | 6 | Platform staff cannot see reported community photos in escalations | /platform | P2 | open | |
+| 7 | Hide plans and block checkout when the user agent contains `NoPurchases` | billing, pricing | P1 | open | Store rules for iOS and Play |
+| 8 | Hide Google and Apple sign-in when the user agent contains `NeighborlyApp/` | auth | P2 | open | Blocked inside web views |
+| 9 | Native push needs Firebase and Apple push plus server work | mobile | P2 | open | Needs accounts |
+| 10 | Building notices show on their expiry day in the calendar, not the day they are about | /events?view=calendar | P2 | open | Needs an optional "takes place on" date for announcements |
+| 11 | Data export must include event answers and bookings | /settings | P2 | open | |
+| 12 | Slovak "Going" label overridden by a longer one from another dictionary | events | P3 | open | |
