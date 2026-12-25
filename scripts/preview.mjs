@@ -12,8 +12,11 @@ const Pages = [
 	{ Name: "home", Who: "martin", Path: "/home", Wide: { Full: 860 } },
 	{ Name: "phone", Who: "martin", Path: "/home", Narrow: { Full: 760 } },
 	{ Name: "notice", Who: "martin", List: "/home", Link: "No hot water on Tuesday", Wide: { From: "main article", Above: 48 }, Narrow: { From: "main article", Above: 44 } },
+	{ Name: "urgent", Who: "martin", List: "/home", Link: "Water main repair", Wide: { From: "main article", Above: 48, Height: 490 }, Narrow: { From: "main article", Above: 44, Height: 520 } },
+	{ Name: "answers", Who: "martin", IsSame: true, List: "/help", Link: "Two people to carry a sofa", Wide: { From: "main h2", Above: 24, Height: 316 }, Narrow: { From: "main h2", Above: 24, Height: 400 } },
+	{ Name: "reads", Who: "lucia", Path: "/c/lipova-12/manage/announcements", Wide: { From: "main h1", Above: 28, Height: 560 }, Narrow: { From: "main h1", Above: 28, Height: 620 } },
 	{ Name: "help", Who: "martin", List: "/help", Link: "Two people to carry a sofa", Wide: { From: "main h1", Above: 92 }, Narrow: { From: "main h1", Above: 92 } },
-	{ Name: "lost", Who: "martin", List: "/lost", Link: "Our dog ran off during the fireworks", Wide: { From: "main article", Above: 16 }, Narrow: { From: "main article p", Above: 20 } },
+	{ Name: "lost", Who: "martin", List: "/lost", Link: "Our dog ran off during the fireworks", Wide: { From: "main article", Above: 16 }, Narrow: { From: "main article p", Above: 10 } },
 	{ Name: "market", Who: "martin", Path: "/market", Wide: { From: "main article", Above: 12 }, Narrow: { From: "main article", Above: 12, Height: 560 } },
 	{ Name: "event", Who: "martin", List: "/events", Link: "Tuesday easy 5 km", Wide: { From: "main h1", Above: 48 }, Narrow: { From: "main h1", Above: 48 } },
 	{ Name: "join", Who: null, Path: "/join/LIPOVA12", Wide: { From: "main h1", Above: 48 }, Narrow: { From: "main h1", Above: 48 } },
@@ -45,7 +48,7 @@ async function Capture(Shot, Shape, Language, Theme) {
 	const Width = Shape === "Narrow" ? 390 : View.Full ? 1360 : 824;
 	const Context = await Browser.newContext({ viewport: { width: Width, height: View.Full ?? 1200 }, deviceScaleFactor: 2, colorScheme: Theme, locale: Language === "sk" ? "sk-SK" : "en-US", timezoneId: "Europe/Bratislava", reducedMotion: "reduce" });
 	await Context.addCookies([{ name: "language", value: Language, url: Base }]);
-	const Person = Shot.Who && (Language === "sk" ? "jozef" : Shot.Who);
+	const Person = Shot.Who && (Language === "sk" && !Shot.IsSame ? "jozef" : Shot.Who);
 	if (Person) {
 		const Answer = await Context.request.post(`${Base}/api/auth/sign-in/email`, { data: { email: `${Person}@demo.neighborly.test`, password: "neighborly-demo" }, headers: { origin: Base } });
 		if (!Answer.ok()) throw new Error(`Could not sign in as ${Person}. Load the demo data first.`);
@@ -62,6 +65,7 @@ async function Capture(Shot, Shape, Language, Theme) {
 	await Page.addStyleTag({ content: "nextjs-portal{display:none!important} html{scrollbar-width:none;scrollbar-gutter:auto!important}" });
 	if (Language === "sk") {
 		await Page.evaluate((Known) => {
+			for (const Item of document.querySelectorAll("main p")) if (Item.textContent.startsWith("Napísané po anglicky")) Item.remove();
 			const Keys = Object.keys(Known).sort((First, Second) => Second.length - First.length);
 			const Walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, (Node) => (Node.parentElement.closest("script, style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
 			while (Walker.nextNode()) {
@@ -113,6 +117,7 @@ async function Capture(Shot, Shape, Language, Theme) {
 	const Key = `${Shot.Name}-${Shape.toLowerCase()}-${Language}`;
 	const Image = await Page.screenshot({ clip: Clip, caret: "initial" });
 	await sharp(Image).resize({ width: Width === 390 ? 780 : Width === 824 ? 1520 : 2000 }).webp({ quality: 80 }).toFile(`public/preview/${Key}-${Theme}.webp`);
+	await sharp(Image).resize({ width: Width === 390 ? 400 : 1000 }).webp({ quality: 80 }).toFile(`public/preview/${Key}-${Theme}-small.webp`);
 	if (Theme === "light") {
 		Sizes[Key] = [Math.round(Clip.width), Math.round(Clip.height)];
 		await writeFile("src/features/site/shots.json", `${JSON.stringify(Sizes, null, "\t")}\n`);

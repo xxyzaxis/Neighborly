@@ -16,6 +16,7 @@ export default async function AboutPage() {
 		<>
 			<Wide className="site-page relative">
 				<h1 className="max-w-[10em]">{T("We want you to know the name of the person upstairs.")}</h1>
+				<div className="site-upstairs max-[1099px]:mt-10" aria-hidden><div className="site-window"><div className="site-pane site-lit"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax slice"><circle cx="50" cy="52" r="15" fill="#12332a" /><path d="M20 100c0-22 13-32 30-32s30 10 30 32Z" fill="#12332a" /></svg></div></div><div className="site-window"><div className="site-pane site-unlit" /></div><span className="is-bell">{T("Third floor: Mária")}</span><Ladder /></div>
 				<div className="mt-[clamp(2.5rem,6vw,6rem)] grid gap-x-12 gap-y-8 lg:grid-cols-12">
 					<p className="site-serif text-[clamp(1.5rem,1.1rem+1.6vw,2.5rem)] leading-[1.2]! lg:col-span-7">{T("People live closer together than ever and know less about each other. Notices hang in the entrance, chats overflow, and the ladder everyone needs is always somewhere else.")}</p>
 					<div className="space-y-4 lg:col-span-4 lg:col-start-9">
@@ -23,7 +24,7 @@ export default async function AboutPage() {
 						<p>{T("We start in Slovakia, in Slovak and English. We would rather have a few neighborhoods where it really works than many empty ones.")}</p>
 					</div>
 				</div>
-				<div className="site-about-ladder" aria-hidden><Ladder /></div>
+				
 			</Wide>
 			<Wide className="pb-10">
 				<Ledger Rows={[

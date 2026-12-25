@@ -64,6 +64,7 @@ export async function RequirePageViewer() {
 	const Current = await GetViewer();
 	if (!Current) {
 		const Path = (await headers()).get("x-path");
+		if (Path && /^\/(communities|organizations|directory)\/new(\?|$)/.test(Path)) redirect(`/register?next=${encodeURIComponent(Path)}`);
 		redirect(Path ? `/login?next=${encodeURIComponent(Path)}` : "/login");
 	}
 	return Current;

@@ -37,7 +37,7 @@
 	],
 	"lost-narrow-en": [
 		390,
-		411
+		440
 	],
 	"lost-wide-sk": [
 		824,
@@ -45,7 +45,7 @@
 	],
 	"lost-narrow-sk": [
 		390,
-		440
+		436
 	],
 	"event-wide-en": [
 		824,
@@ -142,5 +142,53 @@
 	"market-narrow-en": [
 		390,
 		478
+	],
+	"urgent-wide-en": [
+		824,
+		488
+	],
+	"urgent-narrow-en": [
+		390,
+		403
+	],
+	"urgent-wide-sk": [
+		824,
+		463
+	],
+	"urgent-narrow-sk": [
+		390,
+		508
+	],
+	"answers-wide-en": [
+		824,
+		316
+	],
+	"answers-narrow-en": [
+		390,
+		400
+	],
+	"answers-wide-sk": [
+		824,
+		316
+	],
+	"answers-narrow-sk": [
+		390,
+		378
+	],
+	"reads-wide-en": [
+		824,
+		515
+	],
+	"reads-narrow-en": [
+		390,
+		598
+	],
+	"reads-wide-sk": [
+		824,
+		515
+	],
+	"reads-narrow-sk": [
+		390,
+		560
 	]
 }

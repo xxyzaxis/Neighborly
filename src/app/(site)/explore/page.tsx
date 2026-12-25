@@ -30,7 +30,7 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 			<Wide className="pt-[clamp(1.25rem,3vw,2.5rem)]">
 				<div className="site-sign">
 					<h1 className="site-h1 max-w-[11em]">{Place ? T("Communities near {place}", { place: Place.Name }) : T("Find your neighborhood")}</h1>
-					<div className="site-sign-row"><p>{T("Open communities anyone can join. Private ones are not listed here. After you sign in, you can find their name and ask to join, or use a code from the entrance.")}</p><div className="site-sign-field" data-place-search><PlaceSearch Label={T("Your town or neighborhood")} IsLabelHidden Value={Place && { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: "" }} Kind={Kind} /></div></div>
+					<div className="site-sign-row"><p>{T("Open communities anyone can join. Private ones are not listed here. After you sign in, you can find them by name and ask to join, or use the code from the poster in your entrance.")}</p><div className="site-sign-field" data-place-search><PlaceSearch Label={T("Your town or neighborhood")} IsLabelHidden CanClear Value={Place && { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: "" }} Kind={Kind} />{Place && <Link href={Kind ? `/explore?kind=${Kind}` : "/explore"} className="site-go text-[#f7f4ea]!">{T("Show all communities")}</Link>}</div></div>
 				</div>
 			</Wide>
 			<Wide className="pb-10">

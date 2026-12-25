@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
 import { PageMeta } from "@/features/site/metadata";
-import { Onward, Press, Shot, Wide } from "@/features/site/parts";
+import { Ledger, Onward, Press, Shot, Wide } from "@/features/site/parts";
 import { CommunityPlans } from "@/lib/plans";
 import { GetT } from "@/server/i18n";
+import { IsBillingOpen } from "@/server/services/billing";
 import { FormatPrice } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -16,11 +17,12 @@ export default async function OrganizationsPage() {
 	const Specs = [
 					{ Term: T("Official announcements"), Text: T("Clearly marked, with a priority and an end date, and scheduled ahead on a paid plan. Urgent ones go right away to every phone that allows notifications. You see how many people read them and how many confirmed.") },
 					{ Term: T("Reports with a status"), Text: T("A resident reports a broken light. You review it, forward it, or close it, and everyone sees where it stands. The history stays.") },
-					{ Term: T("Verified residents"), Text: T("Put a code in each mailbox and decide whether it marks people as verified. The poster in the entrance can let people in or ask you first. Nobody has to send a document.") },
+					{ Term: T("Verified residents"), Text: T("Put a code in each mailbox and decide whether it marks people as verified. The poster code can add people right away or ask you first. Nobody has to send a document.") },
 					{ Term: T("Shared rooms and equipment"), Text: T("Bookings for the laundry, the workshop, or the hall. One slot, one name, no paper list.") },
 					{ Term: T("Several communities together"), Text: T("Post to all your buildings or districts at once. Each keeps its own members, rules, and privacy.") },
 					{ Term: T("Moderation on the record"), Text: T("Every removal has a reason, can be appealed, and is written to a log. That protects residents and you.") },
 	];
+	const [Lead, ...Rest] = Specs;
 	return (
 		<>
 			<section className="site-org-head" data-night>
@@ -30,10 +32,14 @@ export default async function OrganizationsPage() {
 				<Estate />
 			</section>
 			<Wide className="site-section">
-				<h2 className="mb-10">{T("What you get")}</h2>
-				<dl className="site-specs">{Specs.map((Row) => <div key={Row.Term}><dt>{Row.Term}</dt><dd>{Row.Text}</dd></div>)}</dl>
+				<div className="grid items-center gap-x-14 gap-y-8 min-[900px]:grid-cols-12">
+					<div className="min-[900px]:col-span-4"><h2 className="text-[clamp(1.875rem,1.4rem+1.7vw,3rem)]!">{Lead!.Term}</h2><p className="mt-5 text-muted">{Lead!.Text}</p></div>
+					<div className="site-wall is-stone min-[900px]:col-span-8"><div className="site-window"><Shot Name="reads" Alt={T("A list of announcements with how many people read and confirmed each one")} /></div></div>
+				</div>
+				<h2 className="mt-[var(--gap-section)] mb-8">{T("What else you get")}</h2>
+				<Ledger Rows={Rest} />
 			</Wide>
-			<Wide><div className="site-wall is-stone"><div className="site-window"><Shot Name="manage" Alt={T("The overview page of a community administrator")} /></div></div></Wide>
+			<Wide><div className="site-wall"><div className="site-window"><Shot Name="manage" Alt={T("The overview page of a community administrator")} /></div></div></Wide>
 			<Wide className="site-section grid gap-x-16 gap-y-8 lg:grid-cols-12">
 				<h2 className="lg:col-span-4">{T("What it does not do")}</h2>
 				<ul className="site-form lg:col-span-8">
@@ -44,12 +50,13 @@ export default async function OrganizationsPage() {
 					].map(([Term, Text]) => <li key={Term} className="first:border-t-0 first:pt-0"><i aria-hidden /><div><h3 className="text-[1.375rem]!">{Term}</h3><p className="mt-1.5 text-muted">{Text}</p></div></li>)}
 				</ul>
 			</Wide>
-			<section className="site-versus site-section"><Wide className="grid items-end gap-x-16 gap-y-8 lg:grid-cols-12">
-				<div className="lg:col-span-7"><h2 className="sr-only">{T("What it costs")}</h2><p className="site-sum">{FormatPrice(CommunityPlans.organization.MonthCents!, T.Language)}</p></div>
-				<div className="max-w-prose space-y-3 lg:col-span-5">
-					<p>{T("One building can start free. The Organization plan for several communities is {price} a month. For towns we agree on the scope first and then on the price.", { price: FormatPrice(CommunityPlans.organization.MonthCents!, T.Language) })}</p>
-					<Onward Href="/pricing">{T("Compare plans")}</Onward>
+			<section className="site-versus site-section"><Wide>
+				<h2 className="sr-only">{T("What it costs")}</h2>
+				<div className="site-pair-price">
+					<div><p className="site-sum mt-0! max-w-none!">{FormatPrice(0, T.Language)}</p><p>{T("One building can start free.")}</p></div>
+					<div><p className="site-sum mt-0! max-w-none!">{FormatPrice(CommunityPlans.organization.MonthCents!, T.Language)}</p><p>{T("a month for all your communities together. For towns we agree on the scope first and then on the price.")}</p>{!IsBillingOpen() && <p className="text-sm text-muted">{T("Planned price. Paid plans are not on sale yet.")}</p>}</div>
 				</div>
+				<Onward Href="/pricing" className="mt-6">{T("Compare plans")}</Onward>
 			</Wide></section>
 		</>
 	);

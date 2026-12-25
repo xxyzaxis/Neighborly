@@ -101,7 +101,7 @@ export const Community: Record<string, string> = {
 	"Only the people who run a community can add documents.": "Dokumenty môžu pridávať len ľudia, ktorí vedú komunitu.",
 	"Only you and the people who run the community see this. Ask them if it is wrong.": "Vidíte to len vy a ľudia, ktorí vedú komunitu. Ak údaj nesedí, napíšte im.",
 	"Only you and the people who run the community see this. It lets them write to one entrance only.": "Uvidíte to len vy a ľudia, ktorí vedú komunitu. Vďaka tomu môžu napísať iba jednému vchodu.",
-	"Open communities anyone can join. Private ones are not listed here. After you sign in, you can find their name and ask to join, or use a code from the entrance.": "Otvorené komunity, do ktorých sa môže pridať každý. Súkromné tu nie sú. Po prihlásení nájdete ich názov a môžete požiadať o vstup alebo použiť kód od vchodu.",
+	"Open communities anyone can join. Private ones are not listed here. After you sign in, you can find them by name and ask to join, or use the code from the poster in your entrance.": "Tu sú otvorené komunity, do ktorých sa môže pridať každý. Súkromné tu nenájdete. Po prihlásení ich môžete vyhľadať podľa názvu a požiadať o vstup, alebo použiť kód z plagátu vo vchode.",
 	"Open the link we sent you and you are in. Nobody has to approve you again.": "Otvorte odkaz, ktorý sme vám poslali, a ste vnútri. Nikto vás už nemusí schvaľovať.",
 	"Open the link we sent you and you are in. Until then you do not see the members or their posts, because this community is private.": "Otvorte odkaz, ktorý sme vám poslali, a ste vnútri. Dovtedy nevidíte členov ani ich príspevky, pretože komunita je súkromná.",
 	"Open the link we sent you and you are in:": "Otvorte odkaz, ktorý sme vám poslali, a ste vnútri:",

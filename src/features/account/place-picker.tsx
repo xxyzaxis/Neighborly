@@ -16,7 +16,7 @@ export function DescribePlace(Place: PlaceOption) {
 	return [Place.PostalCode, Place.Region && Place.Region !== Place.Name ? Place.Region : ""].filter(Boolean).join(", ");
 }
 
-export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceOption | null; OnChange: (Place: PlaceOption | null) => void; CanLocate?: boolean; HasAutoFocus?: boolean; IsLabelHidden?: boolean; Error?: string | null; Size?: "md" | "lg" }) {
+export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceOption | null; OnChange: (Place: PlaceOption | null) => void; CanLocate?: boolean; HasAutoFocus?: boolean; IsLabelHidden?: boolean; Error?: string | null; Size?: "md" | "lg"; OnEmpty?: () => void }) {
 	const T = useT();
 	const Id = useId();
 	const { Run, IsWorking } = useAction();
@@ -38,6 +38,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 		if (Value.trim().length < 2) {
 			SetOptions(null);
 			SetIsOpen(false);
+			if (Value.trim().length === 0) Props.OnEmpty?.();
 			return;
 		}
 		Timer.current = setTimeout(async () => {
@@ -143,7 +144,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					}}
 					onBlur={Leave}
 					onKeyDown={OnKeyDown}
-					className={Cx("w-full rounded-md border border-line-strong/55 bg-surface pr-3 pl-10 placeholder:text-muted/80 hover:border-line-strong focus-visible:outline-offset-0 aria-invalid:border-danger", Props.Size === "lg" ? "h-12 text-base" : "h-10 pointer-coarse:h-11")}
+					className={Cx("w-full rounded-md border border-line-strong/55 bg-surface pr-3 pl-10 text-ellipsis placeholder:text-muted/80 hover:border-line-strong focus-visible:outline-offset-0 aria-invalid:border-danger", Props.Size === "lg" ? "h-12 text-base" : "h-10 pointer-coarse:h-11")}
 				/>
 				{IsOpen && Options && (
 					<ul id={`${Id}-list`} role="listbox" aria-label={Props.Label} className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 animate-rise overflow-y-auto rounded-lg border border-line bg-surface p-1 shadow-float">

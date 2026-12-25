@@ -2,7 +2,7 @@
 
 import { Check, Minus, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { useT } from "@/i18n/client";
 import { BusinessPlans, CommunityPlans, type CommunityEntitlements, type CommunityPlan } from "@/lib/plans";
@@ -12,7 +12,7 @@ import { FormatPrice } from "@/ui/time";
 
 const Shown: CommunityPlan[] = ["free", "pro", "plus", "organization", "municipal"];
 
-export function Pricing(Props: { StartHref: string }) {
+export function Pricing(Props: { StartHref: string; IsOpen: boolean }) {
 	const T = useT();
 	const [IsYearly, SetIsYearly] = useState(false);
 	const Price = (Plan: { MonthCents: number | null; YearCents: number | null }) => {
@@ -34,18 +34,20 @@ export function Pricing(Props: { StartHref: string }) {
 		[T("Several communities under one organization"), "LinkedCommunities"],
 	];
 	const Say = (Value: number | boolean) => (typeof Value === "number" ? T("up to {n}", { n: Value }) : Value ? <Check className="size-[18px] text-brand" role="img" aria-label={T("Included")} /> : <Minus className="size-4 text-line-strong/60" role="img" aria-label={T("Not included")} />);
-	const Points = (Key: CommunityPlan) => Rows.filter(([, Name]) => CommunityPlans[Key].Entitlements[Name]).map(([Label, Name]) => <li key={Name}><Check className="size-4 text-brand" aria-hidden /><span>{Label}{typeof CommunityPlans[Key].Entitlements[Name] === "number" && <span className="text-muted">, {Say(CommunityPlans[Key].Entitlements[Name])}</span>}</span></li>);
-	const Card = (Key: CommunityPlan, Text: ReactNode, IsMain = false) => {
+	const Row = (Key: CommunityPlan, After: CommunityPlan | null, Text: string) => {
 		const { Amount, Note } = Price(CommunityPlans[Key]);
+		const [Own, Before] = [CommunityPlans[Key].Entitlements, After && CommunityPlans[After].Entitlements];
+		const Adds = Rows.filter(([, Name]) => Own[Name] === true && !Before?.[Name]).map(([Label]) => Label);
 		return (
-			<section className={Cx("site-plan", IsMain && "is-main")} data-night={IsMain || undefined}>
-				<h3>{CommunityPlans[Key].Name}</h3>
-				<p className="mt-1.5 text-[0.9688rem] text-muted">{Text}</p>
-				<p className={Cx("is-price", CommunityPlans[Key].MonthCents === null && "is-words")}>{Amount}</p>
-				<p className="mt-1.5 text-sm text-muted">{Note}</p>
-				<ul>{Points(Key)}</ul>
-				<Start Plan={Key} Href={Props.StartHref} IsMain={IsMain} />
-			</section>
+			<li key={Key}>
+				<div><h3>{CommunityPlans[Key].Name}</h3><p className="mt-1 text-[0.9688rem] text-muted">{T(CommunityPlans[Key].Audience)}</p></div>
+				<div className="is-adds">
+					<p>{Text}</p>
+					{Before && <p className="mt-2.5"><strong>{T("Everything in {plan}", { plan: CommunityPlans[After!].Name })}</strong>{Adds.length > 0 && <>, {T("plus:")} {Adds.join(" · ")}</>}</p>}
+					<p className="mt-2.5 text-sm">{T("Up to {admins} administrators and {moderators} moderators", { admins: Own.Admins, moderators: Own.Moderators })}</p>
+				</div>
+				<div className="is-cost"><p className={Cx("is-price", CommunityPlans[Key].MonthCents === null && "is-words")}>{Amount}</p><p className="mt-1.5 mb-3 text-sm text-muted">{Note}</p><Start Plan={Key} Href={Props.StartHref} IsOpen={Props.IsOpen} /></div>
+			</li>
 		);
 	};
 	return (
@@ -57,20 +59,17 @@ export function Pricing(Props: { StartHref: string }) {
 				</div>
 			</div>
 			<p className="mt-4 max-w-prose text-muted">{T("Everything residents use every day is in every plan, the free one too: posts, events, marketplace, help, messages, polls, issue reports, and official announcements.")}</p>
-			<div className="site-plans is-three">
-				{Card("free", T("Your building or street runs itself, with read counts, reports, events, and polls."))}
-				{Card("pro", T("When you want to book the laundry, schedule notices, invite from a list, or export records for a meeting."), true)}
-				{Card("plus", T("The same tools for more administrators, with priority support."))}
-			</div>
-
-			<h2 className="mt-[var(--gap-section)] text-[clamp(1.875rem,1.3rem+2vw,3rem)]!">{T("For several buildings, or a whole town")}</h2>
-			<div className="site-plans is-two">
-				{Card("organization", T("One Organization plan covers every community you link, however many. One announcement goes to all of them, and the buildings need no plan of their own."), true)}
-				{Card("municipal", T("We agree on the scope first and then on the price."))}
-			</div>
+			<ul className="site-tariff">
+				{Row("free", null, T("Your building or street runs itself, with read counts, reports, events, and polls."))}
+				{Row("pro", "free", T("When you want to book the laundry, schedule notices, invite from a list, or export records for a meeting."))}
+				{Row("plus", "pro", T("The same tools for more administrators, with priority support."))}
+				{Row("organization", "plus", T("One Organization plan covers every community you link, however many. One announcement goes to all of them, and the buildings need no plan of their own."))}
+				{Row("municipal", "organization", T("We agree on the scope first and then on the price."))}
+			</ul>
 
 			<details className="site-compare">
 				<summary>{T("Compare every plan line by line")}<Plus className="size-5" aria-hidden /></summary>
+				<p className="pb-3 text-sm text-muted min-[900px]:hidden">{T("Swipe sideways to see more plans.")}</p>
 				<div className="overflow-x-auto pb-6" tabIndex={0} role="region" aria-label={T("Community plans compared")}>
 					<table>
 						<caption className="sr-only">{T("Community plans compared")}</caption>
@@ -80,7 +79,7 @@ export function Pricing(Props: { StartHref: string }) {
 				</div>
 			</details>
 
-			<div className="mt-[var(--gap-section)]">
+			<div id="business" className="mt-[var(--gap-section)] scroll-mt-24">
 				<div className="site-awning" aria-hidden />
 				<div className="bg-sunken p-[clamp(1.25rem,4vw,3.5rem)]">
 					<h2>{T("For local businesses")}</h2>
@@ -88,23 +87,26 @@ export function Pricing(Props: { StartHref: string }) {
 						{(["business_free", "business_pro"] as const).map((Key) => {
 							const Plan = BusinessPlans[Key];
 							const { Amount, Note } = Price(Plan);
-							const Lines = [T("Page in the directory with hours, contacts, and reviews"), T("Up to {n} photos in the gallery", { n: Plan.Entitlements.GalleryImages }), T("Up to {n} services with prices", { n: Plan.Entitlements.Services }), Plan.Entitlements.Updates && T("News for people nearby"), Plan.Entitlements.Analytics && T("How many people viewed and contacted you"), Plan.Entitlements.Featured && T("Labeled featured place in the directory")].filter(Boolean);
+							const Lines = [T("Page in the directory with hours, contacts, and reviews"), T.Count(Plan.Entitlements.GalleryImages, "Up to {n} photo in the gallery", "Up to {n} photos in the gallery"), T.Count(Plan.Entitlements.Services, "Up to {n} service with prices", "Up to {n} services with prices"), Plan.Entitlements.Updates && T("News for people nearby"), Plan.Entitlements.Analytics && T("How many people viewed and contacted you"), Plan.Entitlements.Featured && T("Labeled featured place in the directory")].filter(Boolean);
 							return (
 								<section key={Key} className="border-t-[3px] border-ink pt-4">
-									<div className="flex items-baseline justify-between gap-4"><h3>{Key === "business_free" ? T(Plan.Name) : Plan.Name}</h3><p className="text-right"><span className="site-serif text-[2rem] [font-variant-numeric:lining-nums]">{Amount}</span> <span className="block text-sm text-muted">{Note}</span></p></div>
+									<div className="flex flex-wrap items-baseline justify-between gap-x-4"><h3>{Key === "business_free" ? T(Plan.Name) : Plan.Name}</h3><p className="min-[560px]:text-right"><span className="site-serif text-[2rem] [font-variant-numeric:lining-nums]">{Amount}</span> <span className="block text-sm text-muted">{Note}</span></p></div>
 									<ul className="mt-5 space-y-2">{Lines.map((Line) => <li key={String(Line)} className="flex gap-2.5"><Check className="mt-1 size-4 shrink-0 text-brand" aria-hidden />{Line}</li>)}</ul>
 								</section>
 							);
 						})}
 					</div>
+					<Link href="/directory/new" className="site-press mt-9">{T("Add your business")}</Link>
 				</div>
 			</div>
 		</>
 	);
 }
 
-function Start(Props: { Plan: CommunityPlan; Href: string; IsMain: boolean }) {
+function Start(Props: { Plan: CommunityPlan; Href: string; IsOpen: boolean }) {
 	const T = useT();
-	const Href = Props.Plan === "municipal" ? "/support?topic=organization" : Props.Plan === "organization" ? "/organizations/new" : Props.Href;
-	return <Link href={Href} className={Cx("mt-auto", Props.IsMain ? "site-press site-press-lamp" : Props.Plan === "free" ? "site-press" : "site-go self-start")}>{Props.Plan === "municipal" ? T("Write to us") : Props.Plan === "free" ? T("Start for free") : T("Start")}</Link>;
+	if (Props.Plan === "free") return <Link href={Props.Href} className="site-press">{T("Start for free")}</Link>;
+	if (Props.Plan === "municipal") return <Link href="/support?topic=organization" className="site-go">{T("Write to us")}</Link>;
+	if (Props.Plan === "organization") return <Link href="/organizations/new" className="site-go">{T("Set up an organization")}</Link>;
+	return Props.IsOpen ? <Link href={Props.Href} className="site-go">{T("Start")}</Link> : <p className="text-sm text-muted">{T("Start free now, add it once it is on sale")}</p>;
 }

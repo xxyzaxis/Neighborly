@@ -26,7 +26,7 @@ export default async function PricingPage() {
 			</Wide>
 			<Wide className="pb-10">
 				{!IsBillingOpen() && <Notice Tone="amber" className="mb-10" Title={T("Paid plans are not on sale yet")}>{T("The prices below are what we plan to charge. The free plan works now.")}</Notice>}
-				<Pricing StartHref="/communities/new" />
+				<Pricing StartHref="/communities/new" IsOpen={IsBillingOpen()} />
 				<p className="mt-8 max-w-prose text-sm text-muted">{T("Prices are in euros and include VAT where it applies. The exact amount and tax are shown before you pay. Payments are handled by Stripe.")}</p>
 				<h2 className="mt-[var(--gap-section)] mb-8">{T("Before you ask")}</h2>
 				<Ledger Rows={[

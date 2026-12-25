@@ -110,7 +110,7 @@ export function LoginForm(Props: { Next: string; Socials: Socials; HasFailed: bo
 	);
 }
 
-export function RegisterForm(Props: { Next: string; Socials: Socials; Invited: { Name: string; NeedsApproval: boolean } | null }) {
+export function RegisterForm(Props: { Next: string; Goal: string | null; IsDemo: boolean; Socials: Socials; Invited: { Name: string; NeedsApproval: boolean } | null }) {
 	const T = useT();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
 	const [Done, SetDone] = useState<{ Email: string; DemoLink: string | null } | null>(null);
@@ -153,6 +153,9 @@ export function RegisterForm(Props: { Next: string; Socials: Socials; Invited: {
 		<>
 			<h1 className="text-3xl">{T("Create an account")}</h1>
 			<p className="mt-2 mb-7 text-muted">{T("Already have one?")} <Link href={WithNext("/login", Props.Next)} className="font-medium text-brand-ink underline underline-offset-2">{T("Sign in")}</Link></p>
+			{Props.IsDemo && <Notice Tone="amber" className="mb-5">{T("Demo version. Do not enter real details, everything is erased from time to time.")}</Notice>}
+			{Props.Goal && <Notice Tone="brand" className="mb-5">{Props.Goal}</Notice>}
+			{!Props.Invited && !Props.Goal && <p className="mb-5 text-muted">{T("Have a code from a poster?")} <Link href="/join" className="font-medium text-brand-ink underline underline-offset-2">{T("Enter it here")}</Link></p>}
 			{Props.Invited && <Notice Tone="brand" className="mb-5" Title={T("You are joining {name}", { name: Props.Invited.Name })}>{T("We keep your invitation. You join as soon as your email is confirmed.")}</Notice>}
 			<SocialButtons Socials={Props.Socials} Next={Props.Next} />
 			<form method="post" onSubmit={Submit} className="space-y-4">

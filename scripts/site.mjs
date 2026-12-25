@@ -8,8 +8,8 @@ const Host = process.env.SITE_URL ?? "https://neighborly-app.pages.dev";
 const Out = path.resolve("dist/site");
 const Pages = ["/", "/how-it-works", "/for-organizations", "/for-business", "/pricing", "/faq", "/about", "/guidelines", "/privacy", "/terms", "/cookies"];
 const Words = {
-	en: { Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
-	sk: { Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
+	en: { Banner: "This is a preview of the website. Neighborly is not open for sign-up yet.", Title: "Neighborly is not open yet", Text: "You are looking at a preview of the website. Accounts, communities, and support are not available here yet.", Back: "Back to the homepage", Works: "The free plan works now.", Look: "See how it would go in your building", Until: "Sign-up is not open yet. Until it is, this is how Neighborly works from the first minute.", Open: "Open menu", Close: "Close menu" },
+	sk: { Banner: "Toto je ukážka webu. Registrácia do Neighborly ešte nie je otvorená.", Title: "Neighborly ešte nie je otvorené", Text: "Pozeráte si ukážku webu. Účty, komunity a podpora tu zatiaľ nie sú dostupné.", Back: "Späť na úvodnú stránku", Works: "Bezplatný balík funguje už teraz.", Look: "Pozrite si, ako by to fungovalo vo vašom dome", Until: "Registrácia ešte nie je otvorená. Zatiaľ si pozrite, ako Neighborly funguje od prvej minúty.", Open: "Otvoriť ponuku", Close: "Zavrieť ponuku" },
 };
 
 rmSync(Out, { recursive: true, force: true });
@@ -56,7 +56,7 @@ async function Render(Language) {
 		}
 		const { Html, Found } = await Page.evaluate(({ Route, Language, Prefix, Pages, Words, Host, Base }) => {
 			const Local = (Path) => `${Prefix}${Path === "/" ? "/" : Path}`;
-			document.querySelectorAll("script, link[rel=preload], link[rel=modulepreload], link[rel=manifest], next-route-announcer, template").forEach((Item) => Item.remove());
+			document.querySelectorAll("script, link[rel=preload]:not([as=font]), link[rel=modulepreload], link[rel=manifest], next-route-announcer, template").forEach((Item) => Item.remove());
 			document.documentElement.removeAttribute("data-theme");
 			if (Route === "/soon") {
 				document.title = `${Words.Title} | Neighborly`;
@@ -65,12 +65,14 @@ async function Render(Language) {
 				document.querySelector("main p").textContent = Words.Text;
 				Object.assign(document.querySelector("main a"), { textContent: Words.Back, href: "/" });
 			}
-			const Bar = document.querySelector("header [aria-controls=site-menu]");
+			document.querySelector("[data-demo-banner]")?.remove();
+			const Bar = document.querySelector("header .site-menu-button");
+			Bar.setAttribute("aria-controls", "site-menu");
 			const Menu = document.createElement("nav");
 			Menu.id = "site-menu";
 			Menu.hidden = true;
 			Menu.setAttribute("aria-label", document.querySelector("header nav").getAttribute("aria-label"));
-			Menu.className = "site-menu lg:hidden";
+			Menu.className = "site-menu";
 			document.querySelectorAll("header nav a[href='/explore'], footer li:has(a[href='/explore'])").forEach((Item) => Item.remove());
 			const Faq = document.querySelector("footer a[href='/faq']");
 			for (const Link of [...document.querySelectorAll("header nav a"), Faq]) {
@@ -117,6 +119,8 @@ async function Render(Language) {
 				const [, Path, Rest] = /^([^?#]*)(.*)$/.exec(Link.getAttribute("href"));
 				Link.setAttribute("href", Pages.includes(Path) ? Local(Path) + (Rest.startsWith("#") ? Rest : "") : Local("/soon"));
 			});
+			for (const Item of document.querySelectorAll("main div, main p")) if (Item.childElementCount === 0 && Item.textContent.endsWith(Words.Works)) Item.textContent = Item.textContent.slice(0, -Words.Works.length).trim();
+			Bar.append(Object.assign(document.createElement("span"), { innerHTML: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>' }));
 			const Banner = document.createElement("p");
 			Banner.className = "site-banner";
 			Banner.textContent = Words.Banner;
