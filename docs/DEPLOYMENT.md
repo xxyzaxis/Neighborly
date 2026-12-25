@@ -105,3 +105,6 @@ Prices are stored as VAT inclusive, so the price on the page is the price people
 
 - Uploaded images are on a local folder. Several servers need a shared volume.
 - Errors are kept in the database and shown in `/platform/health`. Nothing pages anyone. Point an uptime monitor at `/api/health`.
+
+## Public website only (static, free)
+`npm run site` renders the public pages of a running server (`BASE_URL`, default http://localhost:3000) into `dist/site` for the address in `SITE_URL`: English at `/`, Slovak under `/sk/`, without accounts, cookies, or a server. Links that need the app lead to a page that says it is not open yet. Upload the folder to Cloudflare Pages.
