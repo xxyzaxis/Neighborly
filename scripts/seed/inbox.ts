@@ -25,7 +25,7 @@ export async function Seed(Shared: Context) {
 	const [Cafe] = await Db.select().from(Tables.Businesses).where(eq(Tables.Businesses.OwnerId, People.eva)).limit(1);
 
 	async function Talk(First: string, Second: string, Lines: Line[], Options: { Link?: Partial<typeof Tables.Conversations.$inferInsert>; ReadByFirst?: number; ReadBySecond?: number; IsRequest?: boolean } = {}) {
-		const [Room] = await Db.insert(Tables.Conversations).values({ PairKey: [First, Second].sort().join(":"), ...Options.Link, LastMessageAt: Moment(Lines.at(-1)![2]), CreatedAt: Moment(Lines[0]![2]) }).returning();
+		const [Room] = await Db.insert(Tables.Conversations).values({ PairKey: [...[First, Second].sort(), ...Object.entries(Options.Link ?? {}).flatMap(([Name, Id]) => (Id ? [Name, String(Id)] : []))].join(":"), ...Options.Link, LastMessageAt: Moment(Lines.at(-1)![2]), CreatedAt: Moment(Lines[0]![2]) }).returning();
 		await Db.insert(Tables.ConversationMembers).values([
 			{ ConversationId: Room!.Id, UserId: First, LastReadAt: Moment(Lines[(Options.ReadByFirst ?? Lines.length) - 1]![2]) },
 			{ ConversationId: Room!.Id, UserId: Second, LastReadAt: Options.IsRequest ? null : Moment(Lines[(Options.ReadBySecond ?? Lines.length) - 1]![2]), State: Options.IsRequest ? "request" : "accepted" },

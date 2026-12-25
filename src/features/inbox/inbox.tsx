@@ -53,6 +53,9 @@ export function Inbox(Props: { Initial: ConversationPage; children: ReactNode })
 	useEffect(() => {
 		if (Page.Filter !== Filter) void Load(Filter);
 	}, [Filter]);
+	useEffect(() => {
+		if (OpenId && !Page.Items.some((Item) => Item.Id === OpenId)) void Load();
+	}, [OpenId]);
 	const LoadMore = async () => {
 		SetIsLoadingMore(true);
 		const More = await Fetch<ConversationPage>(Address(Filter, Page.Next!));
@@ -72,7 +75,7 @@ export function Inbox(Props: { Initial: ConversationPage; children: ReactNode })
 				<section aria-label={T("Conversations")} className={Cx("lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line", OpenId && "max-lg:hidden")}>
 					<header className="lg:px-5 lg:pt-7">
 						<h1 className="text-2xl">{T("Messages")}</h1>
-						<div role="group" aria-label={T("Show")} className="-mx-4 mt-3 flex gap-5 border-b border-line px-4 lg:-mx-5 lg:px-5">
+						<div role="group" aria-label={T("Show")} className="-mx-4 mt-3 flex flex-wrap gap-x-5 border-b border-line px-4 lg:-mx-5 lg:px-5">
 							{Filters.map((Item) => (
 								<button key={Item.Value} type="button" aria-pressed={Item.Value === Filter} onClick={() => Choose(Item.Value)} className={Cx("-mb-px flex h-11 items-center gap-1.5 border-b-2 text-sm font-medium transition-colors", Item.Value === Filter ? "border-brand text-ink" : "border-transparent text-muted hover:text-ink")}>
 									{Item.Label}

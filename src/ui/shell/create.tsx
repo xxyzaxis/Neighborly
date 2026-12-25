@@ -6,9 +6,13 @@ import Link from "next/link";
 import { useT } from "@/i18n/client";
 
 import { Dialog } from "../dialog";
+import { useShell } from "./place";
 
 export function CreateDialog(Props: { IsOpen: boolean; OnClose: () => void }) {
 	const T = useT();
+	const { Communities, PageId } = useShell();
+	const Page = Communities.find((Item) => Item.Id === PageId);
+	const HrefOf = (Href: string) => (!Page || (Href.endsWith("kind=announcement") && !Page.CanManage) ? Href : `${Href}${Href.includes("?") ? "&" : "?"}community=${Page.Id}`);
 	const Groups = [
 		{
 			Heading: T("Share with neighbors"),
@@ -33,12 +37,12 @@ export function CreateDialog(Props: { IsOpen: boolean; OnClose: () => void }) {
 			Items: [
 				{ Icon: PawPrint, Label: T("Lost or found"), Hint: T("Pets, keys, anything"), Href: "/lost/new" },
 				{ Icon: TriangleAlert, Label: T("Report an issue"), Hint: T("Broken light, pothole"), Href: "/issues/new" },
-				{ Icon: Megaphone, Label: T("Official announcement"), Hint: T("For administrators"), Href: "/create?kind=announcement" },
+				...(Communities.some((Item) => Item.CanManage) ? [{ Icon: Megaphone, Label: T("Official announcement"), Hint: T("Everyone gets a notification"), Href: "/create?kind=announcement" }] : []),
 			],
 		},
 	];
 	return (
-		<Dialog IsOpen={Props.IsOpen} OnClose={Props.OnClose} Title={T("What would you like to do?")} Size="lg">
+		<Dialog IsOpen={Props.IsOpen} OnClose={Props.OnClose} Title={T("What would you like to do?")} Description={Page && Communities.length > 1 ? T("For {name}. You can change that on the next page.", { name: Page.Name }) : undefined} Size="lg">
 			<div className="space-y-5">
 				{Groups.map((Group) => (
 					<section key={Group.Heading}>
@@ -46,7 +50,7 @@ export function CreateDialog(Props: { IsOpen: boolean; OnClose: () => void }) {
 						<ul className="-mx-2 grid sm:grid-cols-2">
 							{Group.Items.map((Item) => (
 								<li key={Item.Href}>
-									<Link href={Item.Href} onClick={Props.OnClose} className="flex min-h-14 items-center gap-3 rounded-md px-2 py-2 hover:bg-hover">
+									<Link href={HrefOf(Item.Href)} onClick={Props.OnClose} className="flex min-h-14 items-center gap-3 rounded-md px-2 py-2 hover:bg-hover">
 										<Item.Icon className="size-5 shrink-0 text-brand" aria-hidden />
 										<span><span className="block font-medium">{Item.Label}</span><span className="block text-sm text-muted">{Item.Hint}</span></span>
 									</Link>

@@ -165,7 +165,8 @@ export async function BookSlot(Actor: Viewer, Id: string, StartsAt: string) {
 	});
 }
 
-export async function CancelBooking(Actor: Viewer, BookingId: string) {
+export async function CancelBooking(Actor: Viewer, BookingId: string, Reason = "") {
+	const Note = z.string().trim().max(300, "This text is too long. Shorten it a little.").parse(Reason);
 	const Missing = new AppError("This booking no longer exists.", "not_found");
 	if (!z.uuid().safeParse(BookingId).success) throw Missing;
 	const [Row] = await Db.select({ Booking: Tables.FacilityBookings, Facility: Tables.Facilities }).from(Tables.FacilityBookings).innerJoin(Tables.Facilities, eq(Tables.Facilities.Id, Tables.FacilityBookings.FacilityId)).where(eq(Tables.FacilityBookings.Id, BookingId));
@@ -178,7 +179,9 @@ export async function CancelBooking(Actor: Viewer, BookingId: string) {
 		const Dropped = await Connection.update(Tables.FacilityBookings).set({ CancelledAt: new Date() }).where(and(eq(Tables.FacilityBookings.Id, BookingId), isNull(Tables.FacilityBookings.CancelledAt), sql`${Tables.FacilityBookings.StartsAt} > now()`)).returning({ Id: Tables.FacilityBookings.Id });
 		if (Dropped.length === 0) throw new AppError("This booking has already started or was cancelled.", "conflict");
 		if (IsMine) return;
-		await Notify([Row.Booking.UserId], { Kind: "event", Template: "An administrator cancelled your booking of {title}. Contact them if you have questions.", Params: { title: Row.Facility.Name }, Href: `/facilities/${Row.Facility.Id}`, CommunityId: Row.Facility.CommunityId, Priority: "important" }, Connection);
-		await Audit(Actor.Id, "facility.cancel_booking", { CommunityId: Row.Facility.CommunityId, TargetType: "booking", TargetId: BookingId }, Connection);
+		const [Person] = await Connection.select({ Language: Tables.Profiles.Language }).from(Tables.Profiles).where(eq(Tables.Profiles.UserId, Row.Booking.UserId));
+		const When = new Intl.DateTimeFormat(Person?.Language === "sk" ? "sk-SK" : "en-US", { timeZone: Zone, weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }).formatRange(Row.Booking.StartsAt, Row.Booking.EndsAt);
+		await Notify([Row.Booking.UserId], { Kind: "event", Template: Note ? "An administrator cancelled your booking of {title} ({when}). Reason: {reason}" : "An administrator cancelled your booking of {title} ({when}). Contact them if you have questions.", Params: { title: Row.Facility.Name, when: When, reason: Note }, Href: `/facilities/${Row.Facility.Id}`, CommunityId: Row.Facility.CommunityId, Priority: "important" }, Connection);
+		await Audit(Actor.Id, "facility.cancel_booking", { CommunityId: Row.Facility.CommunityId, TargetType: "booking", TargetId: BookingId, Data: { Reason: Note } }, Connection);
 	});
 }

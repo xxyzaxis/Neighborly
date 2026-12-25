@@ -15,15 +15,22 @@ const Sections: Section[] = [
 	{ Name: "profile", Order: "user_id", Query: (Id) => sql`select p.*, l.name as place_name, l.region as place_region, l.postal_code as place_postal_code from profiles p left join places l on l.id = p.place_id where p.user_id = ${Id}` },
 	{ Name: "signInMethods", Order: "id", Query: (Id) => sql`select id, provider_id, account_id, scope, created_at from account where user_id = ${Id}` },
 	{ Name: "devices", Order: "id", Query: (Id) => sql`select id, ip_address, user_agent, created_at, updated_at, expires_at from session where user_id = ${Id}` },
-	{ Name: "memberships", Order: "community_id", Query: (Id) => sql`select m.community_id, c.name as community, m.role, m.status, m.request_note, m.verified_at, m.verified_method, m.restricted_until, m.muted, m.created_at from memberships m join communities c on c.id = m.community_id where m.user_id = ${Id}` },
+	{ Name: "memberships", Order: "community_id", Query: (Id) => sql`select m.community_id, c.name as community, m.role, m.status, m.flat, m.entrance, m.request_note, m.verified_at, m.verified_method, m.flat, m.entrance, m.restricted_until, m.muted, m.created_at from memberships m join communities c on c.id = m.community_id where m.user_id = ${Id}` },
+	{ Name: "communitiesYouLeft", Order: "community_id", Query: (Id) => sql`select f.community_id, c.name as community, f.kind, f.ended_at from former_members f join communities c on c.id = f.community_id where f.user_id = ${Id}` },
 	{ Name: "organizations", Order: "organization_id", Query: (Id) => sql`select m.organization_id, g.name as organization, m.role, m.created_at from organization_members m join organizations g on g.id = m.organization_id where m.user_id = ${Id}` },
 	{ Name: "invitationsCreated", Order: "id", Query: (Id) => sql`select id, code, community_id, label, email, max_uses, uses, expires_at, revoked_at, created_at from invitations where created_by = ${Id}` },
-	{ Name: "posts", Order: "id", Query: (Id) => sql`select p.id, c.name as community, p.category, p.title, p.body, p.area, p.is_official, p.publish_at, p.edited_at, p.deleted_at, p.removed_at, p.created_at, (select array_agg(media_id) from post_media x where x.post_id = p.id) as photos from posts p join communities c on c.id = p.community_id where p.author_id = ${Id}` },
+	{ Name: "posts", Order: "id", Query: (Id) => sql`select p.id, c.name as community, p.category, p.title, p.body, p.area, p.is_official, p.publish_at, p.edited_at, p.deleted_at, p.removed_at, p.created_at, (select array_agg(media_id) from post_media x where x.post_id = p.id) as photos, (select array_agg(media_id) from post_documents x where x.post_id = p.id) as documents from posts p join communities c on c.id = p.community_id where p.author_id = ${Id}` },
+	{ Name: "postVersions", Order: "id", Query: (Id) => sql`select id, post_id, title, body, is_important, created_at from post_revisions where editor_id = ${Id}` },
 	{ Name: "comments", Order: "id", Query: (Id) => sql`select id, post_id, parent_id, body, edited_at, deleted_at, removed_at, created_at from comments where author_id = ${Id}` },
 	{ Name: "reactions", Order: "post_id", Query: (Id) => sql`select post_id, kind, created_at from reactions where user_id = ${Id}` },
 	{ Name: "helpfulVotes", Order: "comment_id", Query: (Id) => sql`select comment_id from comment_helpfuls where user_id = ${Id}` },
 	{ Name: "followedPosts", Order: "post_id", Query: (Id) => sql`select post_id, created_at from post_follows where user_id = ${Id}` },
+	{ Name: "dismissedNotices", Order: "created_at", Query: (Id) => sql`select post_id, created_at from dismissed_notices where user_id = ${Id}` },
 	{ Name: "hiddenPosts", Order: "post_id", Query: (Id) => sql`select post_id from hidden_posts where user_id = ${Id}` },
+	{ Name: "dismissedNotices", Order: "post_id", Query: (Id) => sql`select * from dismissed_notices where user_id = ${Id}` },
+	{ Name: "hiddenAdverts", Order: "sponsorship_id", Query: (Id) => sql`select * from hidden_sponsorships where user_id = ${Id}` },
+	{ Name: "hiddenBusinessNews", Order: "business_id", Query: (Id) => sql`select * from hidden_business_news where user_id = ${Id}` },
+	{ Name: "calendarFeed", Order: "created_at", Query: (Id) => sql`select created_at from calendar_feeds where user_id = ${Id}` },
 	{ Name: "announcementReads", Order: "post_id", Query: (Id) => sql`select post_id, read_at, acknowledged_at from announcement_reads where user_id = ${Id}` },
 	{ Name: "savedItems", Order: "id", Query: (Id) => sql`select id, post_id, event_id, listing_id, business_id, created_at from saved_items where user_id = ${Id}` },
 	{ Name: "eventsOrganized", Order: "id", Query: (Id) => sql`select id, community_id, title, description, category, starts_at, ends_at, venue, capacity, visibility, recurrence, cancelled_at, created_at from events where organizer_id = ${Id}` },
@@ -34,6 +41,7 @@ const Sections: Section[] = [
 	{ Name: "helpResponses", Order: "id", Query: (Id) => sql`select id, help_request_id, message, accepted_at, withdrawn_at, created_at from help_responses where user_id = ${Id}` },
 	{ Name: "pollVotes", Order: "option_id", Query: (Id) => sql`select v.option_id, p.question, o.label as answer, v.created_at from poll_votes v join polls p on p.id = v.poll_id join poll_options o on o.id = v.option_id where v.user_id = ${Id}` },
 	{ Name: "issueReports", Order: "id", Query: (Id) => sql`select id, community_id, title, description, category, location, status, created_at from issues where reporter_id = ${Id}` },
+	{ Name: "issueUpdates", Order: "id", Query: (Id) => sql`select id, issue_id, status, note, created_at from issue_updates where actor_id = ${Id}` },
 	{ Name: "lostAndFound", Order: "id", Query: (Id) => sql`select id, community_id, kind, subject, title, area, seen_at, resolved_at, created_at from lost_items where author_id = ${Id}` },
 	{ Name: "facilityBookings", Order: "id", Query: (Id) => sql`select b.id, f.name as facility, b.starts_at, b.ends_at, b.cancelled_at, b.created_at from facility_bookings b join facilities f on f.id = b.facility_id where b.user_id = ${Id}` },
 	{ Name: "messagesSent", Order: "id", Query: (Id) => sql`select id, conversation_id, body, media_id, deleted_at, created_at from messages where sender_id = ${Id}` },
@@ -41,7 +49,8 @@ const Sections: Section[] = [
 	{ Name: "following", Order: "followed_id", Query: (Id) => sql`select f.followed_id, u.name, f.created_at from user_follows f join "user" u on u.id = f.followed_id where f.follower_id = ${Id}` },
 	{ Name: "blockedPeople", Order: "blocked_id", Query: (Id) => sql`select b.blocked_id, u.name, b.created_at from blocks b join "user" u on u.id = b.blocked_id where b.blocker_id = ${Id}` },
 	{ Name: "mutedPeople", Order: "muted_id", Query: (Id) => sql`select m.muted_id, u.name, m.created_at from mutes m join "user" u on u.id = m.muted_id where m.muter_id = ${Id}` },
-	{ Name: "businesses", Order: "id", Query: (Id) => sql`select id, slug, name, category, description, address, service_area, phone, email, website, hours, verified_at, created_at from businesses where owner_id = ${Id}` },
+	{ Name: "businesses", Order: "id", Query: (Id) => sql`select id, slug, name, category, description, address, service_area, phone, email, website, hours, hour_exceptions, verified_at, created_at from businesses where owner_id = ${Id}` },
+	{ Name: "businessChangesYouAskedFor", Order: "id", Query: (Id) => sql`select * from business_changes where requested_by = ${Id}` },
 	{ Name: "businessReviews", Order: "id", Query: (Id) => sql`select r.id, b.name as business, r.rating, r.body, r.reply, r.removed_at, r.created_at from business_reviews r join businesses b on b.id = r.business_id where r.author_id = ${Id}` },
 	{ Name: "businessClaims", Order: "id", Query: (Id) => sql`select id, business_id, evidence, document_id, status, decision_note, decided_at, created_at from business_claims where user_id = ${Id}` },
 	{ Name: "ambassadorApplication", Order: "user_id", Query: (Id) => sql`select * from ambassador_applications where user_id = ${Id}` },
@@ -55,11 +64,11 @@ const Sections: Section[] = [
 	{ Name: "usageEvents", Order: "id", Query: (Id) => sql`select id, kind, community_id, created_at from analytics_events where user_id = ${Id}` },
 	{ Name: "activityLog", Order: "id", Query: (Id) => sql`select id, action, community_id, target_type, created_at from audit_logs where actor_id = ${Id}` },
 	{ Name: "subscriptionsYouPayFor", Order: "id", Query: (Id) => sql`select id, community_id, business_id, organization_id, plan, interval, status, current_period_end, cancel_at_period_end, created_at from subscriptions where billed_by = ${Id}` },
-	{ Name: "uploads", Order: "id", Query: (Id) => sql`select id, mime, width, height, bytes, alt, created_at, ${`${Env.APP_URL}/api/media/`} || id as url from media where owner_id = ${Id}` },
+	{ Name: "uploads", Order: "id", Query: (Id) => sql`select id, name, mime, width, height, bytes, alt, created_at, ${`${Env.APP_URL}/api/media/`} || id as url from media where owner_id = ${Id}` },
 ];
 
 export async function* WriteExport(Actor: Viewer): AsyncGenerator<string> {
-	yield `{\n"format": "neighborly-export-1",\n"createdAt": ${JSON.stringify(new Date().toISOString())},\n"note": ${JSON.stringify("Messages other people sent you are their personal data and are not included. Photos can be downloaded from the listed links while you are signed in.")}`;
+	yield `{\n"format": "neighborly-export-1",\n"createdAt": ${JSON.stringify(new Date().toISOString())},\n"note": ${JSON.stringify("Messages other people sent you are their personal data and are not included. Photos can be downloaded from the listed links while you are signed in. Save them before you delete your account.")}`;
 	for (const Part of Sections) {
 		yield `,\n${JSON.stringify(Part.Name)}: [`;
 		let After: string | null = null;

@@ -1,4 +1,4 @@
-import { EyeOff, PenLine } from "lucide-react";
+import { EyeOff, PenLine, Tag } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -34,7 +34,7 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 			<div className="max-w-xl">
 				<div className="flex items-center gap-4"><Avatar Name={Person.Name} Size="lg" /><h1 className="text-2xl">{Person.Name}</h1></div>
 				<p className="mt-4 mb-5 text-muted">{Person.IsBlocked ? T("You blocked this person. You do not see each other's posts and cannot write to each other.") : T("You do not share a community, so there is nothing more to see here.")}</p>
-				<ProfileActions PersonId={Person.Id} Name={Person.Name} IsNeighbor={false} CanMessage={false} IsFollowing={false} IsMuted={Person.IsMuted} IsBlocked={Person.IsBlocked} />
+				<ProfileActions PersonId={Person.Id} Name={Person.Name} IsNeighbor={false} CanMessage={Person.CanMessage} IsRequest={Person.IsRequest} ConversationId={Person.ConversationId} IsFollowing={false} IsMuted={Person.IsMuted} IsBlocked={Person.IsBlocked} />
 			</div>
 		);
 	}
@@ -49,19 +49,22 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 					{Person.Bio ? <p className="mt-3 max-w-prose whitespace-pre-line wrap-anywhere">{Person.Bio}</p> : Person.IsSelf && <p className="mt-3 text-muted">{T("Add a sentence about yourself so neighbors know who they are talking to.")}</p>}
 					{Person.Interests.length > 0 && <ul aria-label={T("Interests")} className="mt-3 flex flex-wrap gap-1.5">{Person.Interests.map((Key) => <li key={Key}><Badge>{T(Interests[Key as keyof typeof Interests] ?? Key)}</Badge></li>)}</ul>}
 				</div>
-				{Person.IsSelf ? <LinkButton href="/settings/profile" Icon={<PenLine />} className="self-start">{T("Edit profile")}</LinkButton> : <ProfileActions PersonId={Person.Id} Name={Person.Name} IsNeighbor CanMessage={Person.CanMessage} IsFollowing={Person.IsFollowing} IsMuted={Person.IsMuted} IsBlocked={false} CommunityId={Person.Shared[0]?.Id} />}
+				{Person.IsSelf ? <LinkButton href="/settings/profile" Icon={<PenLine />} className="self-start">{T("Edit profile")}</LinkButton> : <ProfileActions PersonId={Person.Id} Name={Person.Name} IsNeighbor CanMessage={Person.CanMessage} ConversationId={Person.ConversationId} IsFollowing={Person.IsFollowing} IsMuted={Person.IsMuted} IsBlocked={false} CommunityId={Person.Shared[0]?.Id} />}
 			</header>
 			<div className="grid gap-x-12 gap-y-8 pt-7 lg:grid-cols-[minmax(0,1fr)_300px]">
 				<div className="order-2 min-w-0 lg:order-1">
-					{Person.Listings && Person.Listings.length > 0 && (
-						<section className="mb-9">
-							<h2 className="text-lg">{T("Offering now")}</h2>
+					{[
+						{ Title: T("Offering now"), Items: (Person.Listings ?? []).filter((Item) => Item.Type !== "wanted") },
+						{ Title: T("Looking for"), Items: (Person.Listings ?? []).filter((Item) => Item.Type === "wanted") },
+					].filter((Group) => Group.Items.length > 0).map((Group) => (
+						<section key={Group.Title} className="mb-9">
+							<h2 className="text-lg">{Group.Title}</h2>
 							{Person.Hidden?.Listings && Private(T("Only you see this section."))}
 							<ul className="-mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:thin] sm:mx-0 sm:px-0">
-								{Person.Listings.map((Item) => (
+								{Group.Items.map((Item) => (
 									<li key={Item.Id} className="w-36 shrink-0">
 										<Link href={`/market/${Item.Id}`} className="group block">
-											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-square w-full rounded-lg bg-sunken object-cover" /> : <span className="flex aspect-square w-full items-end rounded-lg bg-sunken p-3 text-sm text-muted"><span className="line-clamp-4">{Item.Title}</span></span>}
+											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-square w-full rounded-lg bg-sunken object-cover" /> : <span aria-hidden className="flex aspect-square w-full items-center justify-center rounded-lg bg-sunken text-muted"><Tag className="size-6" strokeWidth={1.5} /></span>}
 											<span className="mt-1.5 block font-semibold">{PriceText(T, Item)}</span>
 											<span className="line-clamp-2 text-sm group-hover:underline">{Item.Title}</span>
 										</Link>
@@ -69,11 +72,11 @@ export default async function ProfilePage(Props: { params: Promise<{ Id: string 
 								))}
 							</ul>
 						</section>
-					)}
+					))}
 					<section>
 						<h2 className="text-lg">{T("Posts")}</h2>
 						{Person.Hidden?.Posts && Private(T("Only you see this section."))}
-						{Person.Posts === null ? <p className="mt-2 text-muted">{T("{name} keeps their posts off the profile.", { name: Person.Name.split(" ")[0]! })}</p> : Person.Posts.Rows.length > 0 ? <PersonPosts key={Person.Id} PersonId={Person.Id} {...Person.Posts} /> : <p className="mt-2 text-muted">{Person.IsSelf ? T("You have not posted yet. Say hello or ask a question.") : T("Nothing here yet.")}</p>}
+						{Person.Posts === null ? <p className="mt-2 text-muted">{T("Nothing here yet.")}</p> : Person.Posts.Rows.length > 0 ? <PersonPosts key={Person.Id} PersonId={Person.Id} {...Person.Posts} /> : <p className="mt-2 text-muted">{Person.IsSelf ? T("You have not posted yet. Say hello or ask a question.") : T("Nothing here yet.")}</p>}
 					</section>
 				</div>
 				<aside className="order-1 lg:order-2">

@@ -13,29 +13,32 @@ import { Db, Tables, type Executor } from "../db";
 import { Env } from "../env";
 import { AppError } from "../errors";
 import { AttachMedia } from "../media";
-import { ListMemberIds, Notify } from "../notify";
-import { FindMembership, HasRole, IsBlockedBetween, ListMyCommunities, NotBlocked, RequireMember, RequireWriter } from "../permissions";
+import { Notify } from "../notify";
+import { HasRole, InAudience, IsBlockedBetween, ListMyCommunities, NotBlocked, ReachesEntrance, RequireAuthor, RequireMember, RequireReader, RequireWriter } from "../permissions";
 import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { EntranceName } from "./admission";
+import { MarkOpened } from "./notifications";
 import { CreatePollRows, LoadPolls, PollInput } from "./polls";
 
 const { Posts } = Tables;
 const IsId = (Value: string) => z.uuid().safeParse(Value).success;
 
 export function VisiblePosts(ViewerId: string) {
-	return and(isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), lte(Posts.PublishAt, sql`now()`), or(eq(Posts.IsOfficial, true), NotBlocked(ViewerId, Posts.AuthorId)))!;
+	return and(isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), lte(Posts.PublishAt, sql`now()`), or(eq(Posts.IsOfficial, true), NotBlocked(ViewerId, Posts.AuthorId)), ReachesEntrance(ViewerId))!;
 }
 
 export async function FindPost(Actor: Viewer, PostId: string) {
 	const [Post] = IsId(PostId) ? await Db.select().from(Posts).where(eq(Posts.Id, PostId)) : [];
-	const Found = Post && (await FindMembership(Actor.Id, Post.CommunityId));
-	if (!Post || !Found || Found.Membership.Status !== "active" || Post.RemovedAt || Post.DeletedAt) throw new AppError("Not found.", "not_found");
-	const IsStaff = HasRole(Found.Membership.Role, "moderator");
-	const IsMine = Post.AuthorId === Actor.Id;
+	if (!Post || Post.RemovedAt || Post.DeletedAt) throw new AppError("Not found.", "not_found");
+	const { Community, Membership, IsOwn: IsMine } = await RequireReader(Actor, Post);
+	if (!Membership && Post.IsOfficial) throw new AppError("Not found.", "not_found");
+	const IsStaff = Membership !== null && HasRole(Membership.Role, "moderator");
 	if (Post.PublishAt > new Date() && !IsMine && !IsStaff) throw new AppError("Not found.", "not_found");
+	if (Post.Entrance && !IsMine && !IsStaff && Fold(Membership?.Entrance ?? "") !== Fold(Post.Entrance)) throw new AppError("Not found.", "not_found");
 	if (!Post.IsOfficial && !IsMine && Post.AuthorId && (await IsBlockedBetween(Actor.Id, Post.AuthorId))) throw new AppError("Not found.", "not_found");
-	return { Post, Community: Found.Community, Membership: Found.Membership, IsStaff, IsMine };
+	return { Post, Community, Membership, IsStaff, IsMine };
 }
 
 function RequireStandalone(Post: typeof Posts.$inferSelect) {
@@ -82,14 +85,16 @@ export async function HydratePosts(Actor: Viewer, Ids: string[], Reasons: Map<st
 			.from(Posts)
 			.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Posts.CommunityId))
 			.leftJoin(Tables.user, eq(Tables.user.id, Posts.AuthorId))
-			.where(inArray(Posts.Id, Ids)),
+			.where(and(inArray(Posts.Id, Ids), ReachesEntrance(Actor.Id))),
 		ListMyCommunities(Actor.Id),
 	]);
-	const Allowed = Rows.filter((Row) => Mine.some((Community) => Community.Id === Row.Post.CommunityId));
+	const Allowed = Rows.filter((Row) => (Row.Post.AuthorId === Actor.Id && !Row.Post.IsOfficial) || Mine.some((Community) => Community.Id === Row.Post.CommunityId));
 	const Pick = (Name: "EventId" | "ListingId" | "HelpRequestId" | "PollId" | "IssueId" | "LostItemId" | "SharedPostId") => Allowed.flatMap((Row) => (Row.Post[Name] ? [Row.Post[Name]] : []));
 	const AuthorIds = Allowed.flatMap((Row) => (Row.Post.AuthorId ? [Row.Post.AuthorId] : []));
-	const [Media, Counts, Own, Saved, Followed, FollowedPeople, Reads, Linked, Shared, Mentions] = await Promise.all([
+	const [Media, Documents, Unseen, Counts, Own, Saved, Followed, FollowedPeople, Reads, Linked, Shared, Mentions] = await Promise.all([
 		Db.select({ PostId: Tables.PostMedia.PostId, Id: Tables.Media.Id, Alt: Tables.Media.Alt, Width: Tables.Media.Width, Height: Tables.Media.Height }).from(Tables.PostMedia).innerJoin(Tables.Media, eq(Tables.Media.Id, Tables.PostMedia.MediaId)).where(inArray(Tables.PostMedia.PostId, Ids)).orderBy(asc(Tables.PostMedia.Position)),
+		Db.select({ PostId: Tables.PostDocuments.PostId, Id: Tables.Media.Id, Name: Tables.Media.Name, Bytes: Tables.Media.Bytes }).from(Tables.PostDocuments).innerJoin(Tables.Media, eq(Tables.Media.Id, Tables.PostDocuments.MediaId)).where(inArray(Tables.PostDocuments.PostId, Ids)).orderBy(asc(Tables.PostDocuments.Position)),
+		Db.select({ PostId: Tables.Comments.PostId, Total: count() }).from(Tables.Comments).where(and(inArray(Tables.Comments.PostId, Ids), isNull(Tables.Comments.DeletedAt), isNull(Tables.Comments.RemovedAt), sql`not ${NotBlocked(Actor.Id, Tables.Comments.AuthorId)}`)).groupBy(Tables.Comments.PostId),
 		Db.select({ PostId: Tables.Reactions.PostId, Kind: Tables.Reactions.Kind, Total: count() }).from(Tables.Reactions).where(inArray(Tables.Reactions.PostId, Ids)).groupBy(Tables.Reactions.PostId, Tables.Reactions.Kind),
 		Db.select().from(Tables.Reactions).where(and(inArray(Tables.Reactions.PostId, Ids), eq(Tables.Reactions.UserId, Actor.Id))),
 		Db.select().from(Tables.SavedItems).where(and(eq(Tables.SavedItems.UserId, Actor.Id), or(inArray(Tables.SavedItems.PostId, Ids), inArray(Tables.SavedItems.EventId, Pick("EventId")), inArray(Tables.SavedItems.ListingId, Pick("ListingId"))))),
@@ -103,7 +108,8 @@ export async function HydratePosts(Actor: Viewer, Ids: string[], Reasons: Map<st
 	const Now = new Date();
 	const Views = Allowed.map(({ Post, Community, Author }): PostView => {
 		const IsMine = Post.AuthorId === Actor.Id;
-		const CanModerate = HasRole(Mine.find((Item) => Item.Id === Post.CommunityId)!.Role, "moderator");
+		const Membership = Mine.find((Item) => Item.Id === Post.CommunityId);
+		const CanModerate = Membership !== undefined && HasRole(Membership.Role, "moderator");
 		const LinkedId = Post.EventId ?? Post.ListingId ?? Post.HelpRequestId ?? Post.IssueId ?? Post.LostItemId;
 		const Folded = Post.Body.includes("@") ? Fold(Post.Body) : "";
 		return {
@@ -121,11 +127,13 @@ export async function HydratePosts(Actor: Viewer, Ids: string[], Reasons: Map<st
 			PublishAt: Post.PublishAt,
 			IsScheduled: Post.PublishAt > Now,
 			ExpiresAt: Post.ExpiresAt,
+			AboutOn: Post.AboutOn,
+			Entrance: Post.Entrance,
 			IsExpired: Post.ExpiresAt !== null && Post.ExpiresAt <= Now,
 			EditedAt: LinkedId ? null : Post.EditedAt,
 			IsPinned: Post.PinnedAt !== null,
 			IsLocked: Post.LockedAt !== null,
-			CommentCount: Post.CommentCount,
+			CommentCount: Math.max(0, Post.CommentCount - (Unseen.find((Row) => Row.PostId === Post.Id)?.Total ?? 0)),
 			Reactions: Counts.filter((Row) => Row.PostId === Post.Id && Row.Kind in ReactionKinds).map((Row) => ({ Kind: Row.Kind as ReactionKind, Count: Row.Total })).sort((First, Second) => Second.Count - First.Count),
 			MyReaction: (Own.find((Row) => Row.PostId === Post.Id)?.Kind as ReactionKind | undefined) ?? null,
 			IsSaved: Saved.some((Row) => (Post.EventId ? Row.EventId === Post.EventId : Post.ListingId ? Row.ListingId === Post.ListingId : Row.PostId === Post.Id)),
@@ -133,13 +141,15 @@ export async function HydratePosts(Actor: Viewer, Ids: string[], Reasons: Map<st
 			FollowsAuthor: FollowedPeople.some((Row) => Row.FollowedId === Post.AuthorId),
 			IsAcknowledged: Reads.some((Row) => Row.PostId === Post.Id && Row.AcknowledgedAt),
 			Media: Media.filter((Row) => Row.PostId === Post.Id).map((Row) => ({ Id: Row.Id, Alt: Row.Alt, Width: Row.Width ?? 4, Height: Row.Height ?? 3 })),
+			Documents: Documents.filter((Row) => Row.PostId === Post.Id).map((Row) => ({ Id: Row.Id, Name: Row.Name, Bytes: Row.Bytes })),
 			Mentions: (Mentions.get(Post.CommunityId) ?? []).filter((Person) => Folded.includes(`@${Fold(Person.Name)}`)),
 			Attachment: Linked.get(Post.EventId ?? Post.ListingId ?? Post.HelpRequestId ?? Post.PollId ?? Post.IssueId ?? Post.LostItemId ?? "") ?? null,
 			Shared: Post.SharedPostId ? (Shared.get(Post.SharedPostId) ?? "gone") : null,
 			IsMine,
+			HasLeft: Membership === undefined,
 			CanEdit: !LinkedId && (IsMine || (Post.IsOfficial && CanModerate)),
 			CanModerate,
-			CanShare: Post.PublishAt <= Now && !Post.SharedPostId && (IsMine || Community.Privacy === "public"),
+			CanShare: Post.PublishAt <= Now && !Post.SharedPostId && !Post.Entrance && (IsMine || Community.Privacy === "public"),
 			CanTranslate: Boolean(Env.ANTHROPIC_API_KEY) && Post.Language !== Actor.Language && !LinkedId && (Post.Title + Post.Body).length > 0,
 			Reasons: Reasons.get(Post.Id) ?? [],
 		};
@@ -162,7 +172,7 @@ async function LoadAttachments(Actor: Viewer, Pick: (Name: "EventId" | "ListingI
 	]);
 	const Result = new Map<string, Attachment>();
 	for (const Row of EventRows) Result.set(Row.Id, { Kind: "event", Id: Row.Id, Title: Row.Title, StartsAt: Row.StartsAt, EndsAt: Row.EndsAt, Venue: Row.Venue, IsCancelled: Row.CancelledAt !== null, Going: Going.find((Item) => Item.Id === Row.Id)?.Total ?? 0, MediaId: Row.CoverId });
-	for (const Row of ListingRows) Result.set(Row.Id, { Kind: "listing", Id: Row.Id, Title: Row.Title, Type: Row.Type, PriceCents: Row.PriceCents, Currency: Row.Currency, Status: Row.Status === "available" && Row.ExpiresAt < new Date() ? "expired" : Row.Status, Area: Row.Area, MediaId: Covers.find((Item) => Item.ListingId === Row.Id)?.MediaId ?? null });
+	for (const Row of ListingRows) Result.set(Row.Id, { Kind: "listing", Id: Row.Id, Title: Row.Title, Type: Row.Type, PriceCents: Row.PriceCents, Currency: Row.Currency, Status: Row.Status === "available" && Row.ExpiresAt < new Date() ? "expired" : Row.Status, Category: Row.Category, Area: Row.Area, MediaId: Covers.find((Item) => Item.ListingId === Row.Id)?.MediaId ?? null });
 	for (const Row of HelpRows) Result.set(Row.Id, { Kind: "help", Id: Row.Id, Title: Row.Title, Direction: Row.Direction, Status: Row.Status, Timing: Row.Timing, Category: Row.Category as "other" });
 	for (const Row of Polls) Result.set(Row.Id, { Kind: "poll", Id: Row.Id, Poll: Row });
 	for (const Row of IssueRows) Result.set(Row.Id, { Kind: "issue", Id: Row.Id, Title: Row.Title, Status: Row.Status, Location: Row.Location });
@@ -192,6 +202,18 @@ export async function GetPost(Actor: Viewer, PostId: string) {
 	return { View, LinkedHref: PostHref(Found.Post) === `/p/${Found.Post.Id}` ? null : PostHref(Found.Post) };
 }
 
+export async function ListPostingLimits(Actor: Viewer) {
+	const Rows = await Db.select({ Id: Tables.Memberships.CommunityId, Role: Tables.Memberships.Role, IsRestricted: sql<boolean>`coalesce(${Tables.Memberships.RestrictedUntil} > now(), false)`, NeedsVerification: sql<boolean>`${Tables.Communities.RequiresVerification} and ${Tables.Memberships.VerifiedAt} is null` })
+		.from(Tables.Memberships).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
+		.where(and(eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active")));
+	const Limits = new Map<string, "restricted" | "unverified">();
+	for (const Row of Rows) {
+		if (Row.IsRestricted) Limits.set(Row.Id, "restricted");
+		else if (Row.NeedsVerification && !HasRole(Row.Role, "moderator")) Limits.set(Row.Id, "unverified");
+	}
+	return Limits;
+}
+
 export async function ListPersonPosts(Actor: Viewer, AuthorId: string, Options: { After?: string; Limit?: number } = {}) {
 	const Mine = await ListMyCommunities(Actor.Id);
 	if (Mine.length === 0) return { Items: [], Next: null };
@@ -208,10 +230,13 @@ const Content = {
 	Body: z.string().trim().max(8000, "Keep the text under 8,000 characters.").default(""),
 	Area: z.string().trim().max(80, "Keep the area under 80 characters.").default(""),
 	MediaIds: z.array(z.uuid()).max(8, "Add up to 8 photos.").default([]).transform((Ids) => [...new Set(Ids)]),
+	DocumentIds: z.array(z.uuid()).max(5, "Add up to 5 documents.").default([]).transform((Ids) => [...new Set(Ids)]),
 	CommentsEnabled: z.boolean().default(true),
 	Priority: z.enum(["normal", "important", "urgent"]).default("normal"),
 	ExpiresAt: Moment.nullable().default(null),
 	PublishAt: Moment.nullable().default(null),
+	AboutOn: z.iso.date("Enter a valid date.").nullable().default(null),
+	Entrance: EntranceName.default(""),
 };
 const PostInput = z.object({
 	...Content,
@@ -222,20 +247,42 @@ const PostInput = z.object({
 });
 export type PostInput = z.input<typeof PostInput>;
 
-function CheckContent(Input: { Title: string; Body: string; MediaIds: string[]; ExpiresAt: Date | null; PublishAt: Date | null }, NeedsTitle: boolean) {
+function CheckContent(Input: { Title: string; Body: string; MediaIds: string[]; DocumentIds: string[]; ExpiresAt: Date | null; PublishAt: Date | null }, NeedsTitle: boolean) {
 	if (NeedsTitle && !Input.Title) throw new AppError("Add a title so people see what it is about.", "invalid", "Title");
-	if (!Input.Title && !Input.Body && Input.MediaIds.length === 0) throw new AppError("Write something first.", "invalid", "Body");
+	if (!Input.Title && !Input.Body && Input.MediaIds.length + Input.DocumentIds.length === 0) throw new AppError("Write something first.", "invalid", "Body");
 	const From = Input.PublishAt && Input.PublishAt > new Date() ? Input.PublishAt : new Date();
 	if (Input.ExpiresAt && Input.ExpiresAt <= From) throw new AppError("The end date has to be after the announcement is published.", "invalid", "ExpiresAt");
 	if (Input.PublishAt && Input.PublishAt.getTime() > Date.now() + 365 * 86_400_000) throw new AppError("You can schedule up to a year ahead.", "invalid", "PublishAt");
 }
 
+async function RequireEntrance(CommunityId: string, Entrance: string) {
+	if (Entrance && (await CountAudience(CommunityId, Entrance)) === 0) throw new AppError("Nobody in the member list has this entrance yet. Fill in entrances under Members first.", "invalid", "Entrance");
+}
+
+async function CountAudience(CommunityId: string, Entrance: string, ExceptId = "") {
+	return Db.$count(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "active"), ne(Tables.Memberships.UserId, ExceptId), Entrance ? sql`fold(${Tables.Memberships.Entrance}) = fold(${Entrance})` : undefined));
+}
+
+export async function CountRecipients(Actor: Viewer, CommunityId: string, Entrance = "") {
+	await RequireMember(Actor, CommunityId, "moderator");
+	return CountAudience(CommunityId, EntranceName.parse(Entrance), Actor.Id);
+}
+
+async function SetDocuments(Connection: Executor, Actor: Viewer, PostId: string, CommunityId: string, Ids: string[]) {
+	const Existing = await Connection.select({ Id: Tables.PostDocuments.MediaId }).from(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, PostId));
+	await AttachMedia(Actor, Ids.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", CommunityId, Connection, true);
+	await Connection.delete(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, PostId));
+	if (Ids.length > 0) await Connection.insert(Tables.PostDocuments).values(Ids.map((MediaId, Position) => ({ PostId, MediaId, Position })));
+}
+
 export async function CreatePost(Actor: Viewer, Raw: PostInput) {
 	const Input = PostInput.parse(Raw);
 	const IsOfficial = Input.Kind === "announcement";
-	const { Community } = await RequireWriter(Actor, Input.CommunityId, IsOfficial ? "moderator" : "member");
+	const { Community, Membership } = await RequireWriter(Actor, Input.CommunityId, IsOfficial ? "moderator" : "member");
 	if (Input.Kind === "poll" && !Input.Poll) throw new AppError("Add at least two answers.", "invalid", "Poll");
 	CheckContent(Input, Input.Kind !== "post");
+	if (Input.DocumentIds.length > 0 && !HasRole(Membership.Role, "moderator")) throw new AppError("Only the people who run a community can add documents.", "forbidden", "DocumentIds");
+	if (IsOfficial) await RequireEntrance(Community.Id, Input.Entrance);
 	const IsScheduled = Input.PublishAt !== null && Input.PublishAt.getTime() > Date.now() + 30_000;
 	if (IsScheduled) {
 		if (!IsOfficial) throw new AppError("Only official announcements can be scheduled.", "invalid", "PublishAt");
@@ -260,12 +307,15 @@ export async function CreatePost(Actor: Viewer, Raw: PostInput) {
 			IsOfficial,
 			Priority: IsOfficial ? Input.Priority : "normal",
 			ExpiresAt: IsOfficial ? Input.ExpiresAt : null,
+			AboutOn: IsOfficial ? Input.AboutOn : null,
+			Entrance: IsOfficial ? Input.Entrance : "",
 			...(IsScheduled ? { PublishAt: Input.PublishAt!, LastActivityAt: Input.PublishAt! } : {}),
 			PollId,
 		}).returning();
 		if (Input.MediaIds.length > 0) await Connection.insert(Tables.PostMedia).values(Input.MediaIds.map((MediaId, Position) => ({ PostId: Row!.Id, MediaId, Position })));
+		if (Input.DocumentIds.length > 0) await SetDocuments(Connection, Actor, Row!.Id, Community.Id, Input.DocumentIds);
 		await Connection.insert(Tables.PostFollows).values({ PostId: Row!.Id, UserId: Actor.Id });
-		if (IsOfficial) await Audit(Actor.Id, "announcement.created", { CommunityId: Community.Id, TargetType: "post", TargetId: Row!.Id, Data: { Priority: Input.Priority, IsScheduled } }, Connection);
+		if (IsOfficial) await Audit(Actor.Id, "announcement.created", { CommunityId: Community.Id, TargetType: "post", TargetId: Row!.Id, Data: { Title: Input.Title, Priority: Input.Priority, IsScheduled } }, Connection);
 		return Row!;
 	});
 	if (!IsScheduled) await AnnouncePost(Post.Id);
@@ -273,16 +323,26 @@ export async function CreatePost(Actor: Viewer, Raw: PostInput) {
 	return { Id: Post.Id, IsScheduled };
 }
 
-const EditInput = z.object({ ...Content, Category: z.enum(Object.keys(PostCategories) as [PostCategory, ...PostCategory[]]).optional() });
+const EditInput = z.object({ ...Content, Change: z.enum(["small", "important"]).default("small"), Category: z.enum(Object.keys(PostCategories) as [PostCategory, ...PostCategory[]]).optional() });
 
 export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeof EditInput>) {
 	const Input = EditInput.parse(Raw);
-	const { Post, IsMine, IsStaff } = await FindPost(Actor, PostId);
-	await RequireWriter(Actor, Post.CommunityId, Post.IsOfficial ? "moderator" : "member");
+	const { Post, Community, IsMine, IsStaff } = await FindPost(Actor, PostId);
+	if (Post.IsOfficial) await RequireWriter(Actor, Post.CommunityId, "moderator");
+	else await RequireAuthor(Actor, Post);
 	if (!IsMine && !(Post.IsOfficial && IsStaff)) throw new AppError("You do not have permission to do that.", "forbidden");
 	RequireStandalone(Post);
 	CheckContent(Input, Post.Category !== "general" && Post.Category !== "news" && !(Post.Category === "safety" && !Post.IsOfficial));
 	const IsPending = Post.IsOfficial && Post.PublishAt > new Date();
+	const IsAnnounced = Post.IsOfficial && !IsPending;
+	const IsImportant = IsAnnounced && Input.Change === "important";
+	const IsReworded = Input.Title !== Post.Title || Input.Body !== Post.Body;
+	const Attached = (await Db.select({ Id: Tables.PostDocuments.MediaId }).from(Tables.PostDocuments).where(eq(Tables.PostDocuments.PostId, Post.Id))).map((Row) => Row.Id);
+	if (!IsStaff && Input.DocumentIds.some((Id) => !Attached.includes(Id))) throw new AppError("Only the people who run a community can add documents.", "forbidden", "DocumentIds");
+	if (Post.IsOfficial && Fold(Input.Entrance) !== Fold(Post.Entrance)) {
+		if (IsAnnounced) throw new AppError("People have already received this. To reach another entrance, publish a new announcement.", "conflict", "Entrance");
+		await RequireEntrance(Post.CommunityId, Input.Entrance);
+	}
 	if (IsPending && Input.PublishAt && Input.PublishAt > new Date()) await RequireEntitlement(Post.CommunityId, "ScheduledAnnouncements");
 	const Free: PostCategory[] = ["general", "safety", "news", "question", "recommendation"];
 	const Existing = await Db.select({ Id: Tables.PostMedia.MediaId }).from(Tables.PostMedia).where(eq(Tables.PostMedia.PostId, Post.Id));
@@ -291,6 +351,7 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 		await AttachMedia(Actor, Input.MediaIds.filter((Id) => !Existing.some((Row) => Row.Id === Id)), "community", Post.CommunityId, Connection);
 		await Connection.delete(Tables.PostMedia).where(eq(Tables.PostMedia.PostId, Post.Id));
 		if (Input.MediaIds.length > 0) await Connection.insert(Tables.PostMedia).values(Input.MediaIds.map((MediaId, Position) => ({ PostId: Post.Id, MediaId, Position })));
+		await SetDocuments(Connection, Actor, Post.Id, Post.CommunityId, Input.DocumentIds);
 		const When = Input.PublishAt && Input.PublishAt > new Date() ? Input.PublishAt : new Date();
 		await Connection.update(Posts).set({
 			Title: Input.Title,
@@ -300,11 +361,21 @@ export async function EditPost(Actor: Viewer, PostId: string, Raw: z.input<typeo
 			Language: DetectLanguage(`${Input.Title} ${Input.Body}`, Actor.Language),
 			EditedAt: IsPending ? null : new Date(),
 			...(!Post.IsOfficial && Input.Category && Free.includes(Post.Category) && Free.includes(Input.Category) ? { Category: Input.Category } : {}),
-			...(Post.IsOfficial ? { Priority: Input.Priority, ExpiresAt: Input.ExpiresAt, ...(Input.Category === "safety" || Input.Category === "announcement" ? { Category: Input.Category } : {}) } : {}),
+			...(Post.IsOfficial ? { Priority: Input.Priority, ExpiresAt: Input.ExpiresAt, AboutOn: Input.AboutOn, Entrance: IsPending ? Input.Entrance : Post.Entrance, ...(IsImportant ? { RemindedAt: null } : {}), ...(Input.Category === "safety" || Input.Category === "announcement" ? { Category: Input.Category } : {}) } : {}),
 			...(IsPending ? { PublishAt: When, LastActivityAt: When } : {}),
 		}).where(eq(Posts.Id, Post.Id));
 		if (Post.PollId) await Connection.update(Tables.Polls).set({ Question: Input.Title }).where(eq(Tables.Polls.Id, Post.PollId));
-		if (Post.IsOfficial) await Audit(Actor.Id, "announcement.edited", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id }, Connection);
+		if (IsAnnounced && (IsReworded || IsImportant)) {
+			const Confirmed = await Connection.$count(Tables.AnnouncementReads, and(eq(Tables.AnnouncementReads.PostId, Post.Id), sql`${Tables.AnnouncementReads.AcknowledgedAt} is not null`));
+			const [Revision] = await Connection.insert(Tables.PostRevisions).values({ PostId: Post.Id, EditorId: Actor.Id, IsImportant, Title: Post.Title, Body: Post.Body, Confirmed }).returning({ Id: Tables.PostRevisions.Id });
+			if (IsImportant) {
+				await Connection.delete(Tables.AnnouncementReads).where(eq(Tables.AnnouncementReads.PostId, Post.Id));
+				await Connection.delete(Tables.DismissedNotices).where(eq(Tables.DismissedNotices.PostId, Post.Id));
+				await Connection.delete(Tables.Notifications).where(and(eq(Tables.Notifications.Href, `/p/${Post.Id}`), inArray(Tables.Notifications.Kind, ["announcement", "safety"]), isNull(Tables.Notifications.ReadAt)));
+				await TellAudience(Connection, { ...Post, Title: Input.Title, Priority: Input.Priority }, { Template: Input.Priority === "urgent" ? "Urgent change from {community}: {title}" : "Changed announcement in {community}: {title}", GroupKey: `announcement:${Post.Id}:${Revision!.Id}` }, Community.Name, Actor.Id);
+			}
+		}
+		if (Post.IsOfficial) await Audit(Actor.Id, "announcement.edited", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id, Data: { Title: Input.Title, IsImportant } }, Connection);
 	});
 	if (IsPending) await AnnouncePost(Post.Id);
 	return { Id: Post.Id };
@@ -322,11 +393,40 @@ export async function RestorePost(Actor: Viewer, PostId: string) {
 	const [Post] = IsId(PostId) ? await Db.select().from(Posts).where(eq(Posts.Id, PostId)) : [];
 	if (!Post?.DeletedAt || Post.RemovedAt) throw new AppError("Not found.", "not_found");
 	if (Post.AuthorId !== Actor.Id && !Post.IsOfficial) throw new AppError("Not found.", "not_found");
-	await RequireWriter(Actor, Post.CommunityId, Post.AuthorId === Actor.Id && !Post.IsOfficial ? "member" : "moderator");
+	if (Post.IsOfficial) await RequireWriter(Actor, Post.CommunityId, "moderator");
+	else await RequireAuthor(Actor, Post);
 	RequireStandalone(Post);
 	if (Post.DeletedAt.getTime() < Date.now() - 600_000) throw new AppError("It is too late to bring this back.", "conflict");
 	await Db.update(Posts).set({ DeletedAt: null }).where(eq(Posts.Id, Post.Id));
 	if (Post.IsOfficial) await Audit(Actor.Id, "announcement.restored", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id });
+}
+
+async function TellAudience(Connection: Executor, Post: typeof Posts.$inferSelect, Message: { Template: string; GroupKey: string }, CommunityName: string, ExceptId: string | null, IsUnreadOnly = false) {
+	const Found = await Connection.execute<{ id: string }>(sql`
+		select m.user_id as id from memberships m join posts on posts.id = ${Post.Id} where ${InAudience(sql`m`, sql`posts`)} and m.user_id is distinct from ${ExceptId}
+			${IsUnreadOnly ? sql`and not exists (select 1 from announcement_reads r where r.post_id = posts.id and r.user_id = m.user_id)` : sql``}`);
+	await Notify(Found.rows.map((Row) => Row.id), { Kind: Post.Category === "safety" ? "safety" : "announcement", ...Message, Params: { community: CommunityName, title: Post.Title }, Href: `/p/${Post.Id}`, CommunityId: Post.CommunityId, Priority: Post.Priority }, Connection);
+	return Found.rows.length;
+}
+
+export async function RemindReaders(Actor: Viewer, PostId: string) {
+	const { Post, Community } = await FindStaffPost(Actor, PostId);
+	if (!Post.IsOfficial || Post.EventId || Post.PublishAt > new Date() || (Post.ExpiresAt && Post.ExpiresAt <= new Date())) throw new AppError("Reminders are only for current announcements.", "conflict");
+	return Db.transaction(async (Connection) => {
+		const [Claimed] = await Connection.update(Posts).set({ RemindedAt: new Date() }).where(and(eq(Posts.Id, Post.Id), sql`(${Posts.RemindedAt} is null or ${Posts.RemindedAt} < now() - interval '24 hours')`)).returning({ Id: Posts.Id });
+		if (!Claimed) throw new AppError("You already sent a reminder in the last 24 hours.", "rate_limited");
+		const Total = await TellAudience(Connection, Post, { Template: "Reminder from {community}: {title}", GroupKey: `reminder:${Post.Id}:${Date.now()}` }, Community.Name, Actor.Id, true);
+		if (Total === 0) throw new AppError("Everyone has already read this.", "conflict");
+		await Audit(Actor.Id, "announcement.reminded", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id, Data: { Title: Post.Title, Total } }, Connection);
+		return { Total };
+	});
+}
+
+export async function ListRevisions(Actor: Viewer, PostId: string) {
+	const { Post, IsStaff } = await FindPost(Actor, PostId);
+	if (!Post.IsOfficial) return [];
+	const Rows = await Db.select({ Id: Tables.PostRevisions.Id, IsImportant: Tables.PostRevisions.IsImportant, Title: Tables.PostRevisions.Title, Body: Tables.PostRevisions.Body, Confirmed: Tables.PostRevisions.Confirmed, CreatedAt: Tables.PostRevisions.CreatedAt }).from(Tables.PostRevisions).where(eq(Tables.PostRevisions.PostId, Post.Id)).orderBy(desc(Tables.PostRevisions.CreatedAt)).limit(20);
+	return Rows.map((Row, Position) => ({ ...Row, Confirmed: IsStaff && Post.Priority !== "normal" ? Row.Confirmed : null, NextTitle: Rows[Position - 1]?.Title ?? Post.Title, NextBody: Rows[Position - 1]?.Body ?? Post.Body }));
 }
 
 export async function AnnouncePost(PostId: string) {
@@ -337,16 +437,7 @@ export async function AnnouncePost(PostId: string) {
 			if (Post.PublishAt.getTime() < Date.now() - 2 * 86_400_000 || (Post.ExpiresAt && Post.ExpiresAt <= new Date())) return true;
 			const [Community] = await Connection.select({ Name: Tables.Communities.Name }).from(Tables.Communities).where(and(eq(Tables.Communities.Id, Post.CommunityId), isNull(Tables.Communities.DeletedAt)));
 			if (!Community) return true;
-			const Recipients = (await ListMemberIds(Post.CommunityId)).filter((Id) => Id !== Post.AuthorId);
-			await Notify(Recipients, {
-				Kind: Post.Category === "safety" ? "safety" : "announcement",
-				Template: Post.Priority === "urgent" ? "Urgent from {community}: {title}" : "New announcement in {community}: {title}",
-				Params: { community: Community.Name, title: Post.Title },
-				Href: `/p/${Post.Id}`,
-				CommunityId: Post.CommunityId,
-				GroupKey: `announcement:${Post.Id}`,
-				Priority: Post.Priority,
-			}, Connection);
+			await TellAudience(Connection, Post, { Template: Post.Priority === "urgent" ? "Urgent from {community}: {title}" : "New announcement in {community}: {title}", GroupKey: `announcement:${Post.Id}` }, Community.Name, Post.AuthorId);
 			return true;
 		}
 		const People = (await ResolveMentions(Post.CommunityId, [Post.Body], Connection)).slice(0, 10);
@@ -410,6 +501,7 @@ export async function SharePost(Actor: Viewer, PostId: string, Raw: { CommunityI
 	const Input = z.object({ CommunityId: z.uuid("Choose a community."), Note: z.string().trim().max(1000, "Keep the note under 1,000 characters.") }).parse(Raw);
 	const { Post, Community, IsMine } = await FindPost(Actor, PostId);
 	if (Post.SharedPostId || Post.PublishAt > new Date() || (!IsMine && Community.Privacy !== "public")) throw new AppError("Only the author can share a post from a private community.", "forbidden");
+	if (Post.Entrance) throw new AppError("This announcement is only for one entrance, so it cannot be shared.", "forbidden");
 	if (Input.CommunityId === Post.CommunityId) throw new AppError("Choose another community. This post is already here.", "invalid", "CommunityId");
 	await RequireWriter(Actor, Input.CommunityId);
 	await RateLimit(`post:${Actor.Id}`, 20, 3600);
@@ -425,17 +517,18 @@ export async function MarkAnnouncement(Actor: Viewer, PostId: string, IsAcknowle
 	if (!Post.IsOfficial) return;
 	const Inserted = await Db.insert(Tables.AnnouncementReads).values({ PostId: Post.Id, UserId: Actor.Id, AcknowledgedAt: IsAcknowledged ? new Date() : null }).onConflictDoNothing().returning({ Id: Tables.AnnouncementReads.PostId });
 	if (Inserted.length === 0 && IsAcknowledged) await Db.update(Tables.AnnouncementReads).set({ AcknowledgedAt: new Date() }).where(and(eq(Tables.AnnouncementReads.PostId, Post.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id), isNull(Tables.AnnouncementReads.AcknowledgedAt)));
+	await MarkOpened(Actor, `/p/${Post.Id}`);
 	if (Inserted.length > 0 && !IsMine) await Track("announcement_viewed", Actor, Post.CommunityId, true);
 }
 
 export async function CountAnnouncementReads(Actor: Viewer, PostId: string) {
 	const { Post, IsStaff } = await FindPost(Actor, PostId);
 	if (!Post.IsOfficial || !IsStaff) return null;
-	const [[Members], [Reads]] = await Promise.all([
-		Db.select({ Total: count() }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, Post.CommunityId), eq(Tables.Memberships.Status, "active"))),
-		Db.select({ Read: count(), Acknowledged: count(Tables.AnnouncementReads.AcknowledgedAt) }).from(Tables.AnnouncementReads).innerJoin(Tables.Memberships, and(eq(Tables.Memberships.UserId, Tables.AnnouncementReads.UserId), eq(Tables.Memberships.CommunityId, Post.CommunityId), eq(Tables.Memberships.Status, "active"))).where(eq(Tables.AnnouncementReads.PostId, Post.Id)),
-	]);
-	return { Members: Members!.Total, Read: Reads!.Read, Acknowledged: Reads!.Acknowledged };
+	const Found = await Db.execute<{ total: number; read: number; confirmed: number }>(sql`
+		select count(*)::int as total, count(r.user_id)::int as read, count(r.acknowledged_at)::int as confirmed
+		from posts join memberships m on ${InAudience(sql`m`, sql`posts`)} left join announcement_reads r on r.post_id = posts.id and r.user_id = m.user_id where posts.id = ${Post.Id}`);
+	const Row = Found.rows[0]!;
+	return { Members: Row.total, Read: Row.read, Acknowledged: Row.confirmed, RemindedAt: Post.RemindedAt, CanRemind: !Post.EventId && Row.read < Row.total && !(Post.ExpiresAt && Post.ExpiresAt <= new Date()) && !(Post.RemindedAt && Post.RemindedAt.getTime() > Date.now() - 86_400_000) };
 }
 
 export async function ListScheduled(Actor: Viewer, CommunityId: string) {

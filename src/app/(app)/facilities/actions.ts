@@ -20,6 +20,6 @@ export async function BookSlot(Id: string, StartsAt: string) {
 	return RunAction(async () => Facilities.BookSlot(await RequireViewer(), Id, StartsAt));
 }
 
-export async function CancelBooking(Id: string) {
-	return RunAction(async () => Facilities.CancelBooking(await RequireViewer(), Id));
+export async function CancelBooking(Id: string, Reason = "") {
+	return RunAction(async () => Facilities.CancelBooking(await RequireViewer(), Id, Reason));
 }

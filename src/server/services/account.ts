@@ -1,7 +1,7 @@
 import "server-only";
 
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { Audit } from "../audit";
@@ -244,6 +244,7 @@ export async function DeleteAccount(Actor: Viewer, Given: Proof) {
 				and not exists (select 1 from business_media b join businesses o on o.id = b.business_id where b.media_id = m.id and o.removed_at is null)
 				and not exists (select 1 from events e where e.cover_id = m.id and e.is_official)
 				and not exists (select 1 from post_media p join posts q on q.id = p.post_id where p.media_id = m.id and q.is_official)
+				and not exists (select 1 from post_documents p join posts q on q.id = p.post_id where p.media_id = m.id and q.is_official)
 			returning m.key`);
 		await Run(sql`update notifications set actor_id = null where actor_id = ${Mine} and kind = 'event' and created_at > now() - interval '15 minutes'`);
 		await Connection.delete(Tables.user).where(eq(Tables.user.id, Mine));
@@ -252,4 +253,15 @@ export async function DeleteAccount(Actor: Viewer, Given: Proof) {
 	});
 	await DeleteMediaFiles(Files);
 	await QueueEmail(null, Actor.Email, { Subject: "Your Neighborly account was deleted", Intro: "Your account and profile are gone, and your posts, comments, listings, and photos were erased. Thank you for being part of your neighborhood." }, Actor.Language);
+}
+
+export async function FindDemoLink(UserId: string) {
+	if (!Env.DEMO_MODE || Env.SMTP_URL) return null;
+	const [Mail] = await Db.select({ Text: Tables.EmailOutbox.Text })
+		.from(Tables.EmailOutbox)
+		.innerJoin(Tables.user, eq(Tables.user.email, Tables.EmailOutbox.ToAddress))
+		.where(and(eq(Tables.user.id, UserId), like(Tables.EmailOutbox.Text, "%/verify-email?token=%")))
+		.orderBy(desc(Tables.EmailOutbox.CreatedAt))
+		.limit(1);
+	return /https?:\/\/\S+\/verify-email\S+/.exec(Mail?.Text ?? "")?.[0] ?? null;
 }

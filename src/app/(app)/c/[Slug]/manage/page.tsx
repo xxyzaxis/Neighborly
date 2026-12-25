@@ -32,9 +32,11 @@ export default async function OverviewPage(Props: PageProps) {
 	const Pending = [
 		{ Count: Data.Pending.Reports, Label: T.Count(Data.Pending.Reports, "{n} report to review", "{n} reports to review"), Href: `${Root}/moderation` },
 		{ Count: Data.Pending.Appeals, Label: T.Count(Data.Pending.Appeals, "{n} appeal to decide", "{n} appeals to decide"), Href: `${Root}/moderation?view=appeals` },
-		{ Count: Data.Pending.Issues, Label: T.Count(Data.Pending.Issues, "{n} new issue report", "{n} new issue reports"), Href: "/issues" },
+		{ Count: Data.Pending.AppealsElsewhere, Label: T("Neighborly decides an appeal, because nobody else here can. Appoint a second administrator."), Href: `${Root}/members` },
+		{ Count: Data.Pending.Issues, Label: T.Count(Data.Pending.Issues, "{n} new issue report", "{n} new issue reports"), Href: `/issues?community=${Community.Id}` },
 	].filter((Item) => Item.Count > 0);
-	const Steps = { description: { Label: T("Describe the community"), Href: `${Root}/settings` }, rules: { Label: T("Write down the rules"), Href: `${Root}/settings#rules` }, welcome: { Label: T("Greet new members"), Href: `${Root}/settings#rules` }, invite: { Label: T("Print a poster or share a link"), Href: `${Root}/invitations` }, neighbors: { Label: T("Reach ten members"), Href: `${Root}/invitations` }, helper: { Label: T("Find a second person to help you"), Href: `${Root}/members` }, announcement: { Label: T("Publish the first announcement"), Href: `/create?kind=announcement&community=${Community.Id}` }, event: { Label: T("Plan the first event"), Href: `/events/new?community=${Community.Id}` } };
+	const Steps = { description: { Label: T("Describe the community"), Href: `${Root}/settings` }, rules: { Label: T("Write down the rules"), Href: `${Root}/settings#rules` }, welcome: { Label: T("Reply to a new member"), Href: `/c/${Slug}` }, invite: { Label: T("Bring the first neighbor with a poster or a link"), Href: `${Root}/invitations` }, neighbors: { Label: T("Reach ten members"), Href: `${Root}/invitations` }, helper: { Label: T("Find a second person to help you"), Href: `${Root}/members` }, announcement: { Label: T("Publish the first announcement"), Href: `/create?kind=announcement&community=${Community.Id}` }, event: { Label: T("Plan the first event"), Href: `/events/new?community=${Community.Id}` } };
+	const NextStep = Data.Members.Now < 10 ? Data.Checklist.find((Item) => !Item.IsDone) : undefined;
 	const Done = Data.Checklist.filter((Item) => Item.IsDone).length;
 	return (
 		<>
@@ -45,7 +47,8 @@ export default async function OverviewPage(Props: PageProps) {
 			<div className="mt-7 grid gap-x-12 gap-y-9 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
 				<section aria-labelledby="waiting">
 					<h2 id="waiting" className="text-base">{T("Waiting for you")}</h2>
-					{Pending.length === 0 && Data.Requests.length === 0 && <p className="mt-1 flex items-center gap-2 text-muted"><Check className="size-4 text-brand" aria-hidden />{T("Nothing is waiting. Well done.")}</p>}
+					{Pending.length === 0 && Data.Requests.length === 0 && <p className="mt-1 flex items-center gap-2 text-muted"><Check className="size-4 text-brand" aria-hidden />{NextStep ? T("Nothing is waiting.") : T("Nothing is waiting. Well done.")}</p>}
+					{Pending.length === 0 && Data.Requests.length === 0 && NextStep && <p className="mt-2">{T("Next step")}: <Link href={Steps[NextStep.Key].Href} className="font-medium text-brand-ink underline underline-offset-2">{Steps[NextStep.Key].Label}</Link></p>}
 					{Pending.length > 0 && <ul className="mt-2 divide-y divide-line border-y border-line">{Pending.map((Item) => <li key={Item.Href}><Link href={Item.Href} className="flex min-h-11 items-center justify-between gap-3 font-medium hover:text-brand-ink">{Item.Label}<ArrowRight className="size-4 text-muted" aria-hidden /></Link></li>)}</ul>}
 					{Data.Requests.length > 0 && (
 						<div className="mt-4">

@@ -6,7 +6,7 @@ import { DetectLanguage, Fold, MentionCandidates, SplitText, SuggestCategory } f
 
 const Now = new Date("2026-05-13T10:00:00Z");
 const Ago = (Hours: number) => new Date(Now.getTime() - Hours * 3_600_000);
-const Make = (Id: string, Overrides: Partial<Candidate> = {}): Candidate => ({ Id, PublishAt: Ago(10), LastActivityAt: Ago(10), AuthorId: `author-${Id}`, Category: "general", CommunityKind: "neighborhood", CommunityTopic: "", CommentCount: 0, ReactionCount: 0, EventStartsAt: null, IsOpenHelp: false, IsSettled: false, FollowsAuthor: false, FollowsPost: false, ...Overrides });
+const Make = (Id: string, Overrides: Partial<Candidate> = {}): Candidate => ({ Id, PublishAt: Ago(10), LastActivityAt: Ago(10), AuthorId: `author-${Id}`, Category: "general", CommunityKind: "neighborhood", CommunityTopic: "", CommentCount: 0, ReactionCount: 0, EventStartsAt: null, IsOpenHelp: false, IsSettled: false, IsOfficial: false, FollowsAuthor: false, FollowsPost: false, ...Overrides });
 const Me = { Id: "me", Interests: ["events"] };
 const Order = (Posts: Candidate[]) => RankPosts(Posts, Me, Now).map((Item) => Item.Id);
 
@@ -36,6 +36,20 @@ describe("For You ranking", () => {
 		expect(Ranked.map((Item) => Item.Id)).toEqual(["a", "other", "b", "c"]);
 		expect(Ranked[2]!.Reasons.at(-1)!.Key).toBe("repeated");
 	});
+	it("never lets one person fill the page, and keeps official notices on top", () => {
+		const Flood = Array.from({ length: 6 }, (_Unused, Position) => Make(`advert-${Position}`, { AuthorId: "seller", PublishAt: Ago(0.1 + Position / 100), CommentCount: 5 }));
+		const Others = Array.from({ length: 24 }, (_Unused, Position) => Make(`post-${String(Position).padStart(2, "0")}`, { PublishAt: Ago(30 + Position * 5) }));
+		const Notices = ["gas", "code"].map((Id) => Make(Id, { AuthorId: "admin", IsOfficial: true, Category: "announcement", PublishAt: Ago(12) }));
+		const Ranked = Order([...Flood, ...Others, ...Notices]);
+		expect(Ranked.slice(0, 2).sort()).toEqual(["code", "gas"]);
+		expect(Ranked).toHaveLength(32);
+		const IsAdvert = (Id: string) => Id.startsWith("advert");
+		for (let Start = 0; Start + 8 <= Ranked.length; Start++) expect(Ranked.slice(Start, Start + 8).filter(IsAdvert).length, `from ${Start}`).toBeLessThanOrEqual(2);
+		for (let Position = 1; Position < Ranked.length; Position++) expect(IsAdvert(Ranked[Position]!) && IsAdvert(Ranked[Position - 1]!)).toBe(false);
+	});
+	it("shows everything even when only one person writes", () => {
+		expect(Order(["a", "b", "c", "d"].map((Id, Position) => Make(Id, { AuthorId: "only", PublishAt: Ago(Position + 1) })))).toEqual(["a", "b", "c", "d"]);
+	});
 	it("is deterministic for ties and an empty list", () => {
 		expect(Order([Make("x"), Make("y")])).toEqual(Order([Make("y"), Make("x")]));
 		expect(RankPosts([], Me, Now)).toEqual([]);
@@ -63,6 +77,11 @@ describe("search questions", () => {
 		expect(Stems("vŕtačku").some((Stem) => "vrtacka".startsWith(Stem))).toBe(true);
 		expect(Stems("vŕtačku")).toContain("drill");
 		expect(Stems("ladder").some((Stem) => "rebrik".startsWith(Stem))).toBe(true);
+	});
+	it("tells a price limit from a time or a distance", () => {
+		expect(ParseQuery("bike under 50")).toMatchObject({ MaxCents: 5000, Terms: [{ Text: "bike" }] });
+		expect(ParseQuery("stolička do 49,90 eur")).toMatchObject({ MaxCents: 4990, Terms: [{ Text: "stolicka" }] });
+		for (const Text of ["bus do 5 minut", "cafe under 500 m", "party up to 50 people", "open do 18:00", "Lipova 12"]) expect(ParseQuery(Text).MaxCents, Text).toBeUndefined();
 	});
 	it("computes local days, also across the summer time change", () => {
 		expect(RangeOf("tomorrow", Now)).toEqual({ From: new Date("2026-05-13T22:00:00Z"), Until: new Date("2026-05-14T22:00:00Z") });

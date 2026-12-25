@@ -12,7 +12,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewLostPage(Props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-	const [Scope, T, Query] = await Promise.all([LoadWriterScope(), GetT(), Props.searchParams]);
+	const Query = await Props.searchParams;
+	const [Scope, T] = await Promise.all([LoadWriterScope(Query.community), GetT()]);
 	return (
 		<>
 			<PageHeader Title={T("Lost or found")} Back={{ Href: "/lost", Label: T("Lost & found") }} />

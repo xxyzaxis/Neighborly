@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { ClientAddress } from "@/features/account/address";
 import { RegisterForm } from "@/features/account/auth-forms";
 import { SafeNext } from "@/features/account/next";
 import { GetT } from "@/server/i18n";
+import { ReadIntent } from "@/server/services/intent";
 import { GetViewer } from "@/server/session";
 import { GetSocials } from "@/server/socials";
 
@@ -16,6 +18,6 @@ export default async function RegisterPage(Props: { searchParams: Promise<Record
 	const Next = SafeNext(Query.next);
 	if (Viewer) redirect(Next);
 	return (
-		<RegisterForm Next={Next} Socials={await GetSocials()} />
+		<RegisterForm Next={Next} Socials={await GetSocials()} Invited={await ReadIntent(null, Next, await ClientAddress())} />
 	);
 }

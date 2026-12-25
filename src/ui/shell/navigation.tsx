@@ -1,11 +1,11 @@
 "use client";
 
-import { Bell, Bookmark, Building2, CalendarDays, ChevronsUpDown, Compass, House, Landmark, Layers, LogOut, MessageCircle, Moon, PenLine, Plus, Search, Settings, Shield, SlidersHorizontal, Sun, Trees, UserRound, Users } from "lucide-react";
+import { Bell, Bookmark, Building2, CalendarDays, ChevronsUpDown, Compass, House, Landmark, Layers, LoaderCircle, LogOut, MessageCircle, Moon, PenLine, Plus, Search, Settings, Shield, SlidersHorizontal, Sun, Trees, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 
-import { SetTheme, SwitchCommunity } from "@/app/actions";
+import { SetTheme } from "@/app/actions";
 import { useT } from "@/i18n/client";
 import { SignOut } from "@/lib/auth-client";
 
@@ -15,63 +15,55 @@ import { Avatar } from "../display";
 import { LogoMark } from "../logo";
 import { Menu, type MenuItem } from "../menu";
 import { CreateDialog } from "./create";
+import { useShell } from "./place";
 import { useUnread } from "./unread";
 
 type Person = { Id: string; Name: string; Image: string | null; IsPlatform: boolean; Theme: "system" | "light" | "dark" };
-type Community = { Id: string; Slug: string; Name: string; Kind: "neighborhood" | "building" | "group" | "municipality"; LogoId: string | null; CanManage: boolean };
-type ShellProps = { Person: Person; Communities: Community[]; ActiveId: string | null };
-
 const KindIcons = { neighborhood: Trees, building: Building2, group: Users, municipality: Landmark };
 
 function useSections() {
 	const T = useT();
 	const Path = usePathname();
 	const Unread = useUnread();
+	const { IsCommunityPage } = useShell();
 	const Under = (...Roots: string[]) => Roots.some((Root) => Path === Root || Path.startsWith(`${Root}/`));
 	return [
 		{ Label: T("Home"), Href: "/home", Icon: House, IsActive: Under("/home", "/p"), Count: 0 },
-		{ Label: T("Discover"), Href: "/discover", Icon: Compass, IsActive: Under("/discover", "/market", "/help", "/directory", "/lost", "/issues", "/c", "/communities", "/facilities"), Count: 0 },
+		{ Label: T("Discover"), Href: "/discover", Icon: Compass, IsActive: !IsCommunityPage && Under("/discover", "/market", "/help", "/directory", "/lost", "/issues", "/c", "/communities", "/facilities"), Count: 0 },
 		{ Label: T("Events"), Href: "/events", Icon: CalendarDays, IsActive: Under("/events"), Count: 0 },
 		{ Label: T("Messages"), Href: "/messages", Icon: MessageCircle, IsActive: Under("/messages"), Count: Unread.Messages },
 	];
 }
 
-function CommunitySwitcher(Props: ShellProps & { IsCompact?: boolean }) {
+function CommunitySwitcher(Props: { IsCompact?: boolean }) {
 	const T = useT();
-	const Router = useRouter();
-	const Path = usePathname();
-	const [IsSwitching, Start] = useTransition();
-	const Active = Props.Communities.find((Item) => Item.Id === Props.ActiveId);
-	const Choose = (Id: string | null) =>
-		Start(async () => {
-			await SwitchCommunity(Id);
-			if (/^\/(c|p)\//.test(Path)) Router.push("/home");
-			else Router.refresh();
-		});
+	const { Communities, Chosen, Shown, IsCommunityPage, IsForm, IsSwitching, Choose } = useShell();
+	const IsFromPage = !IsSwitching && Shown?.Id !== Chosen?.Id;
+	const Name = Shown?.Name ?? T("All my communities");
 	const Items: MenuItem[] = [
-		{ Label: T("All my communities"), Icon: <Layers />, IsChecked: !Active, OnSelect: () => Choose(null) },
-		...Props.Communities.map((Item): MenuItem => {
+		{ Label: T("All my communities"), Icon: <Layers />, IsChecked: !Shown, IsDisabled: IsForm, OnSelect: () => Choose(null) },
+		...Communities.map((Item): MenuItem => {
 			const Icon = KindIcons[Item.Kind];
-			return { Label: Item.Name, Icon: <Icon />, IsChecked: Item.Id === Props.ActiveId, OnSelect: () => Choose(Item.Id) };
+			return { Label: Item.Name, Icon: <Icon />, IsChecked: Item.Id === Shown?.Id, OnSelect: () => Choose(Item.Id) };
 		}),
 		"divider",
-		...(Active ? [{ Label: T("About {name}", { name: Active.Name }), Icon: <Users />, Href: `/c/${Active.Slug}` }] : []),
-		...(Active?.CanManage ? [{ Label: T("Manage community"), Icon: <SlidersHorizontal />, Href: `/c/${Active.Slug}/manage` }] : []),
-		{ Label: T("Find or start a community"), Icon: <Plus />, Href: "/communities" },
+		...(Shown ? [{ Label: T("Open community page"), Icon: <Users />, Href: `/c/${Shown.Slug}` }] : []),
+		...(Shown?.CanManage ? [{ Label: T("Manage community"), Icon: <SlidersHorizontal />, Href: `/c/${Shown.Slug}/manage` }] : []),
+		{ Label: T("My communities"), Icon: <Trees />, Href: "/communities" },
 	];
-	const ActiveIcon = Active ? KindIcons[Active.Kind] : Layers;
+	const ShownIcon = Shown ? KindIcons[Shown.Kind] : Layers;
 	return (
 		<Menu
-			Label={T("Switch community. Now showing {name}", { name: Active?.Name ?? T("All my communities") })}
+			Label={T("{name}. Switch community", { name: Name })}
 			Align="start"
 			Width="w-72"
 			Items={Items}
-			TriggerClass={Cx("flex min-w-0 items-center gap-2.5 rounded-md text-left transition-colors hover:bg-hover", Props.IsCompact ? "h-11 max-w-[52vw] px-1.5" : "h-13 w-full border border-line bg-surface px-3", IsSwitching && "opacity-60")}
+			TriggerClass={Cx("flex min-w-0 max-w-full items-center rounded-md text-left transition-colors hover:bg-hover", Props.IsCompact ? "min-h-[44px] gap-[min(0.625rem,2.4vw)] px-1.5" : "min-h-13 w-full gap-2.5 border px-3 py-1.5", IsCommunityPage ? "border-brand bg-brand-soft text-brand-ink" : !Props.IsCompact && "border-line bg-surface")}
 			Trigger={
 				<>
-					{Active?.LogoId ? <Avatar Name={Active.Name} Image={Active.LogoId} Size="sm" IsSquare /> : <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink"><ActiveIcon className="size-4" /></span>}
-					<span className="min-w-0 flex-1 truncate text-sm font-semibold">{Active?.Name ?? T("All my communities")}</span>
-					<ChevronsUpDown className="size-4 shrink-0 text-muted" />
+					{Shown?.LogoId ? <Avatar Name={Shown.Name} Image={Shown.LogoId} Size="sm" IsSquare className={Props.IsCompact ? "size-[min(2rem,9vw)]!" : undefined} /> : <span className={Cx("flex shrink-0 items-center justify-center rounded-md bg-brand-soft text-brand-ink", Props.IsCompact ? "size-[min(2rem,9vw)]" : "size-8")}><ShownIcon className="size-1/2" /></span>}
+					<span className="min-w-0 flex-1 leading-tight"><span className={Cx("font-semibold", Props.IsCompact ? "line-clamp-2 text-[min(0.8125rem,4.8vw)] wrap-anywhere" : "block truncate text-sm")}>{Name}</span>{IsFromPage && <span className={Cx("block truncate text-muted", Props.IsCompact ? "text-[min(0.75rem,4vw)]" : "text-xs")}>{IsForm ? T("Sharing here") : T("On this page")}</span>}</span>
+					{IsSwitching ? <LoaderCircle className="size-4 shrink-0 animate-spin text-muted" /> : <ChevronsUpDown className="size-[min(1rem,4.5vw)] shrink-0 text-muted" />}
 				</>
 			}
 		/>
@@ -106,10 +98,10 @@ function PersonMenu(Props: { Person: Person; IsCompact?: boolean }) {
 			Align={Props.IsCompact ? "end" : "start"}
 			Width="w-60"
 			Items={Items}
-			TriggerClass={Props.IsCompact ? "flex size-11 items-center justify-center rounded-md hover:bg-hover" : "flex h-13 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors hover:bg-hover"}
+			TriggerClass={Props.IsCompact ? "flex size-[min(2.75rem,12.5vw)] items-center justify-center rounded-md hover:bg-hover" : "flex h-13 w-full items-center gap-2.5 rounded-md px-2 text-left transition-colors hover:bg-hover"}
 			Trigger={
 				<>
-					<Avatar Name={Props.Person.Name} Image={Props.Person.Image} Size="sm" />
+					<Avatar Name={Props.Person.Name} Image={Props.Person.Image} Size="sm" className={Props.IsCompact ? "size-[min(2rem,9vw)]! text-[min(0.75rem,4vw)]!" : undefined} />
 					{!Props.IsCompact && <span className="min-w-0 flex-1 truncate text-sm font-medium">{Props.Person.Name}</span>}
 					{!Props.IsCompact && <ChevronsUpDown className="size-4 text-muted" />}
 				</>
@@ -123,7 +115,7 @@ function CountMark(Props: { Count: number; className?: string }) {
 	return <span className={Cx("flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-clay px-1 text-[11px] font-semibold text-canvas tabular-nums", Props.className)}>{Props.Count > 99 ? "99+" : Props.Count}</span>;
 }
 
-export function SideBar(Props: ShellProps) {
+export function SideBar(Props: { Person: Person }) {
 	const T = useT();
 	const Path = usePathname();
 	const Unread = useUnread();
@@ -136,7 +128,7 @@ export function SideBar(Props: ShellProps) {
 				<Link href="/home" className="flex items-center gap-2.5 rounded-md font-semibold tracking-tight"><LogoMark className="size-7" />Neighborly</Link>
 				<Link href="/search" aria-label={T("Search")} title={T("Search")} className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-ink"><Search className="size-[18px]" /></Link>
 			</div>
-			<CommunitySwitcher {...Props} />
+			<CommunitySwitcher />
 			<Button Kind="primary" Icon={<PenLine />} className="mt-3 w-full" onClick={() => SetIsCreating(true)}>{T("Create")}</Button>
 			<nav aria-label={T("Main")} className="mt-4 flex flex-col gap-0.5">
 				{Rows.map((Row) => (
@@ -153,15 +145,15 @@ export function SideBar(Props: ShellProps) {
 	);
 }
 
-export function TopBar(Props: ShellProps) {
+export function TopBar(Props: { Person: Person }) {
 	const T = useT();
 	const Unread = useUnread();
 	return (
-		<header className="sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-1 border-b border-line bg-canvas px-2 pt-[env(safe-area-inset-top)] lg:hidden">
-			<CommunitySwitcher {...Props} IsCompact />
-			<div className="ml-auto flex items-center">
-				<Link href="/search" aria-label={T("Search")} className="flex size-11 items-center justify-center rounded-md text-muted"><Search className="size-5" /></Link>
-				<Link href="/notifications" aria-label={T.Count(Unread.Notifications, "Notifications, {n} unread", "Notifications, {n} unread")} className="relative flex size-11 items-center justify-center rounded-md text-muted"><Bell className="size-5" /><CountMark Count={Unread.Notifications} className="absolute top-1 right-0.5" /></Link>
+		<header className="sticky top-0 z-30 flex h-[calc(var(--bar-height)+env(safe-area-inset-top))] items-center short:static gap-1 border-b border-line bg-canvas px-2 pt-[env(safe-area-inset-top)] lg:hidden">
+			<div className="min-w-0 flex-1 max-w-72"><CommunitySwitcher IsCompact /></div>
+			<div className="ml-auto flex shrink-0 items-center">
+				<Link href="/search" aria-label={T("Search")} className="flex size-[min(2.75rem,12.5vw)] items-center justify-center rounded-md text-muted"><Search className="size-[min(1.25rem,6vw)]" /></Link>
+				<Link href="/notifications" aria-label={T.Count(Unread.Notifications, "Notifications, {n} unread", "Notifications, {n} unread")} className="relative flex size-[min(2.75rem,12.5vw)] items-center justify-center rounded-md text-muted"><Bell className="size-[min(1.25rem,6vw)]" /><CountMark Count={Unread.Notifications} className="absolute top-1 right-0.5" /></Link>
 				<PersonMenu Person={Props.Person} IsCompact />
 			</div>
 		</header>
@@ -175,18 +167,18 @@ export function BottomBar() {
 	const [IsCreating, SetIsCreating] = useState(false);
 	if (/^\/messages\/.+/.test(Path)) return null;
 	const Tab = (Row: (typeof Sections)[number]) => (
-		<Link key={Row.Href} href={Row.Href} aria-current={Row.IsActive ? "page" : undefined} className={Cx("relative flex h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium", Row.IsActive ? "text-brand-ink" : "text-muted")}>
-			<Row.Icon className="size-[22px]" strokeWidth={Row.IsActive ? 2.25 : 1.75} aria-hidden />
+		<Link key={Row.Href} href={Row.Href} aria-current={Row.IsActive ? "page" : undefined} className={Cx("relative flex h-(--bar-height) min-w-0 flex-col items-center justify-center gap-1 text-[clamp(11px,0.6875rem,3.4vw)] leading-tight font-medium", Row.IsActive ? "text-brand-ink" : "text-muted")}>
+			<Row.Icon className="size-[22px] shrink-0" strokeWidth={Row.IsActive ? 2.25 : 1.75} aria-hidden />
 			{Row.Label}
 			<CountMark Count={Row.Count} className="absolute top-1 left-1/2 ml-1" />
 		</Link>
 	);
 	return (
 		<>
-			<nav aria-label={T("Main")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+			<nav data-bottom-bar aria-label={T("Main")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] short:static lg:hidden">
 				{Sections.slice(0, 2).map(Tab)}
-				<button type="button" onClick={() => SetIsCreating(true)} className="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted">
-					<span className="flex h-7 w-10 items-center justify-center rounded-md bg-brand text-on-brand"><Plus className="size-5" aria-hidden /></span>
+				<button type="button" onClick={() => SetIsCreating(true)} className="flex h-(--bar-height) min-w-0 flex-col items-center justify-center gap-0.5 text-[clamp(11px,0.6875rem,3.4vw)] leading-tight font-medium text-muted">
+					<span className="flex h-[28px] w-10 max-w-full items-center justify-center rounded-md bg-brand text-on-brand"><Plus className="size-5" aria-hidden /></span>
 					{T("Create")}
 				</button>
 				{Sections.slice(2).map(Tab)}

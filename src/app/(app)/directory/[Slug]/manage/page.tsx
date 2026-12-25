@@ -41,7 +41,7 @@ export default async function ManagePage(Props: { params: Promise<{ Slug: string
 						<ViewsChart Days={Analytics.Days} />
 						<p className="mt-2 text-sm text-muted">{T("Each person counts once a day. You never see who visited.")}</p>
 					</section>
-				) : <UpgradeNotice Slug={Business.Slug} T={T} Title={T("See how many neighbors visit your page")} Text={T("Business Pro shows views, calls, and website visits, adds updates and a larger gallery, and can feature you in the directory.")} />}
+				) : <UpgradeNotice Slug={Business.Slug} T={T} Title={T("See how many neighbors visit your page")} Text={T("Business Pro shows views, calls, and website visits, adds news for people nearby and a larger gallery, and can feature you in the directory.")} />}
 				<section>
 					<h2 className="mb-1 text-lg">{T("Reviews waiting for a reply")}</h2>
 					{Waiting.length > 0 ? (
@@ -53,7 +53,7 @@ export default async function ManagePage(Props: { params: Promise<{ Slug: string
 				<section>
 					<h2 className="mb-1 text-lg">{T("Right now")}</h2>
 					<p><RatingText Sum={Business.RatingSum} Count={Business.RatingCount} T={T} /></p>
-					<OpenText Hours={Business.Hours} T={T} className="block" />
+					<OpenText Hours={Business.Hours} Exceptions={Business.HourExceptions} T={T} className="block" />
 				</section>
 				{Open.length > 0 && (
 					<section>

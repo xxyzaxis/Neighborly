@@ -11,9 +11,9 @@ export default async function ManageLayout(Props: { params: Promise<{ Slug: stri
 	const { Viewer, Community } = await LoadManaged(Slug);
 	const Waiting = await CountWaiting(Viewer, Community.Id);
 	return (
-		<div data-accent={Community.Accent} className="grid grid-cols-[minmax(0,1fr)] gap-x-9 lg:grid-cols-[176px_minmax(0,1fr)]">
+		<div data-accent="green" className="grid grid-cols-[minmax(0,1fr)] gap-x-9 lg:grid-cols-[176px_minmax(0,1fr)]">
 			<div className="print:hidden lg:col-span-2"><BackLink Href={`/c/${Slug}`} Label={Community.Name} /></div>
-			<div className="mb-6 print:hidden lg:mt-1 lg:mb-0"><ManageNav Slug={Slug} IsAdmin={Community.IsAdmin} Requests={Waiting.Requests} Moderation={Waiting.Moderation} /></div>
+			<div className="mb-6 print:hidden lg:mt-1 lg:mb-0"><ManageNav Slug={Slug} CommunityId={Community.Id} IsAdmin={Community.IsAdmin} Requests={Waiting.Requests} Moderation={Waiting.Moderation} /></div>
 			<div className="min-w-0">{Props.children}</div>
 		</div>
 	);

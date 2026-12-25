@@ -2,6 +2,7 @@ import { Clock, HandHeart, MapPin, MessageCircle, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Chips } from "@/features/market/chips";
 import { SearchBox } from "@/features/market/filters";
 import { HelpIcons } from "@/features/market/icons";
 import { MakeHref } from "@/features/market/labels";
@@ -13,7 +14,6 @@ import { GetScope } from "@/server/permissions";
 import { ListHelp, ListMyHelp, ListThanks, type HelpCard } from "@/server/services/help";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
-import { Cx } from "@/ui/cx";
 import { Avatar, Badge, Empty, Tabs } from "@/ui/display";
 import { Ago } from "@/ui/time";
 
@@ -25,7 +25,7 @@ function Ask(Props: { T: Translate; Item: HelpCard; ShowCommunity: boolean }) {
 	const { T, Item } = Props;
 	const IsBusy = Item.Status === "in_progress";
 	return (
-		<li className={Cx("group relative flex gap-3.5 py-5 sm:gap-4", IsBusy && "opacity-75")}>
+		<li className="group relative flex gap-3.5 py-5 sm:gap-4">
 			<Avatar Name={Item.AuthorName} Image={Item.AuthorImage} Size="md" className="sm:size-11" />
 			<div className="min-w-0 flex-1">
 				<p className="text-sm text-muted"><span className="font-medium text-ink">{Item.AuthorName}</span> {Item.Direction === "offer" ? T("is happy to help") : T("could use a hand")} · <Ago Value={Item.CreatedAt} Language={T.Language} />{Props.ShowCommunity && <> · {Item.CommunityName}</>}</p>
@@ -61,15 +61,14 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 						<LinkButton href="/help/new?kind=offer" Icon={<HandHeart />}>{T("Offer help")}</LinkButton>
 					</div>
 				</header>
-				<Tabs Label={T("Requests and offers")} className="mt-7" Items={[{ Label: T("Could use a hand"), Href: At({ show: undefined }), IsActive: Direction === "request" }, { Label: T("Happy to help"), Href: At({ show: "offers" }), IsActive: Direction === "offer" }]} />
-				<nav aria-label={T("Kind of help")} className="-mx-4 flex gap-1 overflow-x-auto px-4 pt-3 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
-					{Object.entries(HelpCategories).map(([Key, Label]) => {
-						const Icon = HelpIcons[Key as keyof typeof HelpCategories];
-						const IsOn = Query.category === Key;
-						return <Link key={Key} href={At({ category: IsOn ? undefined : Key })} scroll={false} aria-current={IsOn ? "true" : undefined} className={Cx("flex h-8 shrink-0 items-center gap-1.5 rounded-sm px-2 text-sm whitespace-nowrap pointer-coarse:h-11", IsOn ? "bg-brand-soft font-medium text-brand-ink" : "text-muted hover:bg-hover hover:text-ink")}><Icon className="size-3.5" aria-hidden />{T(Label)}</Link>;
-					})}
-				</nav>
-				<SearchBox Label={Direction === "offer" ? T("Search offers") : T("Search requests")} className="mt-3 sm:max-w-xs" />
+				<div className="mt-7 flex flex-col-reverse gap-x-6 gap-y-2 sm:flex-row sm:items-end">
+					<Tabs Label={T("Requests and offers")} className="min-w-0 flex-1" Items={[{ Label: T("Could use a hand"), Href: At({ show: undefined }), IsActive: Direction === "request" }, { Label: T("Happy to help"), Href: At({ show: "offers" }), IsActive: Direction === "offer" }]} />
+					<SearchBox Label={Direction === "offer" ? T("Search offers") : T("Search requests")} className="sm:mb-1.5 sm:w-56" />
+				</div>
+				<Chips Label={T("Kind of help")} className="mt-3" Items={[{ Label: T("Everything"), Href: At({ category: undefined }), IsOn: !Query.category }, ...Object.entries(HelpCategories).map(([Key, Label]) => {
+					const Icon = HelpIcons[Key as keyof typeof HelpCategories];
+					return { Label: T(Label), Href: At({ category: Key }), IsOn: Query.category === Key, Icon: <Icon aria-hidden /> };
+				})]} />
 				{Found.Items.length === 0 ? (
 					<Empty Icon={<HandHeart />} Title={IsFiltered ? T("Nothing like that right now") : Direction === "offer" ? T("Nobody has offered yet") : T("Everyone seems to be fine")} Text={IsFiltered ? T("Try another kind of help, or ask for it yourself.") : Direction === "offer" ? T("An hour, a skill, or a strong pair of arms. Someone nearby would be glad.") : T("If something is on your mind, ask. It is easier than it feels.")} Action={IsFiltered ? <LinkButton href={At({ category: undefined, q: undefined })}>{T("Clear filters")}</LinkButton> : <LinkButton href={Direction === "offer" ? "/help/new?kind=offer" : "/help/new"}>{Direction === "offer" ? T("Offer help") : T("Ask for help")}</LinkButton>} />
 				) : (
@@ -77,7 +76,7 @@ export default async function HelpPage(Props: { searchParams: Promise<Record<str
 				)}
 				{(Page > 1 || Found.HasMore) && <nav aria-label={T("Pages")} className="mt-4 flex justify-between">{Page > 1 ? <LinkButton href={At({ page: Page > 2 ? String(Page - 1) : undefined })}>{T("Newer")}</LinkButton> : <span />}{Found.HasMore && <LinkButton href={At({ page: String(Page + 1) })}>{T("Older")}</LinkButton>}</nav>}
 			</div>
-			<aside className="space-y-9 lg:pt-2">
+			<aside aria-label={T("Your help and thanks")} className="space-y-9 lg:pt-2">
 				{Mine.length > 0 && (
 					<section>
 						<h2 className="text-base">{T("You are part of")}</h2>

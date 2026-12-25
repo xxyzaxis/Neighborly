@@ -31,7 +31,7 @@ export default async function CommunitySettingsPage(Props: PageProps) {
 				<div><h2 id="exports" className="text-base">{T("Exports")}</h2><p className="mt-1 text-sm text-muted">{T("CSV files for your records. They never contain email addresses.")}</p></div>
 				{Community.Entitlements.Exports ? <div className="flex flex-wrap items-start gap-2">{Exports.map((Item) => <a key={Item.Kind} href={`/c/${Slug}/manage/export/${Item.Kind}`} download className={ButtonClass({})}><Download aria-hidden />{Item.Label}</a>)}</div> : <p className="text-sm text-muted">{T("Exports are part of Community Pro. Every member can always download their own data in their settings.")}</p>}
 			</section>
-			{Settings.IsOwner && <OwnerTools CommunityId={Community.Id} Name={Community.Name} />}
+			{Settings.IsOwner && <OwnerTools CommunityId={Community.Id} Name={Community.Name} Organization={Settings.Organization} />}
 		</>
 	);
 }

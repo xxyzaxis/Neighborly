@@ -1,8 +1,9 @@
+import type { Hours } from "@/features/business/hours";
+import { AddDays, Today } from "@/lib/zoned";
 import { Db, Tables } from "@/server/db";
 
 import { Ago, Center, SeedImage, type Context, type PersonKey } from "./context";
 
-type Hours = Record<string, { Open: string; Close: string } | null>;
 const Week = (Weekdays: [string, string], Saturday?: [string, string], Sunday?: [string, string]): Hours => {
 	const Day = (Pair?: [string, string]) => (Pair ? { Open: Pair[0], Close: Pair[1] } : null);
 	return { "1": Day(Weekdays), "2": Day(Weekdays), "3": Day(Weekdays), "4": Day(Weekdays), "5": Day(Weekdays), "6": Day(Saturday), "7": Day(Sunday) };
@@ -30,7 +31,9 @@ const Entries: Entry[] = [
 	{
 		Slug: "bicykle-pri-trati", Name: "Bicykle pri trati", Category: "repair", At: [-0.0024, 0.0031], Address: "Traťová 18", Phone: "+421 900 000 103", Website: "https://pritrati.example",
 		Description: "Bike service without an appointment for small things. Punctures while you wait, full service in two days.",
-		Hours: Week(["10:00", "18:00"], ["09:00", "13:00"]), Cover: "business-bikes.webp",
+		Hours: Object.fromEntries(Object.entries(Week(["10:00", "18:00"], ["09:00", "13:00"])).map(([Day, Value]) => [Day, Number(Day) < 6 ? [{ Open: "10:00", Close: "12:30" }, { Open: "13:30", Close: "18:00" }] : Value])),
+		HourExceptions: [{ From: AddDays(Today(), 20), To: AddDays(Today(), 27), Note: "Vacation", Hours: [] }],
+		Cover: "business-bikes.webp",
 		Services: [["Puncture repair", "€9"], ["Full service", "€55", "Brakes, gears, bearings, wash"]],
 		Reviews: [["tomas", 5, 90, "They let me watch and told me what I had been doing wrong with my gears."], ["adam", 5, 500, "Wheel trued in twenty minutes before a race."], [15, 3, 1000, "Good repair, but it took a week instead of two days."]],
 	},

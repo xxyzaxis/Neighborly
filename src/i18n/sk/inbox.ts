@@ -34,7 +34,7 @@ export const Inbox: Record<string, string> = {
 	Day: "Deň",
 	Week: "Týždeň",
 	Period: "Obdobie",
-	Going: "Zúčastním sa",
+	Going: "Idem",
 	Maybe: "Možno",
 	Important: "Dôležité",
 	Urgent: "Naliehavé",
@@ -200,4 +200,6 @@ export const Inbox: Record<string, string> = {
 	"You can write more once they accept your request.": "Ďalšie správy môžete písať, keď druhá strana prijme vašu žiadosť.",
 	"You cannot send a message to yourself.": "Nemôžete poslať správu sami sebe.",
 	"Moderation decisions always appear in your notifications, so you can appeal them.": "Rozhodnutia moderátorov sa v upozorneniach zobrazia vždy, aby ste sa mohli odvolať.",
+	"Not confirmed yet": "Zatiaľ nepotvrdené",
+	"Opened": "Otvorené",
 };

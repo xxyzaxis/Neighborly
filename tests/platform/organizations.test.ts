@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Db, Tables } from "@/server/db";
 import { GetCommunityPlan } from "@/server/plans";
 import type { Viewer } from "@/server/session";
-import { GetBilling } from "@/server/services/billing";
+import { GetBilling, StartCheckout } from "@/server/services/billing";
 import { AddColleague, CreateOrganization, DeleteOrganization, GetPortal, LinkCommunity, ListMyOrganizations, RemoveColleague, SearchColleagues, SetColleagueRole, UnlinkCommunity, UpdateOrganization } from "@/server/services/organizations";
 
 import { MakeCommunity, MakeMember, MakeUser } from "../support/factory";
@@ -53,6 +53,7 @@ describe("organizations", () => {
 		await Subscribe();
 		expect((await GetCommunityPlan(CommunityId)).Plan).toBe("organization");
 		expect((await GetBilling(Owner, { Kind: "community", Id: CommunityId })).CoveredBy).toBe("Správa Lipa");
+		await expect(StartCheckout(Owner, { Kind: "community", Id: CommunityId }, { Plan: "pro", Interval: "month" })).rejects.toThrow("already covers");
 		await UnlinkCommunity(Owner, Slug, CommunityId);
 		expect((await GetCommunityPlan(CommunityId)).Plan).toBe("free");
 	});

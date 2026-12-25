@@ -40,8 +40,8 @@ export default async function PublicCommunityPage(Props: { params: Promise<{ Slu
 						</div>
 						{Community.Description && <p className="mt-6 max-w-prose text-lg whitespace-pre-line wrap-anywhere">{Community.Description}</p>}
 						<div className="mt-7 flex flex-wrap items-center gap-3">
-							<LinkButton href={Viewer ? Target : `/register?next=${encodeURIComponent(Target)}`} Kind="primary" Size="lg">{Viewer ? T("Open community") : T("Join {name}", { name: Community.Name })}</LinkButton>
-							{!Viewer && <Link href={`/login?next=${encodeURIComponent(Target)}`} className="inline-flex min-h-11 items-center px-2 font-medium text-brand-ink underline-offset-4 hover:underline">{T("I have an account")}</Link>}
+							<LinkButton href={Viewer ? Target : `/register?next=${encodeURIComponent(`${Target}?join=1`)}`} Kind="primary" Size="lg">{Viewer ? T("Open community") : T("Join {name}", { name: Community.Name })}</LinkButton>
+							{!Viewer && <Link href={`/login?next=${encodeURIComponent(`${Target}?join=1`)}`} className="inline-flex min-h-11 items-center px-2 font-medium text-brand-ink underline-offset-4 hover:underline">{T("I have an account")}</Link>}
 						</div>
 						<p className="mt-3 text-sm text-muted">{T("Posts and members are visible only after you join.")}</p>
 					</div>

@@ -3,13 +3,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { DateBlock } from "@/features/feed/attachment";
+import { KindIcon } from "@/features/community/labels";
+import { DateBlock, ListingThumb } from "@/features/feed/attachment";
+import { PriceLabel } from "@/features/feed/price";
 import { MarkMatches, type Intent, type When } from "@/features/feed/query";
 import { SearchControls } from "@/features/feed/search-controls";
-import { Fold } from "@/features/feed/text";
+import { Fold, LangOf } from "@/features/feed/text";
 import type { SearchHit, SearchType } from "@/features/feed/types";
 import type { Translate } from "@/i18n";
-import { BusinessCategories, CommunityKinds, HelpCategories, ListingTypes, PostCategories } from "@/lib/catalog";
+import { BusinessCategories, CommunityKinds, EventCategories, HelpCategories, ListingCategories, PostCategories } from "@/lib/catalog";
 import { AppError } from "@/server/errors";
 import { GetT } from "@/server/i18n";
 import { ListMyCommunities } from "@/server/permissions";
@@ -41,11 +43,11 @@ export default async function SearchPage(Props: { searchParams: Promise<Params> 
 	const Labels: Record<SearchType, string> = { posts: T("Posts"), events: T("Events"), listings: T("Marketplace"), help: T("Help"), businesses: T("Businesses"), communities: T("Communities"), people: T("People") };
 	const Moments: Record<When, string> = { today: T("today"), tomorrow: T("tomorrow"), weekend: T("this weekend"), week: T("the next 7 days"), past_week: T("the past week"), past_month: T("the past month") };
 	const Meanings: Record<Intent, string> = { events: T("events"), borrow: T("borrowing"), recommend: T("recommendations"), free: T("free things"), buy: T("things for sale"), help: T("help"), lost: T("lost and found"), issue: T("reported issues") };
-	const Understood = [...Found.Parsed.Terms.map((Term) => Text.split(/[^\p{L}\p{N}]+/u).find((Word) => Fold(Word) === Term.Text) ?? Term.Text), ...Found.Parsed.Intents.map((Name) => Meanings[Name]), ...(Found.Parsed.When && !Query.when ? [Moments[Found.Parsed.When]] : [])];
+	const Understood = [...Found.Parsed.Terms.map((Term) => Text.split(/[^\p{L}\p{N}]+/u).find((Word) => Fold(Word) === Term.Text) ?? Term.Text), ...Found.Parsed.Intents.map((Name) => Meanings[Name]), ...(Found.Parsed.MaxCents === undefined ? [] : [T("up to {price}", { price: FormatPrice(Found.Parsed.MaxCents, T.Language) })]), ...(Found.Parsed.When && !Query.when ? [Moments[Found.Parsed.When]] : [])];
 	const HasQuery = Boolean(Text || Query.when || Query.type);
 	const Total = Found.Groups.reduce((Sum, Group) => Sum + Group.Hits.length, 0);
 	return (
-		<div className="mx-auto max-w-3xl">
+		<div className="max-w-3xl">
 			<h1 className="mb-4 text-2xl">{T("Search")}</h1>
 			<SearchControls Text={Text} Type={Query.type ?? ""} CommunityId={Query.community ?? ""} When={Query.when ?? ""} Communities={Mine.map((Community) => ({ Id: Community.Id, Name: Community.Name }))} />
 			{HasQuery ? (
@@ -65,6 +67,7 @@ export default async function SearchPage(Props: { searchParams: Promise<Params> 
 							{Found.Groups.map((Group) => (
 								<section key={Group.Type} aria-label={Labels[Group.Type]}>
 									{!Query.type && <div className="flex items-baseline justify-between"><h2 className="text-lg">{Labels[Group.Type]}</h2>{Group.HasMore && <Link href={HrefOf({ type: Group.Type })} className="text-sm font-medium text-brand-ink hover:underline">{T("See all")}<span className="sr-only">: {Labels[Group.Type]}</span></Link>}</div>}
+									{Group.IsLater && <p className="mt-1 text-sm text-muted">{T("Nothing for {time}. This is what comes next.", { time: Moments[(Query.when as When | undefined) ?? Found.Parsed.When ?? "week"] ?? T("the next 7 days") })}</p>}
 									<ul className="divide-y divide-line">{Group.Hits.map((Hit) => <li key={Hit.Id}><Result Hit={Hit} T={T} /></li>)}</ul>
 								</section>
 							))}
@@ -88,25 +91,25 @@ function Marked(Props: { Text: string; Words: string[] }) {
 
 function Result(Props: { Hit: SearchHit; T: Translate }) {
 	const { Hit, T } = Props;
-	const Kind = Hit.Type === "posts" ? PostCategories[Hit.Category as "general"] : Hit.Type === "listings" ? ListingTypes[Hit.Category as "sale"] : Hit.Type === "help" ? HelpCategories[Hit.Category as "other"] : Hit.Type === "businesses" ? BusinessCategories[Hit.Category as "other"] : Hit.Type === "communities" ? CommunityKinds[Hit.Category as "group"] : null;
+	const Kind = Hit.Type === "events" ? EventCategories[Hit.Category as "gathering"] : Hit.Type === "posts" ? PostCategories[Hit.Category as "general"] : Hit.Type === "listings" ? ListingCategories[Hit.Topic as "other"] : Hit.Type === "help" ? HelpCategories[Hit.Category as "other"] : Hit.Type === "businesses" ? BusinessCategories[Hit.Category as "other"] : Hit.Type === "communities" ? CommunityKinds[Hit.Category as "group"] : null;
 	const Facts = [
 		Hit.Type === "events" && Hit.At ? FormatDate(Hit.At, T.Language, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : null,
-		Hit.Type === "listings" && Hit.PriceCents !== null && Hit.Category === "sale" ? FormatPrice(Hit.PriceCents, T.Language) : null,
+		Hit.Type === "listings" ? PriceLabel(T, { Type: Hit.Category as "sale", PriceCents: Hit.PriceCents }) : null,
 		Kind ? T(Kind) : null,
 		Hit.Type === "people" ? T("Also in {community}", { community: Hit.Meta }) : Hit.Meta,
 		(Hit.Type === "posts" || Hit.Type === "help") && Hit.At ? FormatDate(Hit.At, T.Language, { day: "numeric", month: "short", year: "numeric" }) : null,
 	].filter(Boolean);
 	const Words = Hit.Matched.map((Word) => `“${Word}”`).join(", ");
-	const Why = Hit.IsNear ? T("Similar spelling") : Hit.Matched.length === 0 ? (Hit.MatchedIn === "date" ? T("Matches the date") : null) : Hit.MatchedIn === "title" ? (Hit.Type === "people" ? null : T("{words} in the title", { words: Words })) : T("{words} in the text", { words: Words });
+	const Why = Hit.IsNear ? T("Similar spelling") : Hit.MatchedIn === "topic" && Kind ? T("In the category {name}", { name: T(Kind) }) : Hit.Matched.length === 0 ? (Hit.MatchedIn === "date" ? T("Matches the date") : null) : Hit.MatchedIn === "title" ? (Hit.Type === "people" ? null : T("{words} in the title", { words: Words })) : T("{words} in the text", { words: Words });
 	const Boxed = (Icon: ReactNode, Tone: string) => <span aria-hidden className={`flex size-12 shrink-0 items-center justify-center rounded-md [&_svg]:size-5 ${Tone}`}>{Icon}</span>;
-	const Lead = Hit.Type === "events" && Hit.At ? <DateBlock Value={Hit.At} Language={T.Language} /> : Hit.Type === "people" ? <Avatar Name={Hit.Title} Image={Hit.Image} /> : Hit.MediaId ? <Picture MediaId={Hit.MediaId} Alt="" Width={160} className="size-12 shrink-0 rounded-md bg-sunken object-cover" /> : Hit.Type === "listings" ? Boxed(<Tag />, "bg-clay-soft text-clay") : Hit.Type === "help" ? Boxed(<HandHeart />, "bg-plum-soft text-plum") : Hit.Type === "businesses" || Hit.Type === "communities" ? <Avatar Name={Hit.Title} IsSquare className="size-12" /> : null;
+	const Lead = Hit.Type === "events" && Hit.At ? <DateBlock Value={Hit.At} Language={T.Language} /> : Hit.Type === "people" ? <Avatar Name={Hit.Title} Image={Hit.Image} /> : Hit.Type === "listings" ? <ListingThumb MediaId={Hit.MediaId} Category={Hit.Topic} className="size-12" /> : Hit.MediaId ? <Picture MediaId={Hit.MediaId} Alt="" Width={160} className="size-12 shrink-0 rounded-md bg-sunken object-cover" /> : Hit.Type === "help" ? Boxed(<HandHeart />, "bg-plum-soft text-plum") : Hit.Type === "communities" ? Boxed(<KindIcon Kind={Hit.Category as "group"} />, "bg-brand-soft text-brand-ink") : Hit.Type === "businesses" ? <Avatar Name={Hit.Title} IsSquare className="size-12" /> : null;
 	return (
 		<Link href={Hit.Href} className="-mx-2 flex gap-3.5 rounded-md px-2 py-3.5 hover:bg-hover">
 			{Lead}
 			<span className="min-w-0 flex-1">
-				<span className="block font-semibold wrap-anywhere"><Marked Text={Hit.Title || Hit.Text.slice(0, 80)} Words={Hit.Matched} /></span>
+				<span lang={LangOf(Hit.Title || Hit.Text, T.Language)} className="block font-semibold wrap-anywhere"><Marked Text={Hit.Title || Hit.Text.slice(0, 80)} Words={Hit.Matched} /></span>
 				<span className="mt-0.5 block text-sm text-muted">{Facts.join(" · ")}</span>
-				{Hit.Title && Hit.Text && Hit.Type !== "people" && <span className="mt-1 line-clamp-2 text-sm wrap-anywhere"><Marked Text={Hit.Text} Words={Hit.Matched} /></span>}
+				{Hit.Title && Hit.Text && Hit.Type !== "people" && <span lang={LangOf(Hit.Text, T.Language)} className="mt-1 line-clamp-2 text-sm wrap-anywhere"><Marked Text={Hit.Text} Words={Hit.Matched} /></span>}
 				{Why && <span className="mt-1 block text-xs text-muted">{Why}</span>}
 			</span>
 		</Link>

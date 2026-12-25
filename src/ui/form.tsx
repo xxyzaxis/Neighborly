@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
-import { createContext, useContext, useId, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useId, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 
 import { Cx } from "./cx";
 
@@ -70,12 +70,24 @@ export function Checkbox({ Label, className, ...Rest }: { Label: ReactNode } & C
 }
 
 export function Choices<Value extends string>(Props: { Label: string; Options: { Value: Value; Label: string; Icon?: ReactNode }[]; Selected: Value[]; OnChange: (Next: Value[]) => void; IsMultiple?: boolean }) {
+	const Found = useContext(FieldContext);
+	const Current = Math.max(0, Props.Options.findIndex((Option) => Props.Selected.includes(Option.Value)));
+	const OnKeyDown = (Event: KeyboardEvent<HTMLDivElement>) => {
+		const Step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[Event.key];
+		if (Props.IsMultiple || (!Step && Event.key !== "Home" && Event.key !== "End")) return;
+		Event.preventDefault();
+		const All = [...Event.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")];
+		const From = All.indexOf(document.activeElement as HTMLElement);
+		const Next = Event.key === "Home" ? 0 : Event.key === "End" ? All.length - 1 : (From + Step! + All.length) % All.length;
+		All[Next]?.focus();
+		Props.OnChange([Props.Options[Next]!.Value]);
+	};
 	return (
-		<div role={Props.IsMultiple ? "group" : "radiogroup"} aria-label={Props.Label} className="flex flex-wrap gap-2">
-			{Props.Options.map((Option) => {
+		<div role={Props.IsMultiple ? "group" : "radiogroup"} aria-label={Props.Label} aria-describedby={Found?.DescribedBy} data-problem={Found?.IsInvalid || undefined} onKeyDown={OnKeyDown} className="flex flex-wrap gap-2">
+			{Props.Options.map((Option, Position) => {
 				const IsOn = Props.Selected.includes(Option.Value);
 				return (
-					<button key={Option.Value} type="button" role={Props.IsMultiple ? "checkbox" : "radio"} aria-checked={IsOn} onClick={() => Props.OnChange(Props.IsMultiple ? (IsOn ? Props.Selected.filter((Item) => Item !== Option.Value) : [...Props.Selected, Option.Value]) : [Option.Value])} className={Cx("inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors pointer-coarse:h-11 [&_svg]:size-4", IsOn ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface hover:bg-hover")}>
+					<button key={Option.Value} type="button" tabIndex={Props.IsMultiple || Position === Current ? 0 : -1} role={Props.IsMultiple ? "checkbox" : "radio"} aria-checked={IsOn} onClick={() => Props.OnChange(Props.IsMultiple ? (IsOn ? Props.Selected.filter((Item) => Item !== Option.Value) : [...Props.Selected, Option.Value]) : [Option.Value])} className={Cx("inline-flex min-h-9 items-center gap-2 rounded-md border px-3 py-1 text-left text-sm font-medium transition-colors pointer-coarse:min-h-11 [&_svg]:size-4", IsOn ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface hover:bg-hover")}>
 						{Option.Icon}
 						{Option.Label}
 					</button>

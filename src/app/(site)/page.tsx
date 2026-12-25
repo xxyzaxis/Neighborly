@@ -23,7 +23,7 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 	const Day = [
 		{ Time: "7:40", Title: T("No hot water on Tuesday"), Text: T("The administrator posts one official notice. It stays on top until it expires, and she can see how many people have read it."), Image: "notice", Alt: T("An official announcement in the app") },
 		{ Time: "10:15", Title: T("The sofa does not fit in the elevator"), Text: T("Martin asks for two pairs of hands. Two neighbors answer before lunch, and there is strudel afterwards."), Image: "help", Alt: T("A request for help with responses") },
-		{ Time: "14:30", Title: T("Oskar turns up behind the school"), Text: T("The lost dog notice reached the streets around, not just one stairwell. It is marked as solved and stops circulating."), Image: null, Alt: "" },
+		{ Time: "14:30", Title: T("Oskar turns up behind the school"), Text: T("The lost dog notice reached the streets around, not just one stairwell. It is marked as solved and stops circulating."), Image: "lost", Alt: T("A lost dog notice marked as reunited") },
 		{ Time: "17:00", Title: T("The armchair moves two floors down"), Text: T("Sold to someone you can wave to. No shipping, no strangers with a courier link, no phone number in public."), Image: "market", Alt: T("Things neighbors sell, lend, and give away") },
 		{ Time: "19:00", Title: T("Runners meet at the park gate"), Text: T("Everyone who said yes got a reminder. The new resident came along for the first time."), Image: "event", Alt: T("An event with people who are coming") },
 	];
@@ -47,8 +47,8 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 			</Wide>
 			<section aria-label={T("What the app looks like")} className="overflow-hidden border-y border-line bg-sunken">
 				<Wide className="relative pt-8 sm:pt-12">
-					<div className="overflow-hidden rounded-t-lg border border-b-0 border-line max-sm:hidden"><Shot Name="home" Width={1360} Height={860} IsEager Alt={T("The home page of a neighborhood with announcements, posts, and upcoming events")} className="aspect-[1360/760] w-full object-cover object-top" /></div>
-					<div className="mx-auto w-[78%] overflow-hidden rounded-t-lg border border-b-0 border-line bg-canvas shadow-float sm:absolute sm:right-14 sm:bottom-0 sm:w-[23%]"><Shot Name="phone" Width={390} Height={760} IsEager Alt={T("The same neighborhood on a phone")} className="aspect-[390/700] w-full object-cover object-top" /></div>
+					<div className="overflow-hidden rounded-t-lg border border-b-0 border-line max-sm:hidden"><Shot Name="home" IsEager Alt={T("The home page of a neighborhood with announcements, posts, and upcoming events")} /></div>
+					<div className="mx-auto w-full max-w-[390px] overflow-hidden rounded-t-lg border border-b-0 border-line bg-canvas shadow-float sm:absolute sm:right-14 sm:bottom-0 sm:w-[23%] sm:max-w-none"><Shot Name="phone" IsEager Alt={T("The same neighborhood on a phone")} /></div>
 				</Wide>
 			</section>
 			<Wide><p className="py-3 text-sm text-muted">{T("The real app, showing a made-up neighborhood.")}</p></Wide>
@@ -62,7 +62,7 @@ export default async function LandingPage(Props: { searchParams: Promise<Record<
 								<time dateTime={Item.Time.padStart(5, "0")} className="w-12 shrink-0 pt-1 font-mono text-sm text-brand-ink tabular-nums">{Item.Time}</time>
 								<div><h3 className="text-xl tracking-tight">{Item.Title}</h3><p className="mt-2 max-w-prose text-base text-muted">{Item.Text}</p></div>
 							</div>
-							{Item.Image && <div className="overflow-hidden rounded-lg border border-line bg-canvas max-lg:ml-18 max-sm:ml-0 lg:col-span-7"><Shot Name={Item.Image} Width={760} Height={360} Alt={Item.Alt} className="aspect-[4/3] w-full object-cover object-top-left sm:aspect-[792/354]" /></div>}
+							<div className="self-start overflow-hidden rounded-lg border border-line bg-canvas max-lg:ml-18 max-sm:ml-0 lg:col-span-7"><Shot Name={Item.Image} Alt={Item.Alt} /></div>
 						</li>
 					))}
 				</ol>

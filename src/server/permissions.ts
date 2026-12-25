@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { cache } from "react";
 
@@ -30,6 +30,27 @@ export async function RequireMember(Actor: Viewer, CommunityId: string, Needed: 
 	return Found;
 }
 
+export async function RequireReader(Actor: Viewer, Content: { CommunityId: string; AuthorId: string | null }) {
+	const Found = await FindMembership(Actor.Id, Content.CommunityId);
+	const IsMember = Found?.Membership.Status === "active";
+	const IsOwn = Content.AuthorId === Actor.Id;
+	if (!IsMember && !IsOwn) throw new AppError("Not found.", "not_found");
+	const [Community] = Found ? [Found.Community] : await Db.select().from(Tables.Communities).where(eq(Tables.Communities.Id, Content.CommunityId));
+	return { Community: Community!, Membership: IsMember ? Found.Membership : null, IsMember, IsOwn };
+}
+
+export async function RequireAuthor(Actor: Viewer, Content: { CommunityId: string; AuthorId: string | null }) {
+	const Reader = await RequireReader(Actor, Content);
+	if (!Reader.IsOwn) throw new AppError("You do not have permission to do that.", "forbidden");
+	if (Reader.IsMember) await RequireWriter(Actor, Content.CommunityId);
+	else RequireGoodStanding(Actor);
+	return Reader;
+}
+
+export function OwnOrMember(ViewerId: string, AuthorColumn: unknown, CommunityColumn: unknown) {
+	return sql`(${AuthorColumn} = ${ViewerId} or exists (select 1 from memberships reader where reader.community_id = ${CommunityColumn} and reader.user_id = ${ViewerId} and reader.status = 'active'))`;
+}
+
 export function RequireGoodStanding(Actor: Viewer) {
 	if (Actor.SuspendedUntil && Actor.SuspendedUntil > new Date()) throw new AppError("Your account is suspended. You can appeal in Settings.", "forbidden");
 	if (!Actor.EmailVerified) throw new AppError("Confirm your email first. We sent you a link.", "forbidden");
@@ -54,6 +75,14 @@ export function NotBlocked(ViewerId: string, AuthorColumn: unknown) {
 
 export function NotMuted(ViewerId: string, AuthorColumn: unknown) {
 	return sql`not exists (select 1 from mutes where muter_id = ${ViewerId} and muted_id = ${AuthorColumn})`;
+}
+
+export function ReachesEntrance(ViewerId: string, Post: SQL = sql`posts`) {
+	return sql`(${Post}.entrance = '' or ${Post}.author_id = ${ViewerId} or exists (select 1 from memberships seat where seat.community_id = ${Post}.community_id and seat.user_id = ${ViewerId} and seat.status = 'active' and (seat.role <> 'member' or fold(seat.entrance) = fold(${Post}.entrance))))`;
+}
+
+export function InAudience(Seat: SQL, Post: SQL) {
+	return sql`(${Seat}.community_id = ${Post}.community_id and ${Seat}.status = 'active' and ${Seat}.user_id is distinct from ${Post}.author_id and (${Post}.entrance = '' or fold(${Seat}.entrance) = fold(${Post}.entrance)))`;
 }
 
 export async function IsBlockedBetween(First: string, Second: string) {

@@ -51,9 +51,9 @@ export function WeekChart(Props: { Title: string; Summary: string; ValueLabel: s
 	};
 	const Line = Props.Points.map((Item, Position) => `${Position === 0 ? "M" : "L"}${X(Position).toFixed(1)} ${Y(Item.Value).toFixed(1)}`).join("");
 	return (
-		<figure>
+		<figure className="min-w-0">
 			<figcaption id={Id}><span className="block font-semibold">{Props.Title}</span><span className="block text-sm text-muted">{Props.Summary}</span></figcaption>
-			<div ref={Frame} role="group" tabIndex={0} aria-labelledby={Id} aria-describedby={`${Id}-hint`} className="relative mt-2 touch-pan-y rounded-md" onPointerMove={OnPoint} onPointerDown={OnPoint} onPointerLeave={() => SetActive(null)} onBlur={() => SetActive(null)} onKeyDown={OnKeyDown}>
+			<div ref={Frame} role="group" tabIndex={0} aria-labelledby={Id} aria-describedby={`${Id}-hint`} className="relative mt-2 min-w-0 touch-pan-y overflow-hidden rounded-md" onPointerMove={OnPoint} onPointerDown={OnPoint} onPointerLeave={() => SetActive(null)} onBlur={() => SetActive(null)} onKeyDown={OnKeyDown}>
 				<span id={`${Id}-hint`} className="sr-only">{T("Use the arrow keys to read each week.")}</span>
 				<svg width={Width} height={Floor + 26} aria-hidden className="block max-w-full">
 					{Ticks.map((Value) => <g key={Value}><line x1={Box.Left} x2={Width} y1={Y(Value)} y2={Y(Value)} className="stroke-line" shapeRendering="crispEdges" /><text x={Box.Left - 8} y={Y(Value) + 4} textAnchor="end" className="fill-muted text-[11px] tabular-nums">{Value.toLocaleString(T.Language)}</text></g>)}

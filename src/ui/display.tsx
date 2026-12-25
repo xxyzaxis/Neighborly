@@ -22,7 +22,7 @@ export function Avatar(Props: { Name: string; Image?: string | null; Size?: "xs"
 
 export function Badge(Props: { Tone?: "neutral" | "brand" | "clay" | "amber" | "danger" | "sky" | "plum"; children: ReactNode; className?: string }) {
 	const Tones = { neutral: "bg-sunken text-muted", brand: "bg-brand-soft text-brand-ink", clay: "bg-clay-soft text-clay", amber: "bg-amber-soft text-amber", danger: "bg-danger-soft text-danger", sky: "bg-sky-soft text-sky", plum: "bg-plum-soft text-plum" };
-	return <span className={Cx("inline-flex h-[22px] shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap [&_svg]:size-3", Tones[Props.Tone ?? "neutral"], Props.className)}>{Props.children}</span>;
+	return <span className={Cx("inline-flex min-h-[22px] max-w-full shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium [&_svg]:size-3", Tones[Props.Tone ?? "neutral"], Props.className)}>{Props.children}</span>;
 }
 
 export function VerifiedMark(Props: { Label: string; className?: string }) {

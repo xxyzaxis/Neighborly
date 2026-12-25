@@ -9,20 +9,24 @@ import { Field, Input, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
 import { AcceptCode } from "./actions";
+import { CleanCode } from "./code";
+import { HomeFields } from "./home-fields";
 
-export function AcceptButton(Props: { Code: string; Name: string; NeedsApproval: boolean }) {
+export function AcceptButton(Props: { Code: string; Name: string; NeedsApproval: boolean; AsksHome: boolean }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure } = useAction();
 	const [Note, SetNote] = useState("");
+	const [Home, SetHome] = useState({ Flat: "", Entrance: "" });
 	return (
 		<form className="space-y-4" onSubmit={async (Event) => {
 			Event.preventDefault();
-			const Outcome = await Run(() => AcceptCode(Props.Code, Note), { IsInline: true });
+			const Outcome = await Run(() => AcceptCode(Props.Code, Note, Home), { IsInline: true });
 			if (!Outcome.Ok) return;
 			if (Outcome.Data.Status === "active") Router.push(`/c/${Outcome.Data.Slug}`);
 			else Router.refresh();
 		}}>
+			{Props.AsksHome && <HomeFields Value={Home} OnChange={SetHome} />}
 			{Props.NeedsApproval && <Field Label={T("Note for the administrator")} IsOptional={T("optional")} Hint={T("Only administrators see it, and it is deleted once they decide.")}><Textarea value={Note} maxLength={300} onChange={(Event) => SetNote(Event.target.value)} /></Field>}
 			{Failure && <p role="alert" className="text-danger">{Failure.Error}</p>}
 			<Button type="submit" Kind="primary" Size="lg" className="w-full" IsLoading={IsWorking}>{Props.NeedsApproval ? T("Ask to join {name}", { name: Props.Name }) : T("Join {name}", { name: Props.Name })}</Button>
@@ -30,15 +34,15 @@ export function AcceptButton(Props: { Code: string; Name: string; NeedsApproval:
 	);
 }
 
-export function CodeForm() {
+export function CodeForm(Props: { Initial?: string }) {
 	const T = useT();
 	const Router = useRouter();
-	const [Code, SetCode] = useState("");
+	const [Code, SetCode] = useState(Props.Initial ?? "");
 	const [Problem, SetProblem] = useState<string | null>(null);
 	return (
 		<form action="/join" noValidate className="space-y-4" onSubmit={(Event) => {
 			Event.preventDefault();
-			const Clean = Code.toUpperCase().replace(/^.*\/JOIN\//, "").replace(/[^A-Z0-9]/g, "");
+			const Clean = CleanCode(Code);
 			if (Clean.length < 4) return SetProblem(T("Enter the whole code from your invitation."));
 			Router.push(`/join/${Clean}`);
 		}}>

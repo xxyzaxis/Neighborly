@@ -66,7 +66,7 @@ export function NotificationList(Props: { Filter: NotificationFilter; Initial: N
 		<>
 			{[...Days].map(([Day, List], Position) => (
 				<section key={Day} aria-labelledby={`day-${List[0]!.Id}`} className="mt-6">
-					<div className="flex min-h-9 items-center justify-between gap-3">
+					<div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3">
 						<h2 id={`day-${List[0]!.Id}`} className="text-sm text-muted">{Day === Today ? T("Today") : Day === Yesterday ? T("Yesterday") : FormatDate(List[0]!.CreatedAt, T.Language, { weekday: "long", day: "numeric", month: "long" })}</h2>
 						{Position === 0 && HasUnread && <Button Kind="ghost" Size="sm" Icon={<CheckCheck />} className="-mr-2" IsLoading={IsWorking} onClick={ReadAll}>{T("Mark all as read")}</Button>}
 					</div>

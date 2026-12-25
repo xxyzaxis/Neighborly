@@ -36,7 +36,7 @@ export async function UpdateProfile(Actor: Viewer, Input: Partial<z.input<typeof
 	const Previous = Actor.Image && !Actor.Image.includes("/") ? Actor.Image : null;
 	const IsPhotoChanged = Values.PhotoId !== undefined && Values.PhotoId !== Previous;
 	await Db.transaction(async (Connection) => {
-		if (IsPhotoChanged && Values.PhotoId) await AttachMedia(Actor, [Values.PhotoId], "public", null, Connection);
+		if (IsPhotoChanged && Values.PhotoId) await AttachMedia(Actor, [Values.PhotoId], "community", null, Connection);
 		if (Values.Name !== undefined || IsPhotoChanged) await Connection.update(Tables.user).set({ ...(Values.Name === undefined ? {} : { name: Values.Name }), ...(IsPhotoChanged ? { image: Values.PhotoId } : {}), updatedAt: new Date() }).where(eq(Tables.user.id, Actor.Id));
 		const Profile = { ...(Values.Bio === undefined ? {} : { Bio: Values.Bio }), ...(Values.Interests === undefined ? {} : { Interests: [...new Set(Values.Interests)] }) };
 		if (Object.keys(Profile).length > 0) await Connection.update(Tables.Profiles).set(Profile).where(eq(Tables.Profiles.UserId, Actor.Id));
@@ -106,12 +106,14 @@ export async function GetProfile(Actor: Viewer, PersonId: string) {
 	]);
 	if (Blocks.some((Row) => Row.BlockerId === PersonId)) throw new AppError("Not found.", "not_found");
 	const IsBlocked = Blocks.some((Row) => Row.BlockerId === Actor.Id);
-	const Base = { Id: Person.Id, Name: Person.Name, Image: Person.Image, IsSelf, IsBlocked, IsMuted: Mutes.length > 0, IsFollowing: Follows.length > 0 };
+	const ConversationId = IsSelf ? null : await FindConversation(Actor, PersonId);
+	const CanMessage = !IsSelf && !IsBlocked && Person.AllowMessages !== "nobody";
+	const Base = { Id: Person.Id, Name: Person.Name, Image: Person.Image, IsSelf, IsBlocked, CanMessage, ConversationId, IsRequest: Shared.length === 0 && Person.AllowMessages !== "everyone", IsMuted: Mutes.length > 0, IsFollowing: Follows.length > 0 };
 	if (IsBlocked || (!IsSelf && Shared.length === 0)) return { ...Base, Image: null, IsMinimal: true as const };
 	const SharedIds = Shared.map((Row) => Row.Id);
 	const [Posts, Listings, Others] = await Promise.all([
-		IsSelf || Person.ShowPosts ? ListPersonPosts(PersonId, SharedIds, null) : null,
-		IsSelf || Person.ShowListings ? ListPersonListings(PersonId, SharedIds) : null,
+		IsSelf || Person.ShowPosts ? ListPersonPosts(PersonId, IsSelf ? null : SharedIds, null) : null,
+		IsSelf || Person.ShowListings ? ListPersonListings(PersonId, IsSelf ? null : SharedIds) : null,
 		IsSelf || !Person.ShowCommunities
 			? []
 			: Db.select({ Id: Tables.Communities.Id, Slug: Tables.Communities.Slug, Name: Tables.Communities.Name, Kind: Tables.Communities.Kind, LogoId: Tables.Communities.LogoId })
@@ -127,7 +129,6 @@ export async function GetProfile(Actor: Viewer, PersonId: string) {
 		Bio: Person.Bio,
 		Interests: Person.Interests,
 		JoinedAt: Person.CreatedAt,
-		CanMessage: !IsSelf && Person.AllowMessages !== "nobody",
 		Shared,
 		Others,
 		Posts,
@@ -136,8 +137,15 @@ export async function GetProfile(Actor: Viewer, PersonId: string) {
 	};
 }
 
-export async function ListPersonPosts(PersonId: string, CommunityIds: string[], Before: Date | null) {
-	if (CommunityIds.length === 0) return { Rows: [], HasMore: false };
+async function FindConversation(Actor: Viewer, PersonId: string) {
+	const Found = await Db.execute<{ id: string }>(sql`
+		select c.id from conversations c join conversation_members m on m.conversation_id = c.id and m.user_id = ${Actor.Id} join conversation_members o on o.conversation_id = c.id and o.user_id = ${PersonId}
+		where m.state <> 'declined' and exists (select 1 from messages x where x.conversation_id = c.id and x.created_at > coalesce(m.cleared_at, '-infinity')) order by c.last_message_at desc limit 1`);
+	return Found.rows[0]?.id ?? null;
+}
+
+export async function ListPersonPosts(PersonId: string, CommunityIds: string[] | null, Before: Date | null) {
+	if (CommunityIds?.length === 0) return { Rows: [], HasMore: false };
 	const Rows = await Db.select({
 		Id: Tables.Posts.Id,
 		Category: Tables.Posts.Category,
@@ -149,7 +157,7 @@ export async function ListPersonPosts(PersonId: string, CommunityIds: string[], 
 	})
 		.from(Tables.Posts)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Posts.CommunityId))
-		.where(and(eq(Tables.Posts.AuthorId, PersonId), inArray(Tables.Posts.CommunityId, CommunityIds), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.ListingId), lte(Tables.Posts.PublishAt, sql`now()`), Before ? lte(Tables.Posts.PublishAt, Before) : undefined))
+		.where(and(eq(Tables.Posts.AuthorId, PersonId), CommunityIds ? and(inArray(Tables.Posts.CommunityId, CommunityIds), eq(Tables.Posts.Entrance, "")) : undefined, isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.ListingId), lte(Tables.Posts.PublishAt, sql`now()`), Before ? lte(Tables.Posts.PublishAt, Before) : undefined))
 		.orderBy(desc(Tables.Posts.PublishAt), desc(Tables.Posts.Id))
 		.limit(11);
 	return { Rows: Rows.slice(0, 10), HasMore: Rows.length > 10 };
@@ -158,12 +166,12 @@ export async function ListPersonPosts(PersonId: string, CommunityIds: string[], 
 export async function ListMorePosts(Actor: Viewer, PersonId: string, Before: Date) {
 	const [Person] = await Db.select({ ShowPosts: Tables.Profiles.ShowPosts }).from(Tables.Profiles).where(eq(Tables.Profiles.UserId, PersonId));
 	if (!Person || (Actor.Id !== PersonId && (!Person.ShowPosts || (await IsBlockedBetween(Actor.Id, PersonId))))) throw new AppError("Not found.", "not_found");
-	const Shared = await ListSharedCommunities(Actor.Id, PersonId);
-	return ListPersonPosts(PersonId, Shared.map((Row) => Row.Id), new Date(Before.getTime() - 1));
+	const CommunityIds = Actor.Id === PersonId ? null : (await ListSharedCommunities(Actor.Id, PersonId)).map((Row) => Row.Id);
+	return ListPersonPosts(PersonId, CommunityIds, new Date(Before.getTime() - 1));
 }
 
-async function ListPersonListings(PersonId: string, CommunityIds: string[]) {
-	if (CommunityIds.length === 0) return [];
+async function ListPersonListings(PersonId: string, CommunityIds: string[] | null) {
+	if (CommunityIds?.length === 0) return [];
 	return Db.select({
 		Id: Tables.Listings.Id,
 		Title: Tables.Listings.Title,
@@ -175,7 +183,7 @@ async function ListPersonListings(PersonId: string, CommunityIds: string[]) {
 		MediaId: sql<string | null>`(select media_id from listing_media where listing_id = ${Tables.Listings.Id} order by position limit 1)`,
 	})
 		.from(Tables.Listings)
-		.where(and(eq(Tables.Listings.SellerId, PersonId), inArray(Tables.Listings.CommunityId, CommunityIds), inArray(Tables.Listings.Status, ["available", "reserved"]), gt(Tables.Listings.ExpiresAt, sql`now()`), isNull(Tables.Listings.RemovedAt), isNull(Tables.Listings.DeletedAt)))
+		.where(and(eq(Tables.Listings.SellerId, PersonId), CommunityIds ? inArray(Tables.Listings.CommunityId, CommunityIds) : undefined, inArray(Tables.Listings.Status, ["available", "reserved"]), gt(Tables.Listings.ExpiresAt, sql`now()`), isNull(Tables.Listings.RemovedAt), isNull(Tables.Listings.DeletedAt)))
 		.orderBy(desc(Tables.Listings.CreatedAt))
 		.limit(12);
 }
@@ -219,10 +227,10 @@ export async function SetBlock(Actor: Viewer, PersonId: string, IsOn: boolean) {
 
 export async function ListIgnored(Actor: Viewer) {
 	const [Blocked, Muted] = await Promise.all([
-		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, CreatedAt: Tables.Blocks.CreatedAt }).from(Tables.Blocks).innerJoin(Tables.user, eq(Tables.user.id, Tables.Blocks.BlockedId)).where(eq(Tables.Blocks.BlockerId, Actor.Id)).orderBy(desc(Tables.Blocks.CreatedAt)).limit(500),
+		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, CreatedAt: Tables.Blocks.CreatedAt }).from(Tables.Blocks).innerJoin(Tables.user, eq(Tables.user.id, Tables.Blocks.BlockedId)).where(eq(Tables.Blocks.BlockerId, Actor.Id)).orderBy(desc(Tables.Blocks.CreatedAt)).limit(100),
 		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, CreatedAt: Tables.Mutes.CreatedAt }).from(Tables.Mutes).innerJoin(Tables.user, eq(Tables.user.id, Tables.Mutes.MutedId)).where(eq(Tables.Mutes.MuterId, Actor.Id)).orderBy(desc(Tables.Mutes.CreatedAt)).limit(500),
 	]);
-	return { Blocked, Muted };
+	return { Blocked: await Promise.all(Blocked.map(async (Row) => ({ ...Row, ConversationId: await FindConversation(Actor, Row.Id) }))), Muted: Muted.map((Row) => ({ ...Row, ConversationId: null })) };
 }
 
 export async function CountIgnored(Actor: Viewer) {

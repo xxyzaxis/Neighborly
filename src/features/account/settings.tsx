@@ -10,7 +10,7 @@ import { useT } from "@/i18n/client";
 import { AuthClient, SignOut } from "@/lib/auth-client";
 import { Interests } from "@/lib/catalog";
 import type { PlaceOption } from "@/server/services/places";
-import { Button } from "@/ui/button";
+import { Button, LinkButton } from "@/ui/button";
 import { Avatar, Badge, Notice } from "@/ui/display";
 import { Cx } from "@/ui/cx";
 import { Dialog } from "@/ui/dialog";
@@ -112,7 +112,7 @@ export function PrivacyForm(Props: { Initial: Privacy }) {
 	const Toggle = (Key: Exclude<keyof Privacy, "AllowMessages">, Label: string, Hint: string) => <Switch Label={Label} Hint={Hint} Checked={Values[Key]} OnChange={(Value) => Change({ [Key]: Value })} />;
 	return (
 		<>
-			<Section Title={T("On your profile")} Text={T("Only people who share a community with you can open your profile.")}>
+			<Section Title={T("On your profile")} Text={T("Only people who share a community with you can open your profile. Neighbors can follow you to see your posts sooner. We do not notify you about it.")}>
 				<div className="divide-y divide-line">
 					{Toggle("ShowPosts", T("Show my posts"), T("Neighbors still see them in the community where you posted."))}
 					{Toggle("ShowListings", T("Show what I offer"), T("Your current marketplace items."))}
@@ -120,7 +120,7 @@ export function PrivacyForm(Props: { Initial: Privacy }) {
 				</div>
 			</Section>
 			<Section Title={T("Messages")}>
-				<Field Label={T("Who can start a conversation with you")} Hint={Values.AllowMessages === "nobody" ? T("People can still reply where you invite it, for example on something you sell.") : Values.AllowMessages === "everyone" ? T("Including people outside your communities.") : T("Everyone else sends a request that you accept or decline.")}>
+				<Field Label={T("Who can start a conversation with you")} Hint={Values.AllowMessages === "nobody" ? T("Conversations you already have continue. People can also write where you invite it, for example about something you sell.") : Values.AllowMessages === "everyone" ? T("Including people outside your communities.") : T("Everyone else sends a request that you accept or decline.")}>
 					<Select value={Values.AllowMessages} onChange={(Event) => Change({ AllowMessages: Event.target.value })}>
 						<option value="neighbors">{T("People from my communities")}</option>
 						<option value="everyone">{T("Everyone")}</option>
@@ -259,7 +259,7 @@ export function Connections(Props: { Items: { Provider: "google" | "apple"; Id: 
 	);
 }
 
-export function IgnoredList(Props: { Kind: "block" | "mute"; People: { Id: string; Name: string; Image: string | null }[]; EmptyText: string }) {
+export function IgnoredList(Props: { Kind: "block" | "mute"; People: { Id: string; Name: string; Image: string | null; ConversationId?: string | null }[]; EmptyText: string }) {
 	const T = useT();
 	const { Run, IsWorking } = useAction();
 	if (Props.People.length === 0) return <p className="text-muted">{Props.EmptyText}</p>;
@@ -269,6 +269,7 @@ export function IgnoredList(Props: { Kind: "block" | "mute"; People: { Id: strin
 				<li key={Person.Id} className="flex min-h-14 items-center gap-3 py-2">
 					<Avatar Name={Person.Name} Image={Props.Kind === "mute" ? Person.Image : null} Size="sm" />
 					<Link href={`/u/${Person.Id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{Person.Name}</Link>
+					{Person.ConversationId && <LinkButton Size="sm" Kind="ghost" href={`/messages/${Person.ConversationId}`} aria-label={T("See messages from {name}", { name: Person.Name })}>{T("See messages")}</LinkButton>}
 					<Button Size="sm" disabled={IsWorking} aria-label={Props.Kind === "block" ? T("Unblock {name}", { name: Person.Name }) : T("Unmute {name}", { name: Person.Name })} onClick={() => Run(() => Relate(Person.Id, Props.Kind, false), { Success: Props.Kind === "block" ? T("Unblocked") : T("Unmuted") })}>{Props.Kind === "block" ? T("Unblock") : T("Unmute")}</Button>
 				</li>
 			))}

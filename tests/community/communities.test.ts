@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { Db, Tables } from "@/server/db";
 import { ChangeAnnouncement, CloseCommunity, CreateCommunity, FindCommunities, GetCommunityPage, GetManagedCommunity, JoinCommunity, LeaveCommunity, ListAnnouncements, ListNotices, PublishToMany, SetMuted, UpdateCommunity } from "@/server/services/communities";
 import { ComputeHealth, ExportCsv, GetAnalytics, GetOverview, ListAudit, ToCsv } from "@/server/services/community-analytics";
-import { AcceptInvitation, CreateInvitation, GetPersonalInvitation, ImportMembers, InviteByEmail, ListInvitations, PreviewInvitation, ReadAddresses, RevokeInvitation } from "@/server/services/invitations";
+import { AcceptInvitation, CreateInvitation, GetPersonalInvitation, ImportMembers, InviteByEmail, ListInvitations, PreviewInvitation, ReadImport, RevokeInvitation } from "@/server/services/invitations";
 import { DecideRequests, GetMemberHistory, HandOver, ListCommunityMembers, ListManagedMembers, SetRole, SetVerified } from "@/server/services/members";
 import { SanctionMember } from "@/server/services/moderation";
 
@@ -172,7 +172,7 @@ describe("invitations", () => {
 		expect(Outcomes.filter((Outcome) => Outcome.status === "fulfilled")).toHaveLength(2);
 		const Lucky = People[Outcomes.findIndex((Outcome) => Outcome.status === "fulfilled")]!;
 		expect(await Seat(Id, Lucky.Id)).toMatchObject({ Status: "active", VerifiedMethod: "invitation", InvitedBy: Moderator.Id });
-		expect(await AcceptInvitation(Lucky, Limited.Code)).toEqual({ Status: "active", Slug });
+		expect(await AcceptInvitation(Lucky, Limited.Code)).toEqual({ Status: "active", AwaitsEmail: false, Slug });
 		const Open = await CreateInvitation(Moderator, Id, { Label: "Open" });
 		expect(await PreviewInvitation(null, Open.Code, "a")).toMatchObject({ State: "active", Inviter: null });
 		await RevokeInvitation(Moderator, Open.Id);
@@ -227,7 +227,7 @@ describe("invitations", () => {
 		await AcceptInvitation(await MakeUser(), Code);
 		await expect(AcceptInvitation(await MakeUser(), Code)).rejects.toMatchObject({ Code: "conflict" });
 		const Csv = "name;email\nAnna;anna@post.test\n\"Pavol\";\"pavol@post.test\"\nbroken;nothing\n";
-		expect(ReadAddresses(Csv)).toEqual({ Addresses: ["anna@post.test", "pavol@post.test"], Bad: [4] });
+		expect(ReadImport(Csv)).toMatchObject({ Rows: [{ Line: 2, Email: "anna@post.test" }, { Line: 3, Email: "pavol@post.test" }], Skipped: [{ Line: 4, Reason: "no_email" }], HasHomes: false });
 		await expect(ImportMembers(Admin, Id, { Csv, HasPermission: true })).rejects.toMatchObject({ Code: "upgrade_required" });
 		await Upgrade(Id);
 		await expect(ImportMembers(Admin, Id, { Csv, HasPermission: false })).rejects.toMatchObject({ Field: "HasPermission" });
@@ -293,11 +293,11 @@ describe("administration", () => {
 	});
 
 	it("scores health only with enough evidence", () => {
-		const Fresh = { Members: 2, Active: 2, Questions: 0, Answered: 0, AnnouncementReach: null, Announcements: 0, LivelyWeeks: 0, AgeWeeks: 0, WaitingDays: null };
+		const Fresh = { Members: 2, Weekly: 2, Questions: 0, Answered: 0, AnnouncementReach: null, Announcements: 0, LivelyWeeks: 0, AgeWeeks: 0, WaitingDays: null };
 		expect(ComputeHealth(Fresh).Score).toBeNull();
-		const Good = ComputeHealth({ Members: 100, Active: 45, Questions: 10, Answered: 10, AnnouncementReach: 0.7, Announcements: 4, LivelyWeeks: 8, AgeWeeks: 30, WaitingDays: null });
+		const Good = ComputeHealth({ Members: 100, Weekly: 45, Questions: 10, Answered: 10, AnnouncementReach: 0.7, Announcements: 4, LivelyWeeks: 8, AgeWeeks: 30, WaitingDays: null });
 		expect(Good).toMatchObject({ Score: 100, Level: "thriving", Weakest: null });
-		const Slow = ComputeHealth({ Members: 100, Active: 4, Questions: 10, Answered: 2, AnnouncementReach: 0.1, Announcements: 4, LivelyWeeks: 1, AgeWeeks: 30, WaitingDays: 12 });
+		const Slow = ComputeHealth({ Members: 100, Weekly: 4, Questions: 10, Answered: 2, AnnouncementReach: 0.1, Announcements: 4, LivelyWeeks: 1, AgeWeeks: 30, WaitingDays: 12 });
 		expect(Slow).toMatchObject({ Level: "struggling", Weakest: "care" });
 	});
 });

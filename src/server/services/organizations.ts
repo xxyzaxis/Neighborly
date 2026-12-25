@@ -100,6 +100,7 @@ export async function GetPortal(Actor: Viewer, Slug: string) {
 		Members,
 		Communities: Linked.map((Row) => ({ ...Row, CanOpenManage: Row.MyRole !== null && Row.MyRole !== "member", CanUnlink: CanManage || Row.MyRole === "owner", Numbers: Numbers?.get(Row.Id) ?? null })),
 		Linkable: CanManage ? Mine : [],
+		AnnounceSlug: Numbers ? (Linked.find((Row) => Row.MyRole === "admin" || Row.MyRole === "owner")?.Slug ?? null) : null,
 	};
 }
 
@@ -108,7 +109,7 @@ async function CountForPortal(OrganizationId: string) {
 		select c.id,
 			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'active') as members,
 			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'active' and m.created_at > now() - interval '30 days') as joined,
-			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'pending') as pending,
+			(select count(*)::int from memberships m where m.community_id = c.id and m.status = 'pending' and not m.awaits_email) as pending,
 			(select count(*)::int from reports r where r.community_id = c.id and r.status = 'open') as reports,
 			(select count(*)::int from issues i where i.community_id = c.id and i.status in ('submitted', 'reviewed', 'forwarded') and i.removed_at is null) as issues,
 			(select count(*)::int from posts p where p.community_id = c.id and p.publish_at between now() - interval '7 days' and now() and p.deleted_at is null and p.removed_at is null) as posts,

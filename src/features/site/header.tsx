@@ -26,7 +26,7 @@ export function SiteHeader(Props: { IsSignedIn: boolean }) {
 				<nav aria-label={T("Main")} className="ml-6 hidden items-center gap-6 lg:flex">{Links.map(([Label, Href]) => Item(Label, Href, "text-sm font-medium"))}</nav>
 				<div className="ml-auto flex items-center gap-1 sm:gap-2">
 					<div className="hidden sm:block"><LanguageSwitch /></div>
-					{Props.IsSignedIn ? <LinkButton href="/home" Kind="primary">{T("Open Neighborly")}</LinkButton> : <><LinkButton href="/login" Kind="ghost" className="max-sm:hidden">{T("Sign in")}</LinkButton><LinkButton href="/register" Kind="primary">{T("Join")}</LinkButton></>}
+					{Props.IsSignedIn ? <LinkButton href="/home" Kind="primary">{T("Open Neighborly")}</LinkButton> : <><LinkButton href={Path.startsWith("/join/") ? `/login?next=${encodeURIComponent(Path)}` : "/login"} Kind="ghost" className="max-sm:hidden">{T("Sign in")}</LinkButton><LinkButton href={Path.startsWith("/join/") ? `/register?next=${encodeURIComponent(Path)}` : "/register"} Kind="primary">{T("Join")}</LinkButton></>}
 					<IconButton Label={IsOpen ? T("Close menu") : T("Open menu")} aria-expanded={IsOpen} aria-controls="site-menu" onClick={() => SetIsOpen(!IsOpen)} className="-mr-2 lg:hidden">{IsOpen ? <X /> : <MenuIcon />}</IconButton>
 				</div>
 			</div>

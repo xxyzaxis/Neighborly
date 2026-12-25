@@ -26,7 +26,7 @@ export default async function HowItWorksPage() {
 					{Parts.map((Part, Position) => (
 						<li key={Part.Name} className="grid gap-x-12 gap-y-6 border-b border-line py-12 lg:grid-cols-12 lg:py-16">
 							<div className="lg:col-span-5"><h2 className="text-2xl tracking-tight sm:text-3xl"><span className="mr-3 text-muted tabular-nums">{Position + 1}</span>{Part.Title}</h2>{Part.Text.map((Line) => <p key={Line} className="mt-3 max-w-prose text-base text-muted">{Line}</p>)}</div>
-							<div className={Part.Name === "phone" ? "mx-auto w-64 overflow-hidden rounded-lg border border-line bg-canvas lg:col-span-7" : "overflow-hidden rounded-lg border border-line bg-canvas lg:col-span-7"}><Shot Name={Part.Name} Width={760} Height={360} Alt={Part.Title} className={Part.Name === "phone" ? "aspect-[390/600] w-full object-cover object-top" : "aspect-[4/3] w-full object-cover object-top-left sm:aspect-[792/354]"} /></div>
+							<div className={Part.Name === "phone" ? "mx-auto w-full max-w-[390px] self-start overflow-hidden sm:max-w-72 rounded-lg border border-line bg-canvas lg:col-span-7" : "self-start overflow-hidden rounded-lg border border-line bg-canvas lg:col-span-7"}><Shot Name={Part.Name} Alt={Part.Title} /></div>
 						</li>
 					))}
 				</ol>

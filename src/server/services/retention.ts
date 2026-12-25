@@ -11,6 +11,7 @@ export async function RemoveOrphanedMedia() {
 		where m.scope = 'private' and m.created_at < now() - interval '48 hours'
 			and not exists (select 1 from business_claims x where x.document_id = m.id and (x.status = 'pending' or x.decided_at > now() - interval '30 days'))
 			and not exists (select 1 from post_media x where x.media_id = m.id)
+			and not exists (select 1 from post_documents x where x.media_id = m.id)
 			and not exists (select 1 from listing_media x where x.media_id = m.id)
 			and not exists (select 1 from business_media x where x.media_id = m.id)
 			and not exists (select 1 from review_media x where x.media_id = m.id)

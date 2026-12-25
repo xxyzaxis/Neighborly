@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { Track } from "../audit";
@@ -85,9 +85,18 @@ async function Announce(Actor: Viewer, ConversationId: string) {
 	});
 }
 
-async function RequirePendingRoom(Connection: Transaction, Actor: Viewer, ConversationId: string) {
-	const Sent = await Connection.$count(Tables.Messages, and(eq(Tables.Messages.ConversationId, ConversationId), eq(Tables.Messages.SenderId, Actor.Id)));
-	if (Sent >= 3) throw new AppError("You can write more once they accept your request.", "forbidden");
+async function RequirePendingRoom(Connection: Transaction, Actor: Viewer, OtherId: string) {
+	const Sent = await Connection.execute<{ total: number }>(sql`
+		select count(*)::int as total from messages x join conversation_members o on o.conversation_id = x.conversation_id and o.user_id = ${OtherId} and o.state <> 'accepted' where x.sender_id = ${Actor.Id}`);
+	if (Sent.rows[0]!.total >= 3) throw new AppError("You can write more once they accept your request.", "forbidden");
+}
+
+async function ListRooms(Actor: Viewer, OtherId: string) {
+	const Found = await Db.execute<{ pair_key: string; state: "accepted" | "request" | "declined"; has_replied: boolean }>(sql`
+		select c.pair_key, o.state, exists (select 1 from messages x where x.conversation_id = c.id and x.sender_id = ${OtherId}) as has_replied
+		from conversation_members m join conversation_members o on o.conversation_id = m.conversation_id and o.user_id = ${OtherId} join conversations c on c.id = m.conversation_id
+		where m.user_id = ${Actor.Id}`);
+	return Found.rows;
 }
 
 export async function StartConversation(Actor: Viewer, Input: { UserId: string; Context?: MessageContext | null; Body: string }) {
@@ -101,34 +110,39 @@ export async function StartConversation(Actor: Viewer, Input: { UserId: string; 
 	if (await IsBlockedBetween(Actor.Id, Data.UserId)) throw Refused();
 	const Context = Data.Context ?? null;
 	const Subject = Context ? await FindSubject(Actor, Data.UserId, Context) : null;
-	const Links = Context ? { ListingId: null, EventId: null, HelpRequestId: null, BusinessId: null, ...Context } : {};
-	const PairKey = [Actor.Id, Data.UserId].sort().join(":");
+	const PairKey = [...[Actor.Id, Data.UserId].sort(), ...Object.entries(Context ?? {}).flat()].join(":");
+	const Rooms = await ListRooms(Actor, Data.UserId);
+	const IsDeclined = Rooms.some((Room) => Room.state === "declined");
 	const Known = await ShareCommunity(Actor.Id, Data.UserId);
-	const IsDirect = Person.AllowMessages === "everyone" || (Subject?.IsInvited && (Known || "BusinessId" in Context!)) || (Person.AllowMessages === "neighbors" && Known);
-	const [Before] = await Db.select().from(Tables.Conversations).where(eq(Tables.Conversations.PairKey, PairKey));
-	if (!Before) {
-		if (Person.AllowMessages === "nobody" && !Subject?.IsInvited) throw Refused();
-		await RateLimit(`message:first:${Actor.Id}`, 25, 86_400);
+	const IsDirect = Rooms.some((Room) => Room.state === "accepted" && Room.has_replied) || Person.AllowMessages === "everyone" || (Subject?.IsInvited && (Known || "BusinessId" in Context!)) || (Person.AllowMessages === "neighbors" && Known);
+	if (IsDeclined && !Subject?.IsInvited) throw Refused();
+	const IsNew = !Rooms.some((Room) => Room.pair_key === PairKey);
+	if (IsNew) {
+		if (Person.AllowMessages === "nobody" && !Subject?.IsInvited && !IsDirect) throw Refused();
+		if (Rooms.length === 0) await RateLimit(`message:first:${Actor.Id}`, 25, 86_400);
 		if (!IsDirect) await RateLimit(`message:request:${Actor.Id}`, 8, 86_400);
 	}
 	const ConversationId = await Db.transaction(async (Connection) => {
-		const [Created] = await Connection.insert(Tables.Conversations).values({ PairKey, ...Links }).onConflictDoNothing().returning();
+		await Connection.execute(sql`select pg_advisory_xact_lock(hashtextextended(${[Actor.Id, Data.UserId].sort().join(":")}, 0))`);
+		const [Created] = await Connection.insert(Tables.Conversations).values({ PairKey, ...Context }).onConflictDoNothing().returning();
 		const Room = Created ?? (await Connection.select().from(Tables.Conversations).where(eq(Tables.Conversations.PairKey, PairKey)).for("update"))[0]!;
-		if (Created) await Connection.insert(Tables.ConversationMembers).values([{ ConversationId: Room.Id, UserId: Actor.Id }, { ConversationId: Room.Id, UserId: Data.UserId, State: IsDirect ? "accepted" : "request" }]);
-		else {
+		if (Created) {
+			const State = IsDirect && !IsDeclined ? "accepted" : "request";
+			if (State === "request") await RequirePendingRoom(Connection, Actor, Data.UserId);
+			await Connection.insert(Tables.ConversationMembers).values([{ ConversationId: Room.Id, UserId: Actor.Id }, { ConversationId: Room.Id, UserId: Data.UserId, State }]);
+		} else {
 			const [Other] = await Connection.select().from(Tables.ConversationMembers).where(and(eq(Tables.ConversationMembers.ConversationId, Room.Id), eq(Tables.ConversationMembers.UserId, Data.UserId)));
 			if (!Other) throw new AppError("This person is no longer on Neighborly.", "not_found");
 			if (Other.State === "declined" && !Subject?.IsInvited) throw Refused();
 			const Next = Other.State === "declined" ? "request" : Other.State === "request" && IsDirect ? "accepted" : Other.State;
-			if (Next === "request") await RequirePendingRoom(Connection, Actor, Room.Id);
+			if (Next === "request") await RequirePendingRoom(Connection, Actor, Data.UserId);
 			if (Next !== Other.State) await Connection.update(Tables.ConversationMembers).set({ State: Next }).where(and(eq(Tables.ConversationMembers.ConversationId, Room.Id), eq(Tables.ConversationMembers.UserId, Data.UserId)));
-			if (Context) await Connection.update(Tables.Conversations).set(Links).where(eq(Tables.Conversations.Id, Room.Id));
 		}
 		await Append(Connection, Actor, { Id: crypto.randomUUID(), ConversationId: Room.Id, Body: Data.Body });
 		return Room.Id;
 	});
 	await Announce(Actor, ConversationId);
-	if (!Before) await Track("conversation_started", Actor, Subject?.CommunityId ?? null);
+	if (IsNew) await Track("conversation_started", Actor, Subject?.CommunityId ?? null);
 	return { ConversationId };
 }
 
@@ -155,7 +169,7 @@ export async function SendMessage(Actor: Viewer, Input: z.input<typeof SendInput
 		const [Already] = await Connection.select({ Id: Tables.Messages.Id }).from(Tables.Messages).where(eq(Tables.Messages.Id, Data.Id));
 		if (Other.State === "request" && !Already) {
 			if (Data.MediaId) throw new AppError("You can send photos once they accept your request.", "forbidden");
-			await RequirePendingRoom(Connection, Actor, Data.ConversationId);
+			await RequirePendingRoom(Connection, Actor, Other.UserId);
 		}
 		if (Data.MediaId && !Already) await AttachMedia(Actor, [Data.MediaId], "conversation", Data.ConversationId, Connection);
 		return Append(Connection, Actor, Data);
@@ -302,7 +316,7 @@ export async function DeleteMessage(Actor: Viewer, MessageId: string) {
 	const [Found] = await Db.select().from(Tables.Messages).where(and(eq(Tables.Messages.Id, MessageId), eq(Tables.Messages.SenderId, Actor.Id)));
 	if (!Found) throw new AppError("Not found.", "not_found");
 	if (Found.DeletedAt) return;
-	const IsEvidence = (await Db.$count(Tables.Reports, eq(Tables.Reports.MessageId, MessageId))) > 0;
+	const IsEvidence = (await Db.$count(Tables.Reports, or(eq(Tables.Reports.MessageId, MessageId), Found.MediaId ? sql`${Tables.Reports.Snapshot}->'MediaIds' ? ${Found.MediaId}` : undefined))) > 0;
 	await Db.update(Tables.Messages).set({ DeletedAt: new Date(), ...(IsEvidence ? {} : { Body: "", MediaId: null }) }).where(eq(Tables.Messages.Id, MessageId));
 	if (!Found.MediaId) return;
 	if (IsEvidence) await Db.update(Tables.Media).set({ Scope: "private", ScopeId: null }).where(eq(Tables.Media.Id, Found.MediaId));

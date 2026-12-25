@@ -78,7 +78,7 @@ export default async function LostPage(Props: { searchParams: Promise<Record<str
 			{Reunited.length > 0 && !Query.q && (
 				<section aria-labelledby="reunited" className="mt-10">
 					<h2 id="reunited" className="text-lg">{T("Back where they belong")}</h2>
-					<ul className="mt-2 grid gap-x-8 sm:grid-cols-2">{Reunited.map((Item) => <li key={Item.Id} className="flex items-baseline gap-3 border-b border-line py-2.5"><Link href={`/lost/${Item.Id}`} className="min-w-0 flex-1 truncate hover:underline hover:underline-offset-2">{Item.Title}</Link><span className="shrink-0 text-sm text-muted">{FormatDate(Item.ResolvedAt!, T.Language, { day: "numeric", month: "short" })}</span></li>)}</ul>
+					<ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-x-8 sm:grid-cols-2">{Reunited.map((Item) => <li key={Item.Id} className="flex items-baseline gap-3 border-b border-line py-2.5"><Link href={`/lost/${Item.Id}`} className="min-w-0 flex-1 truncate hover:underline hover:underline-offset-2">{Item.Title}</Link><span className="shrink-0 text-sm text-muted">{FormatDate(Item.ResolvedAt!, T.Language, { day: "numeric", month: "short" })}</span></li>)}</ul>
 				</section>
 			)}
 		</>

@@ -32,7 +32,7 @@ function Pin(Props: { Map: LibreMap; Lat: number; Lng: number; Anchor?: "center"
 function Fit(Map: LibreMap, Points: { Lat: number; Lng: number }[], IsInstant: boolean) {
 	if (Points.length === 0) return;
 	const Bounds = Points.reduce((All, Point) => All.extend([Point.Lng, Point.Lat]), new LngLatBounds());
-	Map.fitBounds(Bounds, { padding: { top: 64, right: 64, bottom: 64, left: 64 }, maxZoom: 16, animate: !IsInstant });
+	Map.fitBounds(Bounds, { padding: { top: 56, right: 72, bottom: 56, left: 48 }, maxZoom: 16, animate: !IsInstant });
 }
 
 export default function MapCanvas(Props: MapViewProps) {
@@ -43,6 +43,7 @@ export default function MapCanvas(Props: MapViewProps) {
 	const Latest = useRef(Props);
 	const [Map, SetMap] = useState<LibreMap | null>(null);
 	const [Zoom, SetZoom] = useState(Props.Center?.Zoom ?? 14);
+	const [IsDrawn, SetIsDrawn] = useState(false);
 	const [HasFailed, SetHasFailed] = useState(false);
 	const [Selected, SetSelected] = useState<MapPoint[]>([]);
 	useEffect(() => {
@@ -88,11 +89,19 @@ export default function MapCanvas(Props: MapViewProps) {
 			Live.on("zoom", () => SetZoom(Math.round(Live.getZoom() * 2) / 2));
 			Live.on("click", (Event) => {
 				SetSelected([]);
+				if (Latest.current.OnPick && Live.getZoom() < 11) return void Live.easeTo({ center: Event.lngLat, zoom: Live.getZoom() + 3 });
 				Latest.current.OnPick?.({ Lat: Round(Event.lngLat.lat), Lng: Round(Event.lngLat.lng) });
 			});
 			Live.on("error", () => !Live.isStyleLoaded() && Live.getStyle()?.layers === undefined && SetHasFailed(true));
 			if (!Center) Fit(Live, Points, true);
-			setTimeout(() => Live.getContainer().querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"), 6000);
+			const Sources = Live.getContainer().querySelector(".maplibregl-ctrl-attrib");
+			const Folding = new MutationObserver(() => {
+				if (!Sources!.classList.contains("maplibregl-compact-show")) return;
+				Folding.disconnect();
+				Sources!.classList.remove("maplibregl-compact-show");
+			});
+			if (Sources) Folding.observe(Sources, { attributes: true, attributeFilter: ["class"] });
+			Live.once("idle", () => SetIsDrawn(true));
 			SetMap(Live);
 			Watcher = new MutationObserver(() => Live.setStyle(Current(), { diff: false }));
 			Watcher.observe(Root, { attributes: true, attributeFilter: ["data-theme"] });
@@ -136,6 +145,7 @@ export default function MapCanvas(Props: MapViewProps) {
 	return (
 		<>
 			<div ref={Frame} className="absolute! inset-0" />
+			{!IsDrawn && <p role="status" className="pointer-events-none absolute bottom-3 left-3 z-10 rounded-md max-w-[70%] bg-surface px-2.5 py-1 text-sm text-muted shadow-float">{T("Loading the map")}</p>}
 			{Map && Groups.map((Group) => {
 				const First = Group.Items[0]!;
 				const IsSelected = Selected.length > 0 && Selected.some((Item) => Group.Items.includes(Item));
@@ -166,7 +176,7 @@ export default function MapCanvas(Props: MapViewProps) {
 			{Map && Props.OnPick && (
 				<>
 					<Crosshair aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 z-10 size-5 -translate-1/2 text-ink/70" />
-					<div className="absolute top-3 left-3 z-10"><Button Size="sm" Icon={<MapPin />} onClick={() => { const Middle = Map.getCenter(); Props.OnPick!({ Lat: Round(Middle.lat), Lng: Round(Middle.lng) }); }}>{T("Use the middle of the map")}</Button></div>
+					<div className="absolute top-3 left-3 z-10"><Button Size="sm" Icon={<MapPin />} disabled={Zoom < 11} onClick={() => { const Middle = Map.getCenter(); Props.OnPick!({ Lat: Round(Middle.lat), Lng: Round(Middle.lng) }); }}>{Zoom < 11 ? T("Zoom in to choose a spot") : T("Use the middle of the map")}</Button></div>
 				</>
 			)}
 			{Selected.length > 0 && (

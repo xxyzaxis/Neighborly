@@ -12,8 +12,9 @@ export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Report an issue") };
 }
 
-export default async function NewIssuePage() {
-	const [Loaded, T] = await Promise.all([LoadWriterScope(), GetT()]);
+export default async function NewIssuePage(Props: { searchParams: Promise<{ community?: string | string[] }> }) {
+	const { community: Wanted } = await Props.searchParams;
+	const [Loaded, T] = await Promise.all([LoadWriterScope(Wanted), GetT()]);
 	const Scope = await GetScope(Loaded.Viewer.Id);
 	const Centers = Object.fromEntries(Scope.Communities.flatMap((Community) => (Community.Lat === null || Community.Lng === null ? [] : [[Community.Id, { Lat: Community.Lat, Lng: Community.Lng }]])));
 	return (

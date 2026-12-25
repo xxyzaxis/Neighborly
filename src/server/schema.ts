@@ -127,6 +127,7 @@ export const Media = pgTable("media", {
 	OwnerId: text().references(() => user.id, { onDelete: "set null" }),
 	Key: text().notNull().unique(),
 	Mime: text().notNull(),
+	Name: text().notNull().default(""),
 	Width: integer(),
 	Height: integer(),
 	Bytes: integer().notNull(),
@@ -193,10 +194,14 @@ export const Memberships = pgTable("memberships", {
 	Role: MemberRole().notNull().default("member"),
 	Status: MemberStatus().notNull().default("active"),
 	RequestNote: text().notNull().default(""),
+	AwaitsEmail: boolean().notNull().default(false),
+	Flat: text().notNull().default(""),
+	Entrance: text().notNull().default(""),
 	VerifiedAt: Stamp(),
 	VerifiedMethod: text(),
 	RestrictedUntil: Stamp(),
 	InvitedBy: text().references(() => user.id, { onDelete: "set null" }),
+	InvitationId: uuid().references(() => Invitations.Id, { onDelete: "set null" }),
 	Muted: boolean().notNull().default(false),
 	CreatedAt: CreatedAt(),
 }, (Table) => [
@@ -205,6 +210,14 @@ export const Memberships = pgTable("memberships", {
 	index().on(Table.CommunityId, Table.Status, Table.CreatedAt),
 ]);
 
+export const FormerMembers = pgTable("former_members", {
+	CommunityId: uuid().notNull().references(() => Communities.Id, { onDelete: "cascade" }),
+	UserId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+	Kind: text().$type<"removed" | "moved_out" | "declined">().notNull(),
+	Reason: text().notNull().default(""),
+	EndedAt: CreatedAt(),
+}, (Table) => [primaryKey({ columns: [Table.CommunityId, Table.UserId] })]);
+
 export const Invitations = pgTable("invitations", {
 	Id: Id(),
 	Code: text().notNull().unique(),
@@ -212,7 +225,10 @@ export const Invitations = pgTable("invitations", {
 	CreatedBy: text().references(() => user.id, { onDelete: "set null" }),
 	Label: text().notNull().default(""),
 	Email: text(),
+	Flat: text().notNull().default(""),
+	Entrance: text().notNull().default(""),
 	GrantsVerified: boolean().notNull().default(false),
+	SkipsApproval: boolean().notNull().default(false),
 	MaxUses: integer(),
 	Uses: integer().notNull().default(0),
 	ExpiresAt: Stamp(),
@@ -424,6 +440,9 @@ export const Posts = pgTable("posts", {
 	PublishAt: CreatedAt(),
 	NotifiedAt: Stamp(),
 	ExpiresAt: Stamp(),
+	AboutOn: date({ mode: "string" }),
+	Entrance: text().notNull().default(""),
+	RemindedAt: Stamp(),
 	PinnedAt: Stamp(),
 	LockedAt: Stamp(),
 	EventId: uuid().unique().references(() => Events.Id, { onDelete: "cascade" }),
@@ -456,6 +475,23 @@ export const PostMedia = pgTable("post_media", {
 	MediaId: uuid().notNull().references(() => Media.Id, { onDelete: "cascade" }),
 	Position: integer().notNull().default(0),
 }, (Table) => [primaryKey({ columns: [Table.PostId, Table.MediaId] })]);
+
+export const PostDocuments = pgTable("post_documents", {
+	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
+	MediaId: uuid().notNull().references(() => Media.Id, { onDelete: "cascade" }),
+	Position: integer().notNull().default(0),
+}, (Table) => [primaryKey({ columns: [Table.PostId, Table.MediaId] }), index().on(Table.MediaId)]);
+
+export const PostRevisions = pgTable("post_revisions", {
+	Id: Id(),
+	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
+	EditorId: text().references(() => user.id, { onDelete: "set null" }),
+	IsImportant: boolean().notNull().default(false),
+	Title: text().notNull(),
+	Body: text().notNull(),
+	Confirmed: integer().notNull().default(0),
+	CreatedAt: CreatedAt(),
+}, (Table) => [index().on(Table.PostId, Table.CreatedAt)]);
 
 export const AnnouncementReads = pgTable("announcement_reads", {
 	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
@@ -511,6 +547,12 @@ export const HiddenPosts = pgTable("hidden_posts", {
 	UserId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
 }, (Table) => [primaryKey({ columns: [Table.UserId, Table.PostId] })]);
 
+export const DismissedNotices = pgTable("dismissed_notices", {
+	PostId: uuid().notNull().references(() => Posts.Id, { onDelete: "cascade" }),
+	UserId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+	CreatedAt: CreatedAt(),
+}, (Table) => [primaryKey({ columns: [Table.UserId, Table.PostId] })]);
+
 export const Blocks = pgTable("blocks", {
 	BlockerId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
 	BlockedId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
@@ -534,7 +576,8 @@ export const Businesses = pgTable("businesses", {
 	Phone: text().notNull().default(""),
 	Email: text().notNull().default(""),
 	Website: text().notNull().default(""),
-	Hours: jsonb().$type<Record<string, { Open: string; Close: string } | null>>().notNull().default({}),
+	Hours: jsonb().$type<Record<string, { Open: string; Close: string } | { Open: string; Close: string }[] | null>>().notNull().default({}),
+	HourExceptions: jsonb().$type<{ From: string; To: string; Note: string; Hours: { Open: string; Close: string }[] }[]>().notNull().default([]),
 	PlaceId: uuid().references(() => Places.Id, { onDelete: "set null" }),
 	Lat: doublePrecision(),
 	Lng: doublePrecision(),
@@ -609,6 +652,30 @@ export const BusinessClaims = pgTable("business_claims", {
 	CreatedAt: CreatedAt(),
 }, (Table) => [index().on(Table.Status, Table.CreatedAt), index().on(Table.UserId)]);
 
+export const BusinessChanges = pgTable("business_changes", {
+	Id: Id(),
+	BusinessId: uuid().notNull().references(() => Businesses.Id, { onDelete: "cascade" }),
+	RequestedBy: text().references(() => user.id, { onDelete: "set null" }),
+	OldName: text().notNull(),
+	OldCategory: text().notNull(),
+	Name: text().notNull(),
+	Category: text().notNull(),
+	IsFlagged: boolean().notNull().default(false),
+	Status: RequestStatus().notNull().default("pending"),
+	DecisionNote: text().notNull().default(""),
+	DecidedBy: text().references(() => user.id, { onDelete: "set null" }),
+	DecidedAt: Stamp(),
+	CreatedAt: CreatedAt(),
+}, (Table) => [
+	index().on(Table.Status, Table.CreatedAt),
+	uniqueIndex("business_changes_one_pending").on(Table.BusinessId).where(sql`${Table.Status} = 'pending'`),
+]);
+
+export const HiddenBusinessNews = pgTable("hidden_business_news", {
+	BusinessId: uuid().notNull().references(() => Businesses.Id, { onDelete: "cascade" }),
+	UserId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+}, (Table) => [primaryKey({ columns: [Table.UserId, Table.BusinessId] })]);
+
 export const BusinessStats = pgTable("business_stats", {
 	BusinessId: uuid().notNull().references(() => Businesses.Id, { onDelete: "cascade" }),
 	Day: date({ mode: "string" }).notNull(),
@@ -627,6 +694,11 @@ export const Sponsorships = pgTable("sponsorships", {
 	PaidAt: Stamp(),
 	StartsAt: Stamp().notNull(),
 	EndsAt: Stamp().notNull(),
+	ShownName: text(),
+	ShownCategory: text(),
+	ShownMediaId: uuid().references(() => Media.Id, { onDelete: "set null" }),
+	PausedAt: Stamp(),
+	StoppedAt: Stamp(),
 	Impressions: integer().notNull().default(0),
 	Clicks: integer().notNull().default(0),
 	CreatedAt: CreatedAt(),

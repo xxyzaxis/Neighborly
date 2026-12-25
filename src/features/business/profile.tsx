@@ -2,21 +2,23 @@ import { BadgeCheck, ChevronDown, Clock, ExternalLink, Globe, Mail, MapPin, Phon
 import Link from "next/link";
 
 import { MapView } from "@/features/discover/map-view";
+import { ShareButton } from "@/features/events/event-menus";
 import { SaveButton } from "@/features/feed/save-button";
 import { ContactButton } from "@/features/inbox/contact-button";
 import type { Translate } from "@/i18n";
+import { AddDays, DayAsDate } from "@/lib/zoned";
 import type { BusinessProfile } from "@/server/services/businesses";
 import type { GetMyReview, ReviewItem } from "@/server/services/reviews";
 import type { Viewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
 import { Avatar, Badge, BackLink, Notice, Picture } from "@/ui/display";
-import { Ago } from "@/ui/time";
+import { Ago, FormatDate } from "@/ui/time";
 
 import { Gallery } from "./gallery";
-import { DayNames, OpenStatus } from "./hours";
-import { BusinessImage, CategoryLabel, OpenText, RatingText, Stars } from "./parts";
-import { ReportBusiness, ReviewButton, ReviewMenu } from "./review-forms";
+import { DayNames, FormatIntervals, HoursOn, IntervalsOf, OpenStatus, WeekdayOf } from "./hours";
+import { BusinessImage, CategoryLabel, OpenText, PriceLabelText, RatingText, Stars } from "./parts";
+import { ReportBusiness, ReviewButton, ReviewMenu, ReviewReply } from "./review-forms";
 import { TrackedLink, VisitCounter } from "./visit";
 
 type Mine = Awaited<ReturnType<typeof GetMyReview>>;
@@ -52,11 +54,12 @@ export function BusinessProfileView(Props: ProfileProps) {
 						<span className="text-muted">{T(CategoryLabel(Business.Category))}</span>
 						{Business.IsVerified && <Badge Tone="brand"><BadgeCheck aria-hidden />{T("Verified business")}</Badge>}
 					</p>
-					<OpenText Hours={Business.Hours} T={T} className="mt-1 block text-sm" />
+					<OpenText Hours={Business.Hours} Exceptions={Business.HourExceptions} T={T} className="mt-1 block text-sm" />
 				</div>
 				<div className="flex flex-wrap items-center gap-2 max-sm:w-full">
 					{IsOwner && <LinkButton href={`/directory/${Business.Slug}/manage`} Kind="primary" Icon={<SlidersHorizontal />}>{T("Manage business")}</LinkButton>}
 					{Viewer && !IsOwner && Business.OwnerId && <ContactButton UserId={Business.OwnerId} Context={{ BusinessId: Business.Id }} Label={T("Write a message")} Kind="primary" className="max-sm:flex-1" />}
+					<ShareButton Title={Business.Name} Path={`/b/${Business.Slug}`} IsPublic CommunityName="" />
 					{Viewer && <SaveButton Target={{ BusinessId: Business.Id }} IsSaved={Props.IsSaved} />}
 				</div>
 			</header>
@@ -78,7 +81,7 @@ export function BusinessProfileView(Props: ProfileProps) {
 								{Business.Services.map((Service) => (
 									<li key={Service.Id} className="flex gap-4 py-3">
 										<div className="min-w-0 flex-1"><p className="font-medium">{Service.Name}</p>{Service.Description && <p className="text-sm text-muted">{Service.Description}</p>}</div>
-										{Service.PriceLabel && <p className="shrink-0 font-medium tabular-nums">{Service.PriceLabel}</p>}
+										{Service.PriceLabel && <p className="shrink-0 font-medium tabular-nums">{PriceLabelText(Service.PriceLabel, T)}</p>}
 									</li>
 								))}
 							</ul>
@@ -99,7 +102,7 @@ export function BusinessProfileView(Props: ProfileProps) {
 						</ul>
 					</section>
 					{Business.Address && Business.Lat !== null && Business.Lng !== null && <div className="max-lg:hidden"><MapView className="h-44" Center={{ Lat: Business.Lat, Lng: Business.Lng, Zoom: 15 }} Points={[{ Id: Business.Id, Kind: "business", Lat: Business.Lat, Lng: Business.Lng, Title: Business.Name, Subtitle: Business.Address, Href: Base }]} /></div>}
-					<HoursTable Hours={Business.Hours} T={T} />
+					<HoursTable Hours={Business.Hours} Exceptions={Business.HourExceptions} T={T} />
 				</aside>
 			</div>
 			<footer className="mt-10 border-t border-line pt-5">
@@ -108,31 +111,43 @@ export function BusinessProfileView(Props: ProfileProps) {
 						{Props.ClaimStatus === "pending" ? T("You will get a notification when it is decided.") : T("Added by a neighbor. The owner can claim it for free, then edit it and reply to reviews.")}
 					</Notice>
 				)}
+				{Viewer && <p className="mb-2 text-sm text-muted">{T("Anyone can open the public version of this page, also without an account.")} <Link href={`/b/${Business.Slug}`} className="font-medium text-brand-ink underline underline-offset-2">{T("Open the public page")}</Link></p>}
 				{Viewer && !IsOwner && <ReportBusiness BusinessId={Business.Id} />}
 			</footer>
 		</article>
 	);
 }
 
-export function HoursTable(Props: { Hours: BusinessProfile["Hours"]; T: Translate }) {
+export function HoursTable(Props: { Hours: BusinessProfile["Hours"]; Exceptions: BusinessProfile["HourExceptions"]; T: Translate }) {
 	const { T } = Props;
-	const Status = OpenStatus(Props.Hours);
+	const Status = OpenStatus(Props.Hours, new Date(), undefined, Props.Exceptions);
 	if (!Status.IsKnown) return null;
+	const Upcoming = Props.Exceptions.filter((Item) => Item.To > Status.Date && Item.From <= AddDays(Status.Date, 60)).slice(0, 6);
+	const ShowDay = (Day: string) => FormatDate(DayAsDate(Day), T.Language, { day: "numeric", month: "short" });
 	const Table = (
+		<div>
 		<table className="w-full text-sm">
 			<tbody>
 				{Object.entries(DayNames).map(([Day, Name]) => {
-					const Hours = Props.Hours[Day];
+					const Date = AddDays(Status.Date, (Number(Day) - WeekdayOf(Status.Date) + 7) % 7);
+					const { Intervals, Exception } = Number(Day) === Status.Today ? HoursOn(Props.Hours, Props.Exceptions, Date) : { Intervals: IntervalsOf(Props.Hours[Day]), Exception: null };
 					const Weight = Number(Day) === Status.Today ? "font-semibold" : "font-normal";
 					return (
 						<tr key={Day}>
 							<th scope="row" className={Cx("py-1 text-left", Weight)}>{T(Name)}{Number(Day) === Status.Today && <span className="sr-only"> ({T("today")})</span>}</th>
-							<td className={Cx("py-1 text-right tabular-nums", Weight)}>{Hours ? `${Hours.Open}–${Hours.Close}` : <span className="text-muted">{T("Closed")}</span>}</td>
+							<td className={Cx("py-1 text-right tabular-nums", Weight)}>{Intervals.length > 0 ? FormatIntervals(Intervals) : <span className="text-muted">{T("Closed")}</span>}{Exception?.Note && <span className="block font-normal text-muted">{T(Exception.Note)}</span>}</td>
 						</tr>
 					);
 				})}
 			</tbody>
 		</table>
+		{Upcoming.length > 0 && (
+			<div className="mt-3 border-t border-line pt-3 text-sm">
+				<p className="font-medium">{T("Different hours soon")}</p>
+				<ul>{Upcoming.map((Item) => <li key={Item.From} className="flex justify-between gap-3 py-1"><span>{Item.From === Item.To ? ShowDay(Item.From) : `${ShowDay(Item.From)} – ${ShowDay(Item.To)}`}{Item.Note && <span className="text-muted">, {T(Item.Note)}</span>}</span><span className="shrink-0 text-right tabular-nums">{Item.Hours.length > 0 ? FormatIntervals(Item.Hours) : <span className="text-muted">{T("Closed")}</span>}</span></li>)}</ul>
+			</div>
+		)}
+		</div>
 	);
 	return (
 		<>
@@ -199,16 +214,11 @@ function Review(Props: { Item: ReviewItem; IsMine: boolean; IsOwner: boolean; Vi
 					<p className="flex items-center gap-2 font-medium">{Item.Author.Id ? <Link href={`/u/${Item.Author.Id}`} className="truncate hover:underline">{Item.Author.Name}</Link> : <span className="truncate">{Item.Author.Name}</span>}{Props.IsMine && <Badge>{T("You")}</Badge>}</p>
 					<p className="flex items-center gap-2 text-sm text-muted"><Stars Rating={Item.Rating} Label={T.Count(Item.Rating, "{n} star", "{n} stars")} /><Ago Value={Item.CreatedAt} Language={T.Language} /></p>
 				</div>
-				{Props.Viewer && <ReviewMenu ReviewId={Item.Id} IsMine={Props.IsMine} CanReply={Props.IsOwner} Reply={Item.Reply} />}
+				{Props.Viewer && <ReviewMenu ReviewId={Item.Id} IsMine={Props.IsMine} />}
 			</div>
 			{Item.Body && <p className="mt-2.5 max-w-prose whitespace-pre-line">{Item.Body}</p>}
 			{Item.MediaIds.length > 0 && <div className="mt-3"><Gallery IsSmall Name={T("Review photo")} Photos={Item.MediaIds.map((Id) => ({ Id, Alt: "" }))} /></div>}
-			{Item.Reply && (
-				<div className="mt-3 ml-4 border-l-2 border-line pl-4">
-					<p className="text-sm font-medium">{T("Reply from {name}", { name: Props.Business.Name })}</p>
-					<p className="mt-0.5 max-w-prose text-sm whitespace-pre-line">{Item.Reply}</p>
-				</div>
-			)}
+			<ReviewReply key={Item.Reply ?? ""} ReviewId={Item.Id} Name={Props.Business.Name} CanReply={Props.IsOwner} Reply={Item.Reply} />
 		</li>
 	);
 }

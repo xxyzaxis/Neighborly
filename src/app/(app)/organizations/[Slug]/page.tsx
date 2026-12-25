@@ -1,4 +1,4 @@
-import { Building2, CreditCard, Lock } from "lucide-react";
+import { Building2, CreditCard, Lock, Megaphone } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -38,7 +38,7 @@ export default async function OrganizationPage(Props: { params: Promise<{ Slug: 
 				Back={{ Href: "/organizations", Label: T("Organizations") }}
 				Title={<>{Organization.Name} {Organization.IsVerified && <VerifiedMark Label={T("Verified organization")} />}</>}
 				Description={Organization.Description || T(OrganizationKinds[Organization.Kind])}
-				Actions={Portal.CanManage && <><OrganizationSettings {...Organization} IsOwner={Portal.Role === "owner"} /><LinkButton href={`/organizations/${Slug}/billing`} Icon={<CreditCard />}>{T("Billing")}</LinkButton></>}
+				Actions={<>{Portal.AnnounceSlug && <LinkButton Kind="primary" href={`/c/${Portal.AnnounceSlug}/manage/announcements/new?all=1`} Icon={<Megaphone />}>{T("Write to all buildings")}</LinkButton>}{Portal.CanManage && <><OrganizationSettings {...Organization} IsOwner={Portal.Role === "owner"} /><LinkButton href={`/organizations/${Slug}/billing`} Icon={<CreditCard />}>{T("Billing")}</LinkButton></>}</>}
 			/>
 			{Portal.HasPlan && Communities.length > 0 && (
 				<dl className="mb-8 grid grid-cols-2 gap-y-5 border-y border-line py-4 sm:grid-cols-4">

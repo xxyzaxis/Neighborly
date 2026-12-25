@@ -25,7 +25,7 @@ export function EventFilters(Props: { Communities: { Id: string; Name: string }[
 	};
 	const Toggle = (Name: string, Label: string, Icon: React.ReactNode) => {
 		const IsOn = Current.get(Name) === "1";
-		return <button type="button" aria-pressed={IsOn} onClick={() => Change({ [Name]: IsOn ? null : "1" })} className={Cx("inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors pointer-coarse:h-11 [&_svg]:size-4", IsOn ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface hover:bg-hover")}>{Icon}{Label}</button>;
+		return <button type="button" aria-pressed={IsOn} onClick={() => Change({ [Name]: IsOn ? null : "1" })} className={Cx("inline-flex min-h-10 min-w-0 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-colors pointer-coarse:h-11 [&_svg]:size-4", IsOn ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface hover:bg-hover")}>{Icon}{Label}</button>;
 	};
 	const HasAny = ["category", "community", "going", "volunteers"].some((Name) => Current.has(Name));
 	return (

@@ -25,6 +25,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 	const [IsOpen, SetIsOpen] = useState(false);
 	const [Current, SetCurrent] = useState(0);
 	const [Problem, SetProblem] = useState<string | null>(null);
+	const [IsLeft, SetIsLeft] = useState(false);
 	const Latest = useRef(0);
 	const Timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 	useEffect(() => () => clearTimeout(Timer.current), []);
@@ -57,6 +58,14 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 		SetIsOpen(false);
 		SetProblem(null);
 		Props.OnChange(Place);
+	};
+	const Leave = () => {
+		SetIsOpen(false);
+		if (Props.Value || Text.trim().length === 0) return;
+		const Fold = (Value: string) => Value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+		const Same = Options?.filter((Place) => Fold(Place.Name) === Fold(Text)) ?? [];
+		if (Props.CanLocate && Options && (Options.length === 1 || Same.length === 1)) Choose(Same[0] ?? Options[0]!);
+		else SetIsLeft(true);
 	};
 	const OnKeyDown = (Event: KeyboardEvent) => {
 		if (!IsOpen || !Options?.length) return;
@@ -107,7 +116,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					aria-controls={`${Id}-list`}
 					aria-autocomplete="list"
 					aria-activedescendant={IsOpen && Options?.length ? `${Id}-${Current}` : undefined}
-					aria-describedby={Problem ? `${Id}-problem` : Props.Hint ? `${Id}-hint` : undefined}
+					aria-describedby={Problem ? `${Id}-problem` : Props.Hint || (IsLeft && !Props.Value) ? `${Id}-hint` : undefined}
 					autoComplete="off"
 					autoFocus={Props.HasAutoFocus}
 					spellCheck={false}
@@ -115,8 +124,11 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					value={Text}
 					placeholder={T("City, postal code, or neighborhood")}
 					onChange={(Event) => Type(Event.target.value)}
-					onFocus={() => Options && !Props.Value && SetIsOpen(true)}
-					onBlur={() => setTimeout(() => SetIsOpen(false), 150)}
+					onFocus={() => {
+						SetIsLeft(false);
+						if (Options && !Props.Value) SetIsOpen(true);
+					}}
+					onBlur={Leave}
 					onKeyDown={OnKeyDown}
 					className={Cx("w-full rounded-md border border-line-strong/55 bg-surface pr-3 pl-10 placeholder:text-muted/80 hover:border-line-strong focus-visible:outline-offset-0", Props.Size === "lg" ? "h-12 text-base" : "h-10 pointer-coarse:h-11")}
 				/>
@@ -132,7 +144,7 @@ export function PlacePicker(Props: { Label: string; Hint?: string; Value: PlaceO
 					</ul>
 				)}
 			</div>
-			{Problem ? <p id={`${Id}-problem`} role="alert" className="mt-1.5 text-sm text-danger">{Problem}</p> : Props.Hint && <p id={`${Id}-hint`} className="mt-1.5 text-sm text-muted">{Props.Hint}</p>}
+			{Problem ? <p id={`${Id}-problem`} role="alert" className="mt-1.5 text-sm text-danger">{Problem}</p> : IsLeft && !Props.Value ? <p id={`${Id}-hint`} role="status" className="mt-1.5 text-sm text-clay">{T("Choose a place from the list.")}</p> : Props.Hint && <p id={`${Id}-hint`} className="mt-1.5 text-sm text-muted">{Props.Hint}</p>}
 			{Props.CanLocate && (
 				<div className="mt-3">
 					<Button Kind="ghost" className="-ml-4" Icon={<LocateFixed />} IsLoading={IsWorking} onClick={Locate}>{T("Use my current location")}</Button>

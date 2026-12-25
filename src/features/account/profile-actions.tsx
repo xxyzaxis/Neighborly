@@ -1,20 +1,20 @@
 "use client";
 
-import { Ban, BellOff, Bell, Ellipsis, Flag, UserCheck, UserPlus } from "lucide-react";
+import { Ban, BellOff, Bell, Ellipsis, Flag, MessageCircle, UserCheck, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ContactButton } from "@/features/inbox/contact-button";
 import { ReportDialog } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
-import { Button } from "@/ui/button";
+import { Button, LinkButton } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
 import { Menu, type MenuItem } from "@/ui/menu";
 import { useAction } from "@/ui/toast";
 
 import { Relate } from "./actions";
 
-export function ProfileActions(Props: { PersonId: string; Name: string; IsNeighbor: boolean; CanMessage: boolean; IsFollowing: boolean; IsMuted: boolean; IsBlocked: boolean; CommunityId?: string }) {
+export function ProfileActions(Props: { PersonId: string; Name: string; IsNeighbor: boolean; CanMessage: boolean; IsRequest?: boolean; ConversationId: string | null; IsFollowing: boolean; IsMuted: boolean; IsBlocked: boolean; CommunityId?: string }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking } = useAction();
@@ -31,7 +31,7 @@ export function ProfileActions(Props: { PersonId: string; Name: string; IsNeighb
 	return (
 		<div className="flex flex-wrap items-center gap-2">
 			{Props.IsBlocked && <Button IsLoading={IsWorking} onClick={() => Change("block", false, T("Unblocked"))}>{T("Unblock")}</Button>}
-			{Props.IsNeighbor && Props.CanMessage && <ContactButton UserId={Props.PersonId} Label={T("Message {name}", { name: First })} Kind="primary" />}
+			{Props.CanMessage ? <ContactButton UserId={Props.PersonId} Label={Props.IsRequest ? T("Send a message request") : T("Message {name}", { name: First })} Note={Props.IsRequest ? T("{name} sees your message first and decides whether to accept it.", { name: First }) : undefined} Kind="primary" /> : Props.ConversationId && <LinkButton href={`/messages/${Props.ConversationId}`} Icon={<MessageCircle />}>{T("See your conversation")}</LinkButton>}
 			{Props.IsNeighbor && <Button Icon={Props.IsFollowing ? <UserCheck /> : <UserPlus />} aria-pressed={Props.IsFollowing} IsLoading={IsWorking} onClick={() => Change("follow", !Props.IsFollowing, Props.IsFollowing ? T("You no longer follow {name}", { name: First }) : T("You follow {name} now", { name: First }))}>{Props.IsFollowing ? T("Following") : T("Follow")}</Button>}
 			<Menu Label={T("More options")} Trigger={<Ellipsis />} Items={Items} Align="end" Width="w-60" />
 			<ReportDialog Target={{ UserId: Props.PersonId }} CommunityId={Props.CommunityId} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />

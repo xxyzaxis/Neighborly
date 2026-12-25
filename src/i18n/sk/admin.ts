@@ -837,4 +837,7 @@ export const Admin: Record<string, string> = {
 	"Keep the rules under 4000 characters.": "Pravidlá môžu mať najviac 4000 znakov.",
 	"Keep the title under 120 characters.": "Nadpis môže mať najviac 120 znakov.",
 	"Keep the welcome message under 1200 characters.": "Uvítacia správa môže mať najviac 1200 znakov.",
+	"Which messages should we see?": "Ktoré správy máme vidieť?",
+	"We see only the ones you tick, not the rest of the conversation.": "Uvidíme iba tie, ktoré označíte, nie zvyšok rozhovoru.",
+	"Choose up to 20 messages.": "Vyberte najviac 20 správ.",
 };

@@ -44,7 +44,7 @@ export function ShareButton(Props: { Title: string; Path: string; IsPublic: bool
 	return <Button Icon={<Share2 aria-hidden />} onClick={Share}>{T("Share")}</Button>;
 }
 
-export function EventMenu(Props: { EventId: string; CommunityId: string; PostId: string | null; CanManage: boolean; IsStaff: boolean; IsMine: boolean; IsHighlighted: boolean; IsSeries: boolean; IsOpen: boolean }) {
+export function EventMenu(Props: { EventId: string; CommunityId: string; PostId: string | null; CanManage: boolean; CanCancel: boolean; IsStaff: boolean; IsMine: boolean; IsHighlighted: boolean; IsSeries: boolean; IsOpen: boolean }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking } = useAction();
@@ -59,7 +59,7 @@ export function EventMenu(Props: { EventId: string; CommunityId: string; PostId:
 		...(Props.CanManage && Props.IsOpen ? [{ Label: T("Edit event"), Icon: <Pencil />, Href: `/events/${Props.EventId}/edit` }] : []),
 		...(Props.CanManage ? [{ Label: T("Attendees and check-in"), Icon: <ClipboardList />, Href: `/events/${Props.EventId}/manage` }] : []),
 		...(Props.IsStaff && Props.IsOpen ? [{ Label: Props.IsHighlighted ? T("Stop highlighting") : T("Highlight in Events"), Icon: <Sparkles />, OnSelect: async () => { if ((await Run(() => HighlightEvent(Props.EventId, !Props.IsHighlighted), { Success: Props.IsHighlighted ? T("No longer highlighted") : T("Shown at the top of Events until it ends") })).Ok) Router.refresh(); } }] : []),
-		...(Props.CanManage && Props.IsOpen ? (["divider", { Label: T("Cancel event"), Icon: <CalendarX2 />, IsDangerous: true, OnSelect: () => SetShown("cancel") }] satisfies MenuItem[]) : []),
+		...(Props.CanCancel && Props.IsOpen ? ([...(Props.CanManage ? (["divider"] as const) : []), { Label: T("Cancel event"), Icon: <CalendarX2 />, IsDangerous: true, OnSelect: () => SetShown("cancel") }] satisfies MenuItem[]) : []),
 		...(!Props.IsMine && Props.PostId ? [{ Label: T("Report"), Icon: <Flag />, OnSelect: () => SetShown("report") }] : []),
 	];
 	if (Items.length === 0) return null;

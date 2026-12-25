@@ -3,7 +3,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import type { SaveTarget } from "@/features/feed/types";
+import { PostHref, type SaveTarget } from "@/features/feed/types";
 
 import { Db, Tables } from "../db";
 import { AppError } from "../errors";
@@ -49,6 +49,21 @@ export async function FindSavedIds(Actor: Viewer, Kind: "PostId" | "EventId" | "
 	return new Set(Rows.map((Row) => Row.Id!));
 }
 
+export async function ListLeftBehind(Actor: Viewer) {
+	const HasLeft = (CommunityColumn: unknown) => sql`not exists (select 1 from memberships where memberships.community_id = ${CommunityColumn} and memberships.user_id = ${Actor.Id} and memberships.status = 'active')`;
+	const [PostRows, CommentRows] = await Promise.all([
+		Db.select({ Id: Posts.Id, Title: Posts.Title, Body: sql<string>`left(${Posts.Body}, 200)`, CommunityName: Tables.Communities.Name, At: Posts.PublishAt, EventId: Posts.EventId, ListingId: Posts.ListingId, HelpRequestId: Posts.HelpRequestId, IssueId: Posts.IssueId, LostItemId: Posts.LostItemId })
+			.from(Posts).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Posts.CommunityId))
+			.where(and(eq(Posts.AuthorId, Actor.Id), eq(Posts.IsOfficial, false), isNull(Posts.DeletedAt), isNull(Posts.RemovedAt), HasLeft(Posts.CommunityId)))
+			.orderBy(desc(Posts.PublishAt)).limit(100),
+		Db.select({ Id: Tables.Comments.Id, Body: Tables.Comments.Body, CommunityName: Tables.Communities.Name, At: Tables.Comments.CreatedAt })
+			.from(Tables.Comments).innerJoin(Posts, eq(Posts.Id, Tables.Comments.PostId)).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Posts.CommunityId))
+			.where(and(eq(Tables.Comments.AuthorId, Actor.Id), isNull(Tables.Comments.DeletedAt), isNull(Tables.Comments.RemovedAt), isNull(Posts.DeletedAt), HasLeft(Posts.CommunityId)))
+			.orderBy(desc(Tables.Comments.CreatedAt)).limit(100),
+	]);
+	return { Posts: PostRows.map(({ EventId, ListingId, HelpRequestId, IssueId, LostItemId, ...Row }) => ({ ...Row, Href: PostHref({ Id: Row.Id, EventId, ListingId, HelpRequestId, IssueId, LostItemId }), IsLinked: Boolean(EventId ?? ListingId ?? HelpRequestId ?? IssueId ?? LostItemId) })), Comments: CommentRows };
+}
+
 export async function ListSaved(Actor: Viewer) {
 	const Ids = (await ListMyCommunities(Actor.Id)).map((Community) => Community.Id);
 	const Mine = eq(SavedItems.UserId, Actor.Id);
@@ -57,7 +72,7 @@ export async function ListSaved(Actor: Viewer) {
 			.from(SavedItems).innerJoin(Events, eq(Events.Id, SavedItems.EventId))
 			.where(and(Mine, isNull(Events.RemovedAt), or(inArray(Events.CommunityId, Ids), eq(Events.Visibility, "public")), NotBlocked(Actor.Id, Events.OrganizerId)))
 			.orderBy(sql`${Events.EndsAt} < now()`, asc(Events.StartsAt)).limit(60),
-		Db.select({ Id: Listings.Id, Title: Listings.Title, Type: Listings.Type, PriceCents: Listings.PriceCents, Currency: Listings.Currency, Status: sql<typeof Listings.$inferSelect.Status>`case when ${Listings.Status} = 'available' and ${Listings.ExpiresAt} < now() then 'expired' else ${Listings.Status}::text end`, MediaId: sql<string | null>`(select media_id from listing_media where listing_id = ${Listings.Id} order by position limit 1)` })
+		Db.select({ Id: Listings.Id, Title: Listings.Title, Category: Listings.Category, Type: Listings.Type, PriceCents: Listings.PriceCents, Currency: Listings.Currency, Status: sql<typeof Listings.$inferSelect.Status>`case when ${Listings.Status} = 'available' and ${Listings.ExpiresAt} < now() then 'expired' else ${Listings.Status}::text end`, MediaId: sql<string | null>`(select media_id from listing_media where listing_id = ${Listings.Id} order by position limit 1)` })
 			.from(SavedItems).innerJoin(Listings, eq(Listings.Id, SavedItems.ListingId))
 			.where(and(Mine, isNull(Listings.RemovedAt), isNull(Listings.DeletedAt), inArray(Listings.CommunityId, Ids), NotBlocked(Actor.Id, Listings.SellerId)))
 			.orderBy(desc(SavedItems.CreatedAt)).limit(60),

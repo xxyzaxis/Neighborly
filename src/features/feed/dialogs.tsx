@@ -114,7 +114,7 @@ export function WhyDialog(Props: { Post: PostView; IsOpen: boolean; OnClose: () 
 			</ol>
 			{IsRanked && (
 				<div className="mt-5 space-y-2 border-t border-line pt-4 text-sm text-muted">
-					<p>{T("The reasons are listed by how much they count. For You adds up points for new posts, safety, events that start soon, open requests, unanswered questions, active discussions, people and discussions you follow, and your interests.")}</p>
+					<p>{T("The reasons are listed by how much they count. For You adds up points for new posts, official announcements, safety, events that start soon, open requests, unanswered questions, active discussions, people and discussions you follow, and your interests.")}</p>
 					<p>{T("It never uses how long you look at a post, your messages, or advertising. Prefer plain time order? Switch to Latest.")}</p>
 				</div>
 			)}

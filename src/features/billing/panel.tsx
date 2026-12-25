@@ -21,7 +21,7 @@ function CommunityFeatures(T: Translate): [string, keyof CommunityEntitlements][
 		[T("Scheduled announcements"), "ScheduledAnnouncements"],
 		[T("Community analytics"), "Analytics"],
 		[T("Exports for reports and meetings"), "Exports"],
-		[T("Logo, cover, and colors"), "Branding"],
+		[T("Cover, color, and shortcuts"), "Branding"],
 		[T("Member import"), "MemberImport"],
 		[T("Advanced moderation"), "AdvancedModeration"],
 		[T("Bookable rooms and equipment"), "Facilities"],
@@ -66,6 +66,7 @@ export async function BillingPanel(Props: { Viewer: Viewer; Target: BillingTarge
 	const IsFailing = Subscription?.Status === "past_due" || Subscription?.Status === "unpaid";
 	const IsLive = Subscription !== null && Subscription.Status !== "canceled";
 	const Plan = IsLive ? PlanDetails(Subscription.Plan) : null;
+	const Covering = CommunityPlans[Billing.CoverPlan];
 	const Options: PlanOption[] = [
 		...(Props.Target.Kind === "community" ? [{ Key: "free" as const, Name: CommunityPlans.free.Name, Audience: T("Feed, events, exchange, help, and messages, with no limits"), MonthCents: 0, YearCents: 0 }] : []),
 		...(Props.Target.Kind === "business" ? [{ Key: "free" as const, Name: T(BusinessPlans.business_free.Name), Audience: T("Your page, hours, contacts, and reviews"), MonthCents: 0, YearCents: 0 }] : []),
@@ -103,15 +104,25 @@ export async function BillingPanel(Props: { Viewer: Viewer; Target: BillingTarge
 			)}
 			{Subscription?.Status === "canceled" && Subscription.CurrentPeriodEnd && <p className="mb-6 text-muted">{T("{plan} ended on {date}. Nothing was deleted.", { plan: PlanDetails(Subscription.Plan)?.Name ?? "", date: When(Subscription.CurrentPeriodEnd) })}</p>}
 
-			<section aria-labelledby="plans" className="mb-8">
+			{Billing.CoveredBy ? (
+				<section aria-labelledby="plans" className="mb-8">
+					<h2 id="plans" className="mb-3 text-lg">{T("Current plan")}</h2>
+					<div className="flex items-center gap-4 border-y border-line py-4">
+						<div className="min-w-0 flex-1"><h3 className="font-semibold">{Covering.Name}</h3><p className="text-sm text-muted">{T("Paid by {organization}", { organization: Billing.CoveredBy })}</p></div>
+						<Check className="size-5 shrink-0 text-brand" aria-hidden />
+					</div>
+					{IsLive && Subscription.IsManaged && !Subscription.CancelAtPeriodEnd && <p className="mt-3 text-sm text-muted">{T("This community also pays for its own plan. You can cancel that one, the organization covers the same tools.")}</p>}
+				</section>
+			) : <section aria-labelledby="plans" className="mb-8">
 				<h2 id="plans" className="mb-3 text-lg">{T("Plans")}</h2>
 				<PlanChooser Target={Props.Target} Options={Options} Current={IsLive ? { Plan: Subscription.Plan, Interval: Subscription.Interval, IsManaged: Subscription.IsManaged, IsFailing } : null} IsOpen={Billing.IsOpen && (!IsLive || Subscription.IsManaged)} />
 				{Props.Target.Kind !== "business" && <p className="mt-3 text-sm text-muted">{T("Towns and larger organizations get a contract instead of a listed price.")} <Link href="/support" className="font-medium text-ink underline underline-offset-2">{T("Write to us")}</Link></p>}
-			</section>
+			</section>}
 
 			<section aria-labelledby="compare" className="mb-8">
 				<h2 id="compare" className="mb-1 text-lg">{T("What you get")}</h2>
-				{Props.Target.Kind === "community" && <Compare T={T} Columns={[T("Free"), "Pro", "Plus"]} Rows={CommunityFeatures(T).map(([Label, Key]) => ({ Label, Values: [CommunityPlans.free.Entitlements[Key], CommunityPlans.pro.Entitlements[Key], CommunityPlans.plus.Entitlements[Key]] }))} />}
+				{Billing.CoveredBy && <Compare T={T} Columns={[T("Included")]} Rows={CommunityFeatures(T).map(([Label, Key]) => ({ Label, Values: [Covering.Entitlements[Key]] }))} />}
+				{Props.Target.Kind === "community" && !Billing.CoveredBy && <Compare T={T} Columns={[T("Free"), "Pro", "Plus"]} Rows={CommunityFeatures(T).map(([Label, Key]) => ({ Label, Values: [CommunityPlans.free.Entitlements[Key], CommunityPlans.pro.Entitlements[Key], CommunityPlans.plus.Entitlements[Key]] }))} />}
 				{Props.Target.Kind === "business" && <Compare T={T} Columns={[T("Free"), "Pro"]} Rows={[[T("Photos in the gallery"), "GalleryImages"], [T("Listed services"), "Services"], [T("Business news"), "Updates"], [T("Visits and inquiries over time"), "Analytics"], [T("Featured placement, always labeled"), "Featured"]].map(([Label, Key]) => ({ Label: Label!, Values: Business.map((Item) => Item[Key as keyof typeof Item]) }))} />}
 				{Props.Target.Kind === "organization" && <Compare T={T} Columns={[T("Included")]} Rows={[{ Label: T("Covers every linked community"), Values: [true] }, { Label: T("Overview of all communities in one place"), Values: [true] }, ...CommunityFeatures(T).map(([Label, Key]) => ({ Label: typeof CommunityPlans.organization.Entitlements[Key] === "number" ? T("{what} in each community", { what: Label }) : Label, Values: [CommunityPlans.organization.Entitlements[Key]] }))]} />}
 			</section>

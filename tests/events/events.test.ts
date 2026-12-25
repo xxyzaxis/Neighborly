@@ -380,7 +380,7 @@ describe("calendar export", () => {
 describe("calendar view", () => {
 	it("includes dated official notices for members only", async () => {
 		const Ends = new Date(Date.now() + 3 * 24 * Hour);
-		await Db.insert(Tables.Posts).values([{ CommunityId, AuthorId: Owner.Id, Category: "announcement", IsOfficial: true, Title: "Water off", ExpiresAt: Ends }, { CommunityId, AuthorId: Owner.Id, Category: "announcement", IsOfficial: true, Title: "Not yet", PublishAt: new Date(Date.now() + Hour), ExpiresAt: Ends }]);
+		await Db.insert(Tables.Posts).values([{ CommunityId, AuthorId: Owner.Id, Category: "announcement", IsOfficial: true, Title: "Water off", ExpiresAt: Ends, AboutOn: ToWall(Ends, "Europe/Bratislava").Date }, { CommunityId, AuthorId: Owner.Id, Category: "announcement", IsOfficial: true, Title: "Not yet", PublishAt: new Date(Date.now() + Hour), ExpiresAt: Ends, AboutOn: ToWall(Ends, "Europe/Bratislava").Date }]);
 		const Range = { CommunityIds: [CommunityId], From: new Date(), To: new Date(Date.now() + 30 * 24 * Hour) };
 		expect((await Service.GetCalendar(Member, Range)).Notices.map((Row) => Row.Title)).toEqual(["Water off"]);
 		expect((await Service.GetCalendar(Outsider, Range)).Notices).toEqual([]);

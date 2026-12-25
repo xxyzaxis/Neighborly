@@ -7,8 +7,10 @@ import { useState } from "react";
 import { ReportDialog } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
 import type { Result } from "@/server/errors";
+import { Button } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
 import { Menu, type MenuItem } from "@/ui/menu";
+import { InCommunity } from "@/ui/shell/place";
 import { useAction, useToast } from "@/ui/toast";
 
 export function ItemMenu(Props: { PostId: string; CommunityId: string; IsMine: boolean; BackHref: string; EditHref?: string; Delete?: { Work: () => Promise<Result<unknown>>; Label: string; Title: string; Text: string; Done: string } }) {
@@ -32,6 +34,7 @@ export function ItemMenu(Props: { PostId: string; CommunityId: string; IsMine: b
 	];
 	return (
 		<>
+			<InCommunity Id={Props.CommunityId} />
 			<Menu Label={T("More actions")} Trigger={<Ellipsis />} Items={Items} />
 			<ReportDialog Target={{ PostId: Props.PostId }} CommunityId={Props.CommunityId} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 			{Props.Delete && (
@@ -48,6 +51,21 @@ export function ItemMenu(Props: { PostId: string; CommunityId: string; IsMine: b
 					}}
 				/>
 			)}
+		</>
+	);
+}
+
+export function DeleteButton(Props: { Work: () => Promise<Result<unknown>>; Title: string; Text: string; Done: string; BackHref: string }) {
+	const T = useT();
+	const Router = useRouter();
+	const { Run } = useAction();
+	const [IsOpen, SetIsOpen] = useState(false);
+	return (
+		<>
+			<Button Icon={<Trash2 />} className="w-full" onClick={() => SetIsOpen(true)}>{T("Delete")}</Button>
+			<ConfirmDialog IsDangerous IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={Props.Title} Description={Props.Text} ConfirmLabel={T("Delete")} OnConfirm={async () => {
+				if ((await Run(Props.Work, { Success: Props.Done })).Ok) Router.push(Props.BackHref);
+			}} />
 		</>
 	);
 }

@@ -21,8 +21,10 @@ type Entry = {
 	Replies?: Reply[];
 };
 
+const NextTuesday = new Date(Date.now() + (((9 - new Date().getDay()) % 7) || 7) * 86_400_000).toISOString().slice(0, 10);
+
 const Entries: Entry[] = [
-	{ In: "building", By: "lucia", Hours: 3, Title: "No hot water on Tuesday, 8:00 to 14:00", Body: "The heating company is replacing the main valve in the basement. Hot water will be off in the whole building on Tuesday from 8:00 to 14:00. Cold water is not affected.\n\nPlease keep the taps closed during that time, so the pipes do not fill with air. If the water is still cold after 15:00, write under this post.", Category: "announcement", Extra: { IsOfficial: true, Priority: "important", ExpiresAt: At(5, 18) }, Reads: 19, Confirmed: 11, Likes: 4, Kinds: ["thanks"], Replies: [
+	{ In: "building", By: "lucia", Hours: 3, Title: "No hot water on Tuesday, 8:00 to 14:00", Body: "The heating company is replacing the main valve in the basement. Hot water will be off in the whole building on Tuesday from 8:00 to 14:00. Cold water is not affected.\n\nPlease keep the taps closed during that time, so the pipes do not fill with air. If the water is still cold after 15:00, write under this post.", Category: "announcement", Extra: { IsOfficial: true, Priority: "important", AboutOn: NextTuesday, ExpiresAt: At(5, 18) }, Reads: 19, Confirmed: 11, Likes: 4, Kinds: ["thanks"], Replies: [
 		{ By: "zuzana", After: 0.5, Text: "Thank you for telling us early. Does this include the shared laundry room?", Replies: [{ By: "lucia", After: 0.8, Text: "Yes, the laundry room too. Cold programs will work.", Helpful: 5 }] },
 		{ By: "jozef", After: 1.4, Text: "Budem doma celý deň, ak by firma potrebovala pustiť do pivnice." , Helpful: 3 },
 	] },

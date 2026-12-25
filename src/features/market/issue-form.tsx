@@ -58,14 +58,12 @@ export function IssueForm(Props: { Communities: { Id: string; Name: string }[]; 
 	return (
 		<form onSubmit={Submit} noValidate className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
 			<div className="space-y-6">
-				<div>
-					<p className="mb-2 text-sm font-medium">{T("What is it about?")}</p>
+				<Field Label={T("What is it about?")} Error={ErrorFor("Category") && T("Choose a category.")}>
 					<Choices Label={T("What is it about?")} Selected={Category} OnChange={SetCategory} Options={Object.entries(IssueCategories).map(([Value, Label]) => {
 						const Icon = IssueIcons[Value as keyof typeof IssueCategories];
 						return { Value, Label: T(Label), Icon: <Icon aria-hidden /> };
 					})} />
-					{ErrorFor("Category") && <p role="alert" className="mt-1.5 text-sm text-danger">{T("Choose a category.")}</p>}
-				</div>
+				</Field>
 				<Field Label={T("What is wrong?")} Error={ErrorFor("Title")}><Input maxLength={100} value={Title} onChange={(Event) => SetTitle(Event.target.value)} placeholder={T("The lamp by the playground does not work")} /></Field>
 				<Field Label={T("Where is it?")} Error={ErrorFor("Location")}><Input maxLength={120} value={Location} onChange={(Event) => SetLocation(Event.target.value)} placeholder={T("Path between the school and the tram stop")} /></Field>
 				{Matches.length > 0 && (

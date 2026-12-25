@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { SaveButton } from "@/features/feed/save-button";
+import { DetectLanguage } from "@/features/feed/text";
 import type { Translate } from "@/i18n";
 import { ListingConditions, ListingTypes } from "@/lib/catalog";
 import type { ListingCard } from "@/server/services/listings";
@@ -38,7 +39,7 @@ export function ListingTile(Props: Look) {
 			<div className="mt-2 flex items-start gap-1">
 				<div className="min-w-0 flex-1">
 					<p className={Cx("font-semibold", Item.Type === "free" && "text-brand-ink", Item.Type === "wanted" && "text-clay")}>{PriceText(T, Item)}</p>
-					<h3 className="line-clamp-2 text-base font-normal tracking-normal text-pretty"><Link href={`/market/${Item.Id}`} className="after:absolute after:inset-0 after:rounded-lg group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
+					<h3 lang={DetectLanguage(Item.Title, T.Language)} className="line-clamp-2 text-base font-normal tracking-normal text-pretty"><Link href={`/market/${Item.Id}`} className="after:absolute after:inset-0 after:rounded-lg group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
 					<p className="mt-0.5 truncate text-sm text-muted"><Ago Value={Item.CreatedAt} Language={T.Language} /> · {Props.ShowCommunity ? Item.CommunityName : Item.Area || Item.CommunityName}</p>
 				</div>
 				<div className="relative z-10 -mr-1.5"><SaveButton Target={{ ListingId: Item.Id }} IsSaved={Item.IsSaved} IsIconOnly /></div>
@@ -54,7 +55,7 @@ export function ListingLine(Props: Look) {
 		<article className="group relative flex items-center gap-4 py-3">
 			<div className="size-20 shrink-0 overflow-hidden rounded-md bg-sunken"><Cover {...Props} Width={480} /></div>
 			<div className="min-w-0 flex-1">
-				<h3 className="truncate text-base font-medium tracking-normal"><Link href={`/market/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
+				<h3 lang={DetectLanguage(Item.Title, T.Language)} className="truncate text-base font-medium tracking-normal"><Link href={`/market/${Item.Id}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Title}</Link></h3>
 				<p className="truncate text-sm text-muted">{Facts.join(" · ")}</p>
 				<p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted"><Ago Value={Item.CreatedAt} Language={T.Language} /><State {...Props} /></p>
 			</div>

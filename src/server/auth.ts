@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { Db, Tables } from "./db";
 import { QueueEmail } from "./email";
 import { Env } from "./env";
+import { AdmitConfirmed } from "./services/admission";
 
 export const Auth = betterAuth({
 	appName: "Neighborly",
@@ -26,6 +27,7 @@ export const Auth = betterAuth({
 		},
 		onPasswordReset: async ({ user: Person }) => {
 			await Db.update(Tables.user).set({ emailVerified: true }).where(eq(Tables.user.id, Person.id));
+			await AdmitConfirmed(Person.id);
 			await QueueEmail(Person.id, Person.email, { Subject: "Your Neighborly password was changed", Intro: "The password for your account was just changed and all other devices were signed out.", Action: "Review security settings", Url: `${Env.APP_URL}/settings/security`, Outro: "If this was not you, reset your password right away and write to our support." });
 		},
 		onExistingUserSignUp: async ({ user: Person }) => {
@@ -36,6 +38,9 @@ export const Auth = betterAuth({
 	emailVerification: {
 		sendOnSignUp: true,
 		autoSignInAfterVerification: true,
+		afterEmailVerification: async (Person) => {
+			await AdmitConfirmed(Person.id);
+		},
 		sendVerificationEmail: async ({ user: Person, url }) => {
 			const [Current] = await Db.select({ Email: Tables.user.email }).from(Tables.user).where(eq(Tables.user.id, Person.id));
 			if (Current && Current.Email !== Person.email) {
@@ -54,6 +59,11 @@ export const Auth = betterAuth({
 	rateLimit: { enabled: !Env.DEMO_MODE, storage: "database" },
 	databaseHooks: {
 		user: {
+			update: {
+				after: async (Person) => {
+					if (Person.emailVerified) await AdmitConfirmed(Person.id);
+				},
+			},
 			create: {
 				after: async (Person, Context) => {
 					const Incoming = Context?.headers;

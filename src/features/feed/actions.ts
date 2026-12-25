@@ -3,10 +3,10 @@
 import { RunAction } from "@/server/action";
 import { DraftAnnouncement, SummarizeDiscussion, TranslateContent } from "@/server/services/assist";
 import { AddComment, DeleteComment, EditComment, LoadDiscussion, MarkHelpful, SuggestMembers } from "@/server/services/comments";
-import { ListFeed, type FeedInput } from "@/server/services/feed";
+import { DismissNotice, ListFeed, type FeedInput } from "@/server/services/feed";
 import { ModerateContent } from "@/server/services/moderation";
 import { ClosePoll, VoteInPoll } from "@/server/services/polls";
-import { CreatePost, DeletePost, EditPost, FollowPost, GetPost, HidePost, LockPost, MarkAnnouncement, PinPost, ReactToPost, RestorePost, SharePost, type PostInput } from "@/server/services/posts";
+import { CountRecipients, CreatePost, DeletePost, EditPost, FollowPost, GetPost, HidePost, LockPost, MarkAnnouncement, PinPost, ReactToPost, RestorePost, SharePost, type PostInput } from "@/server/services/posts";
 import { SetBlock, SetFollow, SetMute } from "@/server/services/profiles";
 import { SetSaved } from "@/server/services/saved";
 import { FindSimilar } from "@/server/services/search";
@@ -25,6 +25,10 @@ export async function ReadPost(PostId: string) {
 
 export async function PublishPost(Input: PostInput) {
 	return RunAction(async () => CreatePost(await RequireViewer(), Input));
+}
+
+export async function CountPeople(CommunityId: string, Entrance: string) {
+	return RunAction(async () => CountRecipients(await RequireViewer(), CommunityId, Entrance));
 }
 
 export async function SavePostEdit(PostId: string, Input: Parameters<typeof EditPost>[2]) {
@@ -81,6 +85,10 @@ export async function ShareToCommunity(PostId: string, Input: { CommunityId: str
 
 export async function MarkRead(PostId: string, IsAcknowledged: boolean) {
 	return RunAction(async () => MarkAnnouncement(await RequireViewer(), PostId, IsAcknowledged));
+}
+
+export async function ToggleDismissed(PostId: string, IsOn: boolean) {
+	return RunAction(async () => DismissNotice(await RequireViewer(), PostId, IsOn));
 }
 
 export async function Vote(PollId: string, OptionIds: string[]) {

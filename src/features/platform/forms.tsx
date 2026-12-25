@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
-import { AnswerTicketAction, CloseCommunityAction, DecideApplicationAction, DecideClaimAction, DecideEscalationAction, DecideSponsorshipAction, DeleteFlagAction, RecordSponsorshipPaymentAction, RestoreCommunityAction, SaveFlagAction, SetPlatformRoleAction, SetTicketStatusAction, SuspendUserAction, UnsuspendUserAction, VerifyCommunityAction, VerifyOrganizationAction } from "@/app/(app)/platform/actions";
+import { AnswerTicketAction, CloseCommunityAction, DecideApplicationAction, DecideChangeAction, DecideClaimAction, DecideEscalationAction, DecideSponsorshipAction, DeleteFlagAction, RecordSponsorshipPaymentAction, RestoreCommunityAction, SaveFlagAction, SetPlatformRoleAction, SetTicketStatusAction, StopSponsorshipAction, SuspendUserAction, UnsuspendUserAction, VerifyCommunityAction, VerifyOrganizationAction } from "@/app/(app)/platform/actions";
 import { DecisionDialog, type DecisionKind } from "@/features/moderation/decision-dialog";
 import { useT } from "@/i18n/client";
 import type { Result } from "@/server/errors";
@@ -112,34 +112,49 @@ export function VerifyOrganizationButton(Props: { Id: string; IsVerified: boolea
 	return <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => VerifyOrganizationAction(Props.Id, !Props.IsVerified), { Success: T("Saved") })}>{Props.IsVerified ? T("Unverify") : T("Verify")}</Button>;
 }
 
-export function ClaimButtons(Props: { Id: string; Business: string; Person: string }) {
+export function ClaimButtons(Props: { Id: string; Business: string; Person: string; Rivals: number }) {
 	const T = useT();
 	const { Run } = useAction();
 	const [IsAsking, SetIsAsking] = useState(false);
 	return (
-		<div className="flex flex-wrap gap-2">
+		<div className="flex flex-wrap items-start gap-2">
 			<Button Size="sm" Kind="primary" onClick={() => SetIsAsking(true)}>{T("Approve")}</Button>
 			<ReasonButton Label={T("Decline")} Title={T("Decline the request for {name}", { name: Props.Business })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Request declined")} OnSubmit={(Reason) => DecideClaimAction(Props.Id, false, Reason)} />
-			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Hand over {business} to {person}?", { business: Props.Business, person: Props.Person })} Description={T("They will manage the page and answer reviews. The page gets the verified mark.")} ConfirmLabel={T("Approve")} OnConfirm={() => Run(() => DecideClaimAction(Props.Id, true), { Success: T("Request approved") })} />
+			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Hand over {business} to {person}?", { business: Props.Business, person: Props.Person })} Description={`${T("They will manage the page and answer reviews. The page gets the verified mark.")}${Props.Rivals > 0 ? ` ${T.Count(Props.Rivals, "{n} other request for this business is declined.", "{n} other requests for this business are declined.")}` : ""}`} ConfirmLabel={T("Approve")} OnConfirm={() => Run(() => DecideClaimAction(Props.Id, true), { Success: T("Request approved") })} />
 		</div>
 	);
 }
 
-export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "pending" | "approved" | "rejected"; IsPaid: boolean; CanRecordPayment: boolean }) {
+export function ChangeButtons(Props: { Id: string; Name: string; IsFlagged: boolean }) {
+	const T = useT();
+	const { Run } = useAction();
+	const [IsAsking, SetIsAsking] = useState(false);
+	return (
+		<div className="flex flex-wrap items-start gap-2">
+			<Button Size="sm" Kind="primary" onClick={() => SetIsAsking(true)}>{T("Approve")}</Button>
+			<ReasonButton Label={T("Decline")} Title={T("Decline the name {name}", { name: Props.Name })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Request declined")} OnSubmit={(Reason) => DecideChangeAction(Props.Id, false, Reason)} />
+			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Show {name} with the verified mark?", { name: Props.Name })} Description={Props.IsFlagged ? T("This name sounds official or matches another name here. Approve it only if you are sure the business may use it.") : T("Neighbors see the new name at once. A running sponsorship pauses until you check it.")} ConfirmLabel={T("Approve")} OnConfirm={() => Run(() => DecideChangeAction(Props.Id, true), { Success: T("Request approved") })} />
+		</div>
+	);
+}
+
+export function SponsorshipButtons(Props: { Id: string; Title: string; Status: "pending" | "approved" | "rejected"; IsPaid: boolean; IsPaused: boolean; IsLive: boolean; CanRecordPayment: boolean }) {
 	const T = useT();
 	const { Run, IsWorking } = useAction();
 	const [IsAsking, SetIsAsking] = useState(false);
-	if (Props.Status === "approved" && !Props.IsPaid && Props.CanRecordPayment) {
+	const Stop = <ReasonButton Label={T("Stop now")} IsDangerous Title={T("Stop {title}?", { title: Props.Title })} Description={T("Nobody sees it from this moment, and it cannot be started again.")} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Stopped")} OnSubmit={(Reason) => StopSponsorshipAction(Props.Id, Reason)} />;
+	if (Props.Status === "approved" && !Props.IsPaused) {
+		if (!Props.IsLive) return null;
 		return (
 			<>
-				<Button Size="sm" onClick={() => SetIsAsking(true)}>{T("Record payment")}</Button>
+				<div className="flex flex-wrap items-start gap-2">{!Props.IsPaid && Props.CanRecordPayment && <Button Size="sm" onClick={() => SetIsAsking(true)}>{T("Record payment")}</Button>}{Stop}</div>
 				<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Record a payment?")} Description={T("Only do this after the money arrived. The sponsorship starts showing on its start date.")} ConfirmLabel={T("Record payment")} OnConfirm={() => Run(() => RecordSponsorshipPaymentAction(Props.Id), { Success: T("Payment recorded") })} />
 			</>
 		);
 	}
-	if (Props.Status !== "pending") return null;
+	if (Props.Status !== "pending" && !Props.IsPaused) return null;
 	return (
-		<div className="flex flex-wrap gap-2">
+		<div className="flex flex-wrap items-start gap-2">
 			<Button Size="sm" Kind="primary" IsLoading={IsWorking} onClick={() => Run(() => DecideSponsorshipAction(Props.Id, true), { Success: T("Sponsorship approved") })}>{T("Approve")}</Button>
 			<ReasonButton Label={T("Decline")} Title={T("Decline \"{title}\"", { title: Props.Title })} FieldLabel={T("Reason")} Hint={T("The person reads this word for word.")} Success={T("Sponsorship declined")} OnSubmit={(Reason) => DecideSponsorshipAction(Props.Id, false, Reason)} />
 		</div>
@@ -150,7 +165,7 @@ export function ApplicationButtons(Props: { UserId: string }) {
 	const T = useT();
 	const { Run, IsWorking } = useAction();
 	return (
-		<div className="flex gap-2">
+		<div className="flex items-start gap-2">
 			<Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Run(() => DecideApplicationAction(Props.UserId, true), { Success: T("Ambassador approved") })}>{T("Approve")}</Button>
 			<Button Size="sm" disabled={IsWorking} onClick={() => Run(() => DecideApplicationAction(Props.UserId, false), { Success: T("Application declined") })}>{T("Decline")}</Button>
 		</div>
@@ -183,7 +198,7 @@ export function TicketButtons(Props: { Id: string; Email: string; Status: string
 	const { Run, IsWorking } = useAction();
 	if (Props.Status === "closed") return <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => SetTicketStatusAction(Props.Id, "open"), { Success: T("Ticket reopened") })}>{T("Reopen")}</Button>;
 	return (
-		<div className="flex flex-wrap gap-2">
+		<div className="flex flex-wrap items-start gap-2">
 			<ReasonButton Label={T("Answer")} Kind="primary" Title={T("Answer by email")} Description={T("Goes to {email} and closes the ticket.", { email: Props.Email })} FieldLabel={T("Your answer")} Success={T("Answer queued for sending")} OnSubmit={(Reply) => AnswerTicketAction(Props.Id, Reply)} />
 			<Button Size="sm" Kind="ghost" IsLoading={IsWorking} onClick={() => Run(() => SetTicketStatusAction(Props.Id, "closed"), { Success: T("Ticket closed") })}>{T("Close without an answer")}</Button>
 		</div>

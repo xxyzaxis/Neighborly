@@ -31,7 +31,7 @@ function Body<Kind extends DecisionKind>(Props: Parameters<typeof DecisionDialog
 		warn: { Label: T("Warn the person"), Hint: T("A private message with your reason. Nothing else changes."), Verb: T("Send warning") },
 		restrict: { Label: T("Stop them from posting for a time"), Hint: T("They can still read and will be able to post again on their own."), Verb: T("Restrict") },
 		ban: { Label: T("Ban from the community"), Hint: T("They lose access and cannot join again. Owners are told about every ban."), Verb: T("Ban") },
-		remove_member: { Label: T("Remove from the community"), Hint: T("They lose access but may ask to join again."), Verb: T("Remove") },
+		remove_member: { Label: T("Remove from the community"), Hint: T("For breaking the rules. They lose access but may ask to join again. If they only moved away, use Moved out instead."), Verb: T("Remove") },
 		escalate: { Label: T("Pass it to Neighborly"), Hint: T("For threats, crimes, or anything you should not decide alone."), Verb: T("Pass on") },
 		suspend: { Label: T("Suspend the account"), Hint: T("They can read but not write anywhere on Neighborly."), Verb: T("Suspend") },
 		return: { Label: T("Return to the community"), Hint: T("Its moderators decide."), Verb: T("Return") },
@@ -67,7 +67,7 @@ function Body<Kind extends DecisionKind>(Props: Parameters<typeof DecisionDialog
 						<Select value="" onChange={(Event) => SetReason((Current) => [T("Rule: {rule}", { rule: Event.target.value }), Current].filter(Boolean).join("\n"))}><option value="">{T("Choose a rule to quote")}</option>{Props.Rules.map((Rule, Position) => <option key={Position} value={Rule}>{Rule}</option>)}</Select>
 					</Field>
 				)}
-				<Field Label={T("Reason")} Hint={IsInternal ? T("Kept in the activity log for other administrators.") : T("The person receives these words, together with a way to appeal. Do not mention who reported it.")} Error={Failure?.Error}>
+				<Field Label={T("Reason")} Hint={IsInternal ? T("At least 10 characters. Kept in the activity log for other administrators. The person does not see it.") : T("At least 10 characters. The person receives these words, together with a way to appeal. Do not mention who reported it.")} Error={Failure?.Error}>
 					<Textarea value={Reason} maxLength={1000} onChange={(Event) => SetReason(Event.target.value)} />
 				</Field>
 			</div>

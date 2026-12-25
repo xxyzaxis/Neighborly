@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { Db, Tables } from "../db";
@@ -96,7 +96,7 @@ export async function ListNearbyCommunities(Actor: Viewer, PlaceId: string | nul
 		.from(Tables.Communities)
 		.innerJoin(Tables.Places, eq(Tables.Places.Id, Tables.Communities.PlaceId))
 		.leftJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Communities.Id), eq(Tables.Memberships.UserId, Actor.Id)))
-		.where(and(isNull(Tables.Communities.DeletedAt), ne(Tables.Communities.Privacy, "invite"), sql`${Tables.Memberships.Status} is distinct from 'banned'`, sql`${Range} < 25`))
+		.where(and(isNull(Tables.Communities.DeletedAt), ne(Tables.Communities.Privacy, "invite"), Actor.EmailVerified ? undefined : or(eq(Tables.Communities.Privacy, "public"), sql`${Tables.Memberships.Status} is not null`), sql`${Tables.Memberships.Status} is distinct from 'banned'`, sql`${Range} < 25`))
 		.orderBy(sql`round(${Range}::numeric / 3)`, sql`array_position(array['neighborhood','building','municipality','group']::community_kind[], ${Tables.Communities.Kind})`, desc(PublicFields.Members), Tables.Communities.Name)
 		.limit(30);
 }

@@ -38,6 +38,7 @@ export function Dialog(Props: { IsOpen: boolean; OnClose: () => void; Title: str
 				Props.Size === "sm" ? "sm:max-w-sm" : Props.Size === "lg" ? "sm:max-w-2xl" : "sm:max-w-lg",
 			)}
 		>
+			<div role="status" aria-live="polite" data-live-region className="sr-only" />
 			{Props.IsOpen && (
 				<div className="flex max-h-[92dvh] flex-col sm:max-h-[85dvh]">
 					<header className="flex items-start gap-3 border-b border-line px-5 py-3.5">
@@ -55,7 +56,7 @@ export function Dialog(Props: { IsOpen: boolean; OnClose: () => void; Title: str
 	);
 }
 
-export function ConfirmDialog(Props: { IsOpen: boolean; OnClose: () => void; Title: string; Description: string; ConfirmLabel: string; IsDangerous?: boolean; OnConfirm: () => Promise<unknown> | void }) {
+export function ConfirmDialog(Props: { IsOpen: boolean; OnClose: () => void; Title: string; Description: string; ConfirmLabel: string; CancelLabel?: string; IsDangerous?: boolean; OnConfirm: () => Promise<unknown> | void }) {
 	const T = useT();
 	const [IsWorking, SetIsWorking] = useState(false);
 	return (
@@ -66,7 +67,7 @@ export function ConfirmDialog(Props: { IsOpen: boolean; OnClose: () => void; Tit
 			Title={Props.Title}
 			Footer={
 				<>
-					<Button onClick={Props.OnClose}>{T("Cancel")}</Button>
+					<Button onClick={Props.OnClose}>{Props.CancelLabel ?? T("Cancel")}</Button>
 					<Button
 						Kind={Props.IsDangerous ? "danger" : "primary"}
 						IsLoading={IsWorking}

@@ -39,7 +39,7 @@ export default async function CommunitiesPage(Props: { searchParams: Promise<Rec
 									<p className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><Link href={`/c/${Item.Slug}`} className="font-semibold wrap-anywhere hover:underline">{Item.Name}</Link>{Item.Role !== "member" && <Badge>{T(Roles[Item.Role])}</Badge>}{Item.IsMuted && <BellOff className="size-3.5 text-muted" role="img" aria-label={T("Muted")} />}</p>
 									<p className="text-sm text-muted">{[T(CommunityKinds[Item.Kind]), T.Count(Item.Members, "{n} member", "{n} members"), Item.RecentPosts > 0 ? T.Count(Item.RecentPosts, "{n} post this week", "{n} posts this week") : ""].filter(Boolean).join(" · ")}</p>
 								</div>
-								{Item.Status === "pending" ? <JoinButton CommunityId={Item.Id} Slug={Item.Slug} Name={Item.Name} Kind={Item.Kind} IsPublic={Item.Privacy === "public"} Status="pending" /> : Item.Role !== "member" && <LinkButton Size="sm" Kind="ghost" href={`/c/${Item.Slug}/manage`} Icon={<SlidersHorizontal />} aria-label={T("Manage {name}", { name: Item.Name })}>{Item.Waiting > 0 ? T.Count(Item.Waiting, "{n} request", "{n} requests") : T("Manage")}</LinkButton>}
+								{Item.Status === "pending" ? <JoinButton CommunityId={Item.Id} Slug={Item.Slug} Name={Item.Name} Kind={Item.Kind} IsPublic={Item.Privacy === "public"} Status="pending" AwaitsEmail={Item.AwaitsEmail} /> : Item.Role !== "member" && <LinkButton Size="sm" Kind="ghost" href={`/c/${Item.Slug}/manage`} Icon={<SlidersHorizontal />} aria-label={T("Manage {name}", { name: Item.Name })}>{Item.Waiting > 0 ? T.Count(Item.Waiting, "{n} request", "{n} requests") : T("Manage")}</LinkButton>}
 							</li>
 						))}
 					</ul>

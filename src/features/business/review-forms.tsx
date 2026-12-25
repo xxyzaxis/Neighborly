@@ -59,23 +59,41 @@ export function ReviewButton(Props: { BusinessId: string; Name: string; Mine: Mi
 	);
 }
 
-export function ReviewMenu(Props: { ReviewId: string; IsMine: boolean; CanReply: boolean; Reply: string | null }) {
+export function ReviewMenu(Props: { ReviewId: string; IsMine: boolean }) {
 	const T = useT();
-	const [Open, SetOpen] = useState<"report" | "delete" | "reply" | null>(null);
-	const [Text, SetText] = useState(Props.Reply ?? "");
-	const { Run, IsWorking, Failure } = useAction();
+	const [Open, SetOpen] = useState<"report" | "delete" | null>(null);
+	const { Run } = useAction();
 	return (
 		<>
-			{Props.CanReply && !Props.Reply && <Button Size="sm" Kind="ghost" Icon={<Reply />} onClick={() => SetOpen("reply")}>{T("Reply")}</Button>}
 			<Menu Label={T("Review options")} Trigger={<Ellipsis />} Items={[
-				...(Props.CanReply && Props.Reply ? [{ Label: T("Edit your reply"), Icon: <PenLine />, OnSelect: () => SetOpen("reply") }] : []),
 				Props.IsMine ? { Label: T("Delete your review"), Icon: <Trash2 />, IsDangerous: true, OnSelect: () => SetOpen("delete") } : { Label: T("Report review"), Icon: <Flag />, OnSelect: () => SetOpen("report") },
 			]} />
 			<ReportDialog Target={{ ReviewId: Props.ReviewId }} IsOpen={Open === "report"} OnClose={() => SetOpen(null)} />
 			<ConfirmDialog IsOpen={Open === "delete"} OnClose={() => SetOpen(null)} Title={T("Delete your review?")} Description={T("The text, photos, and rating are removed. You can write a new one later.")} ConfirmLabel={T("Delete")} IsDangerous OnConfirm={() => Run(() => DeleteReview(Props.ReviewId), { Success: T("Review deleted") })} />
-			<Dialog IsOpen={Open === "reply"} OnClose={() => SetOpen(null)} Title={T("Reply as the business")} Description={T("Everyone can read it. You have one reply per review.")} Footer={<><Button onClick={() => SetOpen(null)}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
+		</>
+	);
+}
+
+export function ReviewReply(Props: { ReviewId: string; Name: string; CanReply: boolean; Reply: string | null }) {
+	const T = useT();
+	const [IsOpen, SetIsOpen] = useState(false);
+	const [Shown, SetShown] = useState(Props.Reply ?? "");
+	const [Text, SetText] = useState(Props.Reply ?? "");
+	const { Run, IsWorking, Failure } = useAction();
+	return (
+		<>
+			{Shown && (
+				<div className="mt-3 ml-4 border-l-2 border-line pl-4">
+					<p className="text-sm font-medium">{T("Reply from {name}", { name: Props.Name })}</p>
+					<p className="mt-0.5 max-w-prose text-sm whitespace-pre-line">{Shown}</p>
+				</div>
+			)}
+			{Props.CanReply && <Button Size="sm" Kind="ghost" className="mt-2 -ml-3" Icon={Shown ? <PenLine /> : <Reply />} onClick={() => SetIsOpen(true)}>{Shown ? T("Edit your reply") : T("Reply")}</Button>}
+			<Dialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Reply as the business")} Description={T("Everyone can read it. You have one reply per review.")} Footer={<><Button onClick={() => SetIsOpen(false)}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
 				const Outcome = await Run(() => ReplyToReview(Props.ReviewId, Text), { Success: Text.trim() ? T("Reply published") : T("Reply removed"), IsInline: true });
-				if (Outcome.Ok) SetOpen(null);
+				if (!Outcome.Ok) return;
+				SetShown(Text.trim());
+				SetIsOpen(false);
 			}}>{T("Publish reply")}</Button></>}>
 				<Field Label={T("Reply")} Error={Failure?.Error}><Textarea rows={4} maxLength={1000} value={Text} onChange={(Event) => SetText(Event.target.value)} /></Field>
 			</Dialog>

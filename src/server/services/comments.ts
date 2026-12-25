@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { DetectLanguage, Fold } from "@/features/feed/text";
@@ -11,7 +11,7 @@ import { Db, Tables, type Executor } from "../db";
 import { Env } from "../env";
 import { AppError } from "../errors";
 import { Notify } from "../notify";
-import { IsBlockedBetween, NotBlocked, RequireMember, RequireWriter } from "../permissions";
+import { HasRole, IsBlockedBetween, NotBlocked, RequireAuthor, RequireMember, RequireReader, RequireWriter } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 import { FindPost, ResolveMentions } from "./posts";
@@ -30,6 +30,7 @@ export async function RecountComments(Connection: Executor, PostId: string) {
 
 export async function LoadDiscussion(Actor: Viewer, PostId: string, Options: { After?: string | null; RootId?: string | null; FocusId?: string | null } = {}) {
 	const { Post, Community, Membership, IsStaff } = await FindPost(Actor, PostId);
+	const Own = Membership ? undefined : eq(Comments.AuthorId, Actor.Id);
 	let HasEarlier = false;
 	const RootId = Options.RootId && IsId(Options.RootId) ? Options.RootId : null;
 	let From = Options.After && IsId(Options.After) ? sql`(created_at, id) > (select created_at, id from comments where id = ${Options.After})` : sql`true`;
@@ -63,7 +64,7 @@ export async function LoadDiscussion(Actor: Viewer, PostId: string, Options: { A
 		.from(Comments)
 		.leftJoin(Tables.user, eq(Tables.user.id, Comments.AuthorId))
 		.leftJoin(Tables.Memberships, and(eq(Tables.Memberships.UserId, Comments.AuthorId), eq(Tables.Memberships.CommunityId, Post.CommunityId), eq(Tables.Memberships.Status, "active")))
-		.where(and(eq(Comments.PostId, Post.Id), inArray(Comments.Id, Ids)))
+		.where(and(eq(Comments.PostId, Post.Id), inArray(Comments.Id, Ids), Own))
 		.orderBy(asc(Comments.CreatedAt), asc(Comments.Id));
 	const Mentions = await ResolveMentions(Post.CommunityId, Rows.map((Item) => Item.Comment.Body));
 	const Build = (Item: (typeof Rows)[number]): CommentView | null => {
@@ -90,22 +91,27 @@ export async function LoadDiscussion(Actor: Viewer, PostId: string, Options: { A
 			CreatedAt: Comment.CreatedAt,
 			EditedAt: Comment.EditedAt,
 			Replies,
-			HiddenReplies: Comment.Depth === 0 && Threaded ? Threaded.total - Tree.filter((Entry) => Entry.root === Comment.Id).length : 0,
+			HiddenReplies: Membership && Comment.Depth === 0 && Threaded ? Threaded.total - Tree.filter((Entry) => Entry.root === Comment.Id).length : 0,
 		};
 	};
+	const [Totals] = await Db.select({ All: count(), Answers: sql<number>`(count(*) filter (where ${Comments.ParentId} is null and ${Comments.AuthorId} is distinct from ${Post.AuthorId}))::int` }).from(Comments).where(and(eq(Comments.PostId, Post.Id), isNull(Comments.DeletedAt), isNull(Comments.RemovedAt), NotBlocked(Actor.Id, Comments.AuthorId), Own));
+	const IsRestricted = Boolean(Membership?.RestrictedUntil && Membership.RestrictedUntil > new Date());
 	return {
 		PostId: Post.Id,
 		CommunityId: Post.CommunityId,
 		CommunityName: Community.Name,
 		Category: Post.Category,
-		Total: Post.CommentCount,
+		Total: Totals!.All,
+		Answers: Totals!.Answers,
 		IsLocked: Post.LockedAt !== null,
 		CommentsEnabled: Post.CommentsEnabled,
-		CanWrite: Post.CommentsEnabled && (!Post.LockedAt || IsStaff) && !(Membership.RestrictedUntil && Membership.RestrictedUntil > new Date()) && !(Actor.SuspendedUntil && Actor.SuspendedUntil > new Date()) && Actor.EmailVerified && (!Community.RequiresVerification || Boolean(Membership.VerifiedAt) || IsStaff),
-		CanSummarize: Boolean(Env.ANTHROPIC_API_KEY) && Post.CommentCount >= 8,
+		IsRestricted,
+		HasLeft: Membership === null,
+		CanWrite: Post.CommentsEnabled && Membership !== null && (!Post.LockedAt || IsStaff) && !IsRestricted && !(Actor.SuspendedUntil && Actor.SuspendedUntil > new Date()) && Actor.EmailVerified && (!Community.RequiresVerification || Boolean(Membership.VerifiedAt) || IsStaff),
+		CanSummarize: Boolean(Env.ANTHROPIC_API_KEY) && Membership !== null && Post.CommentCount >= 8,
 		IsStaff,
 		IsPostMine: Post.AuthorId === Actor.Id,
-		Comments: Rows.filter((Item) => Item.Comment.ParentId === null).flatMap((Item) => Build(Item) ?? []),
+		Comments: Rows.filter((Item) => Item.Comment.ParentId === null || (!Membership && !Rows.some((Other) => Other.Comment.Id === Item.Comment.ParentId))).flatMap((Item) => Build(Item) ?? []),
 		HasEarlier,
 		Next: Roots.length > PageSize ? Page[PageSize - 1]! : null,
 	};
@@ -140,11 +146,19 @@ export async function AddComment(Actor: Viewer, PostId: string, Raw: { Body: str
 	const Title = (Post.Title || Post.Body).replace(/\s+/g, " ").slice(0, 80);
 	const Common = { Href: `${PostHref(Post)}#comment-${Comment.Id}`, ActorId: Actor.Id, CommunityId: Post.CommunityId };
 	await Notify(Mentioned, { ...Common, Kind: "mention", Template: "{name} mentioned you in a comment", Params: { name: Actor.Name } });
-	await Notify(Replied, { ...Common, Kind: "reply", Template: "{name} replied to your comment", Params: { name: Actor.Name } });
+	await Notify(Replied, { ...Common, Kind: "reply", Template: "{name} replied to your comment on {title}", Params: { name: Actor.Name, title: Title } });
 	await Notify(Watching.filter((Id) => Id === Post.AuthorId), { ...Common, Kind: "reply", Template: "{name} commented on your post: {title}", Params: { name: Actor.Name, title: Title }, GroupKey: `comments:${Post.Id}` });
 	await Notify(Watching.filter((Id) => Id !== Post.AuthorId), { ...Common, Kind: "reply", Template: "{name} commented in a discussion you follow: {title}", Params: { name: Actor.Name, title: Title }, GroupKey: `comments:${Post.Id}` });
-	await Track(Post.Category === "question" ? "question_answered" : "comment_created", Actor, Post.CommunityId, Post.AuthorId !== Actor.Id);
+	await Track(Post.Category === "question" && Post.AuthorId !== Actor.Id && !Parent ? "question_answered" : "comment_created", Actor, Post.CommunityId, Post.AuthorId !== Actor.Id);
 	return { Id: Comment.Id };
+}
+
+async function FindOwnComment(Actor: Viewer, CommentId: string) {
+	const [Row] = IsId(CommentId) ? await Db.select({ Comment: Comments, Post: Posts }).from(Comments).innerJoin(Posts, eq(Posts.Id, Comments.PostId)).where(eq(Comments.Id, CommentId)) : [];
+	if (!Row || Row.Comment.RemovedAt) throw new AppError("Not found.", "not_found");
+	const Reader = await RequireReader(Actor, { CommunityId: Row.Post.CommunityId, AuthorId: Row.Comment.AuthorId });
+	if (!Reader.IsOwn) throw new AppError("You do not have permission to do that.", "forbidden");
+	return { ...Row, IsMember: Reader.IsMember, IsStaff: Reader.Membership !== null && HasRole(Reader.Membership.Role, "moderator") };
 }
 
 async function FindComment(Actor: Viewer, CommentId: string) {
@@ -155,21 +169,19 @@ async function FindComment(Actor: Viewer, CommentId: string) {
 
 export async function EditComment(Actor: Viewer, CommentId: string, Text: string) {
 	const Body = CommentText.parse(Text);
-	const { Comment, Post, IsStaff } = await FindComment(Actor, CommentId);
+	const { Comment, Post, IsStaff } = await FindOwnComment(Actor, CommentId);
 	if (Comment.DeletedAt) throw new AppError("Not found.", "not_found");
-	if (Comment.AuthorId !== Actor.Id) throw new AppError("You do not have permission to do that.", "forbidden");
-	await RequireWriter(Actor, Post.CommunityId);
+	await RequireAuthor(Actor, { CommunityId: Post.CommunityId, AuthorId: Comment.AuthorId });
 	if (Post.LockedAt && !IsStaff) throw new AppError("This discussion is locked.", "forbidden");
 	await RateLimit(`comment-edit:${Actor.Id}`, 60, 3600);
 	await Db.update(Comments).set({ Body, EditedAt: new Date() }).where(eq(Comments.Id, Comment.Id));
 }
 
 export async function DeleteComment(Actor: Viewer, CommentId: string, IsOn = true) {
-	const { Comment, Post } = await FindComment(Actor, CommentId);
-	if (Comment.AuthorId !== Actor.Id) throw new AppError("You do not have permission to do that.", "forbidden");
+	const { Comment, Post } = await FindOwnComment(Actor, CommentId);
 	if (IsOn === Boolean(Comment.DeletedAt)) return;
 	if (!IsOn) {
-		await RequireWriter(Actor, Post.CommunityId);
+		await RequireAuthor(Actor, { CommunityId: Post.CommunityId, AuthorId: Comment.AuthorId });
 		if (Comment.DeletedAt!.getTime() < Date.now() - 600_000) throw new AppError("It is too late to bring this back.", "conflict");
 	}
 	await Db.transaction(async (Connection) => {

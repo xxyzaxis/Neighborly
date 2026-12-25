@@ -1,0 +1,138 @@
+{
+	"notice-wide-en": [
+		824,
+		292
+	],
+	"notice-narrow-en": [
+		390,
+		393
+	],
+	"notice-wide-sk": [
+		824,
+		322
+	],
+	"notice-narrow-sk": [
+		390,
+		399
+	],
+	"help-wide-en": [
+		824,
+		354
+	],
+	"help-narrow-en": [
+		390,
+		440
+	],
+	"help-wide-sk": [
+		824,
+		349
+	],
+	"help-narrow-sk": [
+		390,
+		365
+	],
+	"lost-wide-en": [
+		824,
+		357
+	],
+	"lost-narrow-en": [
+		390,
+		411
+	],
+	"lost-wide-sk": [
+		824,
+		357
+	],
+	"lost-narrow-sk": [
+		390,
+		440
+	],
+	"event-wide-en": [
+		824,
+		278
+	],
+	"event-narrow-en": [
+		390,
+		383
+	],
+	"event-wide-sk": [
+		824,
+		278
+	],
+	"event-narrow-sk": [
+		390,
+		383
+	],
+	"join-wide-en": [
+		824,
+		347
+	],
+	"join-narrow-en": [
+		390,
+		440
+	],
+	"join-wide-sk": [
+		824,
+		347
+	],
+	"join-narrow-sk": [
+		390,
+		440
+	],
+	"manage-wide-en": [
+		1360,
+		860
+	],
+	"manage-narrow-en": [
+		390,
+		620
+	],
+	"manage-wide-sk": [
+		1360,
+		860
+	],
+	"manage-narrow-sk": [
+		390,
+		601
+	],
+	"business-wide-en": [
+		1360,
+		860
+	],
+	"business-narrow-en": [
+		390,
+		409
+	],
+	"business-wide-sk": [
+		1360,
+		860
+	],
+	"business-narrow-sk": [
+		390,
+		409
+	],
+	"home-wide-sk": [
+		1360,
+		860
+	],
+	"phone-narrow-sk": [
+		390,
+		760
+	],
+	"market-wide-sk": [
+		824,
+		354
+	],
+	"market-narrow-sk": [
+		390,
+		478
+	],
+	"home-wide-en": [
+		1360,
+		860
+	],
+	"phone-narrow-en": [
+		390,
+		760
+	]
+}

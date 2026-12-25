@@ -2,11 +2,11 @@
 
 import { Bell, BellOff, BadgeCheck, LogOut, MoreHorizontal } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { useT } from "@/i18n/client";
-import { ConfirmDialog, Dialog } from "@/ui/dialog";
-import { LinkButton } from "@/ui/button";
+import { Button, LinkButton } from "@/ui/button";
+import { Dialog } from "@/ui/dialog";
 import { Menu } from "@/ui/menu";
 import { useAction, useToast } from "@/ui/toast";
 
@@ -18,6 +18,20 @@ export function MemberMenu(Props: { CommunityId: string; Slug: string; Name: str
 	const ShowToast = useToast();
 	const { Run } = useAction();
 	const [Open, SetOpen] = useState<"leave" | "owner" | null>(null);
+	const [IsDeleting, SetIsDeleting] = useState(false);
+	const [IsLeaving, SetIsLeaving] = useState(false);
+	const Group = useId();
+	const Go = async () => {
+		SetIsLeaving(true);
+		const Outcome = await Run(() => Leave(Props.CommunityId, IsDeleting), { IsInline: true });
+		SetIsLeaving(false);
+		if (Outcome.Ok) {
+			ShowToast(T("You left {name}.", { name: Props.Name }));
+			Router.push("/communities");
+			Router.refresh();
+		} else if (Outcome.Code === "conflict" && Props.IsOwner) SetOpen("owner");
+		else ShowToast(Outcome.Error, { Kind: "error" });
+	};
 	return (
 		<>
 			<Menu
@@ -31,23 +45,18 @@ export function MemberMenu(Props: { CommunityId: string; Slug: string; Name: str
 					{ Label: T("Leave community"), Icon: <LogOut />, IsDangerous: true, OnSelect: () => SetOpen("leave") },
 				]}
 			/>
-			<ConfirmDialog
-				IsOpen={Open === "leave"}
-				OnClose={() => SetOpen((Current) => (Current === "leave" ? null : Current))}
-				Title={T("Leave {name}?", { name: Props.Name })}
-				Description={Props.NeedsNewInvitation ? T("You will not see its posts anymore. To come back you need a new invitation or approval. What you posted stays until you delete it.") : T("You will not see its posts anymore. You can join again at any time. What you posted stays until you delete it.")}
-				ConfirmLabel={T("Leave")}
-				IsDangerous
-				OnConfirm={async () => {
-					const Outcome = await Run(() => Leave(Props.CommunityId), { IsInline: true });
-					if (Outcome.Ok) {
-						ShowToast(T("You left {name}.", { name: Props.Name }));
-						Router.push("/communities");
-						Router.refresh();
-					} else if (Outcome.Code === "conflict" && Props.IsOwner) SetOpen("owner");
-					else ShowToast(Outcome.Error, { Kind: "error" });
-				}}
-			/>
+			<Dialog IsOpen={Open === "leave"} OnClose={() => SetOpen(null)} Title={T("Leave {name}?", { name: Props.Name })} Footer={<><Button onClick={() => SetOpen(null)}>{T("Cancel")}</Button><Button Kind="danger" IsLoading={IsLeaving} onClick={Go}>{T("Leave")}</Button></>}>
+				<p className="text-muted">{Props.NeedsNewInvitation ? T("You will not see its posts anymore. To come back you need a new invitation or approval.") : T("You will not see its posts anymore. You can join again at any time.")} {T("Your listings and requests for help end, and you are taken off upcoming events and bookings.")}</p>
+				<fieldset className="mt-4">
+					<legend className="mb-1 font-medium">{T("What should happen to what you posted?")}</legend>
+					{[{ IsOn: false, Label: T("Keep it"), Hint: T("Members still see it. You can delete it later from your profile.") }, { IsOn: true, Label: T("Delete my posts and comments"), Hint: T("They disappear for everyone. This cannot be undone.") }].map((Item) => (
+						<label key={String(Item.IsOn)} className="flex cursor-pointer items-start gap-3 py-1.5">
+							<input type="radio" name={Group} checked={IsDeleting === Item.IsOn} onChange={() => SetIsDeleting(Item.IsOn)} className="mt-1 size-4 shrink-0 accent-brand" />
+							<span><span className="block">{Item.Label}</span><span className="block text-sm text-muted">{Item.Hint}</span></span>
+						</label>
+					))}
+				</fieldset>
+			</Dialog>
 			<Dialog Size="sm" IsOpen={Open === "owner"} OnClose={() => SetOpen(null)} Title={T("Someone has to take over first")} Footer={<LinkButton Kind="primary" href={`/c/${Props.Slug}/manage/settings#handover`}>{T("Hand over")}</LinkButton>}>
 				<p className="text-muted">{T("You are the only owner of {name}. Hand it over to another member, or close it, and then you can leave.", { name: Props.Name })}</p>
 			</Dialog>

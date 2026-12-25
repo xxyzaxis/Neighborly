@@ -32,7 +32,6 @@ export default async function AnalyticsPage(Props: PageProps) {
 	const Percent = (Part: number, Whole: number) => (Whole === 0 ? null : Math.round((Part / Whole) * 100));
 	const Took = Percent(Data.TookPart, Data.Members);
 	const Answered = Percent(Data.Answered, Data.Asked);
-	const Latest = Data.Weeks.at(-1)!;
 	const Average = (Values: number[]) => Math.round(Values.reduce((Sum, Value) => Sum + Value, 0) / Math.max(1, Values.length));
 	const Reply = Data.MedianReplyHours;
 	const Numbers = [
@@ -46,7 +45,7 @@ export default async function AnalyticsPage(Props: PageProps) {
 			<PageHeader Title={T("Analytics")} Actions={Community.Entitlements.Exports ? <a href={`/c/${Slug}/manage/export/activity`} download className={ButtonClass({})}><Download aria-hidden />{T("Download CSV")}</a> : undefined} />
 			<nav aria-label={T("Period")} className="mb-5 flex gap-1">{([12, 26] as const).map((Item) => <Link key={Item} href={Item === 12 ? Path : `${Path}?weeks=26`} scroll={false} aria-current={Weeks === Item ? "true" : undefined} className={Cx("inline-flex h-9 items-center rounded-md px-3 text-sm font-medium pointer-coarse:h-11", Weeks === Item ? "bg-hover" : "text-muted hover:bg-hover")}>{Item === 12 ? T("Last 12 weeks") : T("Last 6 months")}</Link>)}</nav>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 xl:grid-cols-4">{Numbers.map((Item) => <div key={Item.Label}><dt className="text-sm text-muted">{Item.Label}</dt><dd><span className="block text-2xl font-semibold">{Item.Value}</span><span className="block text-sm text-muted">{Item.Hint}</span></dd></div>)}</dl>
-			<div className="mt-8 grid gap-x-12 gap-y-10 xl:grid-cols-2">
+			<div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
 				<WeekChart Kind="columns" Title={T("Active people per week")} Summary={T("About {n} in a typical week", { n: Average(Data.Weeks.slice(0, -1).map((Row) => Row.Active)) })} ValueLabel={T("active people")} Points={Data.Weeks.map((Row) => ({ Week: Row.Week, Value: Row.Active }))} />
 				<WeekChart Kind="line" Title={T("Members")} Summary={T("{n} joined in this period, counting those who stayed", { n: Data.Weeks.reduce((Sum, Row) => Sum + Row.Joined, 0) })} ValueLabel={T("members")} Points={Data.Weeks.map((Row) => ({ Week: Row.Week, Value: Row.Members }))} />
 				<WeekChart Kind="columns" Title={T("Things that helped someone")} Summary={T("Answers, attendance, help given, items exchanged, and announcements read")} ValueLabel={T("in total")} Points={Data.Meaningful.map((Row) => ({ Week: Row.Week, Value: Row.Total, Parts: [{ Label: T("Questions answered"), Value: Row.Answered }, { Label: T("Went to an event"), Value: Row.Attended }, { Label: T("Help given"), Value: Row.Helped }, { Label: T("Items exchanged"), Value: Row.Exchanged }, { Label: T("Announcements read"), Value: Row.Read }] }))} />
@@ -57,8 +56,8 @@ export default async function AnalyticsPage(Props: PageProps) {
 				</section>
 				<section aria-labelledby="reach" className="xl:col-span-2">
 					<h2 id="reach" className="text-base">{T("Who reads announcements")}</h2>
-					<p className="text-sm text-muted">{T("Share of today's {n} members who opened it", { n: Latest.Members })}</p>
-					{Data.Announcements.length > 0 ? <Bars Label={T("Who reads announcements")} Ceiling={100} Rows={Data.Announcements.map((Row) => ({ Key: Row.Id, Label: `${Row.Title} (${FormatDate(Row.PublishAt, T.Language, { day: "numeric", month: "short" })})`, Value: Math.min(100, Percent(Row.Reads, Data.Members) ?? 0), Text: `${Math.min(100, Percent(Row.Reads, Data.Members) ?? 0)}%`, Href: `/p/${Row.Id}` }))} /> : <p className="mt-3 text-muted">{T("No announcements yet")}</p>}
+					<p className="text-sm text-muted">{T("Read means that the whole text was on screen. Confirmed means that the person pressed the button. You see numbers, never names.")}</p>
+					{Data.Announcements.length > 0 ? <Bars Label={T("Who reads announcements")} Ceiling={100} Rows={Data.Announcements.map((Row) => ({ Key: Row.Id, Label: `${Row.Title} (${FormatDate(Row.PublishAt, T.Language, { day: "numeric", month: "short" })})`, Value: Percent(Row.Reads, Row.Audience) ?? 0, Text: Row.Confirmed === null ? T("read by {n}%", { n: Percent(Row.Reads, Row.Audience) ?? 0 }) : T("read by {n}%, confirmed by {m}%", { n: Percent(Row.Reads, Row.Audience) ?? 0, m: Percent(Row.Confirmed, Row.Audience) ?? 0 }), Href: `/p/${Row.Id}` }))} /> : <p className="mt-3 text-muted">{T("No announcements yet")}</p>}
 				</section>
 			</div>
 			<p className="mt-8 max-w-prose text-sm text-muted">{T("Weeks start on Monday, and the last one is still running. These are counts only. Nobody can see here what a single person did.")}</p>

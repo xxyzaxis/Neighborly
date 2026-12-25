@@ -20,8 +20,8 @@ export default async function AuthLayout(Props: { children: ReactNode }) {
 				</footer>
 			</div>
 			<aside aria-hidden className="relative hidden overflow-hidden border-l border-line bg-sunken lg:block">
-				<img src="/preview/home-light.webp" alt="" className="absolute top-[14%] left-[10%] w-[1180px] max-w-none rounded-lg border border-line shadow-float dark:hidden" />
-				<img src="/preview/home-dark.webp" alt="" className="absolute top-[14%] left-[10%] hidden w-[1180px] max-w-none rounded-lg border border-line shadow-float dark:block" />
+				<img src={`/preview/home-wide-${T.Language}-light.webp`} alt="" className="absolute top-[14%] left-[10%] w-[1180px] max-w-none rounded-lg border border-line shadow-float dark:hidden" />
+				<img src={`/preview/home-wide-${T.Language}-dark.webp`} alt="" className="absolute top-[14%] left-[10%] hidden w-[1180px] max-w-none rounded-lg border border-line shadow-float dark:block" />
 			</aside>
 		</div>
 	);

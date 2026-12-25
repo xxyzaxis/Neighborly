@@ -3,13 +3,14 @@ import type { SearchType } from "./types";
 
 export type When = "today" | "tomorrow" | "weekend" | "week" | "past_week" | "past_month";
 export type Intent = "events" | "borrow" | "recommend" | "free" | "buy" | "help" | "lost" | "issue";
-export type Parsed = { Terms: Term[]; Intents: Intent[]; When: When | null };
-export type Term = { Text: string; Stems: string[] };
+export type Parsed = { Terms: Term[]; Intents: Intent[]; When: When | null; MaxCents?: number };
+export type Term = { Text: string; Stems: string[]; Guesses?: string[] };
 
 const Ignored = new Set(
 	`a an the is are am be was were been do does did have has had having i you he she it we they me my your our their his her its us them this that these those there here what whats which who whos whom where when why how can could would should will shall may might must
 	of in on at to for from by with without about as or and but if any some someone anyone somebody anybody something anything everyone people person neighbor neighbors neighbour neighbours know knows need needs want wants look looking find get got please near nearby around local area town neighborhood neighbourhood happening going place places thing things new more much many so just now then than out up down off over under again also really very not no yes one ok hi hello thanks thank tell show list give me let lets
-	mi ti mu jej nam vam im mna teba sebe seba je su som si sme ste bol bola bolo boli byt budem bude budeme budu ma mam mas mate maju mame sa by aby ze ale alebo aj ani do od na po pod pri pre nad za zo so ku v z s k u o a i ja ty on ona ono my vy oni moj moja moje vas vasa nas nasa ich jeho jej ten ta to tieto tento tato toto tam tu kde kedy kto koho komu co coho ako aky aka ake ktory ktora ktore ktori preco kolko niekto niekoho nejaky nejaka nejake nejakeho niekde nieco prosim dakujem potrebujem potrebuje chcem chcel chcela by hladam hladame vie viete vies najst najdem okoli okolie blizko blizkosti tuto uz len este viac dobry den ahoj sused susedia susedov susedka deje robi da`.split(/\s+/),
+	mi ti mu jej nam vam im mna teba sebe seba je su som si sme ste bol bola bolo boli byt budem bude budeme budu ma mam mas mate maju mame sa by aby ze ale alebo aj ani do od na po pod pri pre nad za zo so ku v z s k u o a i ja ty on ona ono my vy oni moj moja moje vas vasa nas nasa ich jeho jej ten ta to tieto tento tato toto tam tu kde kedy kto koho komu co coho ako aky aka ake ktory ktora ktore ktori preco kolko niekto niekoho nejaky nejaka nejake nejakeho niekde nieco prosim dakujem potrebujem potrebuje chcem chcel chcela by hladam hladame vie viete vies najst najdem okoli okolie blizko blizkosti tuto uz len este viac dobry den ahoj sused susedia susedov susedka deje robi da
+	nebude nebudu nepojde nejde nie je nebola nebolo neni pojde ide idu isiel cez pocas maju mali malo mala treba mozem moze mozete`.split(/\s+/),
 );
 
 const IntentWords: [Intent, RegExp][] = [
@@ -34,15 +35,51 @@ const Phrases: [RegExp, When | null, Intent | null][] = [
 	[/\bgive away\b|\bgiving away\b/g, null, "free"],
 ];
 
-const Concepts = `drill,vrtack | ladder,rebrik | plumber,plumbing,instalater,vodoinstalater | electrician,elektrikar | hairdresser,kadernic,kadernik | doctor,lekar,doktor | dentist,zubar | vet,veterinar | babysitter,babysitting,opatrovatel | handyman,majster | bike,bicycle,bicyk,kolo | dog,pes,psik | cat,macka,kocur | key,kluc | garden,zahrad | playground,ihrisk | school,skol | kindergarten,skolk | elevator,lift,vytah | parking,parkovani | rubbish,trash,garbage,waste,odpad,smeti | cleaning,cleaner,upratova | painter,maliar | mover,moving,stahova | chair,stolick | table,stol | sofa,couch,pohovk,gauc | washing machine,prack | fridge,chladnick | stroller,pram,kocik | coffee,cafe,kava,kaviar | restaurant,restaurac | bakery,pekar | pharmacy,lekarn | tutor,tutoring,doucova | math,matematik | running,runner,beh,behan | yoga,joga | meeting,schodz | cleanup,brigad | market,trh | water,vod | heating,kureni | internet,wifi | tool,narad | lamp,lampa,osvetleni | tree,strom | book,knih | toy,hrack | clothes,oblecen`
+const Concepts = `drill,vrtack | ladder,rebrik | plumber,plumbing,instalater,vodoinstalater | electrician,elektrikar | hairdresser,kadernic,kadernik | doctor,lekar,doktor | dentist,zubar | vet,veterinar
+	| babysitter,babysitting,nanny,childcare,opatrovatel,opatrovan,strazen | kids,kid,children,child,toddler,deti,detsk,dieta | handyman,majster | bike,bicycle,bicyk,kolo | dog,pes,psa,psy,psik | cat,macka,kocur | key,kluc | garden,zahrad
+	| playground,ihrisk | school,skol | kindergarten,skolk | elevator,lift,vytah | parking,parkovani | rubbish,trash,garbage,waste,odpad,smeti | cleaning,cleaner,upratova | painter,maliar | mover,moving,stahova | chair,stolick | table,stol
+	| sofa,couch,pohovk,gauc | washing machine,prack | fridge,chladnick | stroller,pram,kocik | coffee,cafe,kava,kaviar | restaurant,restaurac | bakery,pekar | pharmacy,lekarn | tutor,tutoring,doucova | math,matematik | running,runner,beh,behan
+	| yoga,joga | meeting,schodz | cleanup,brigad | market,trh | water,voda | hot,warm,tepl | outage,shutdown,odstavk,vypad | electricity,elektrin,prud | gas,plyn | heating,radiator,kureni | internet,wifi | tool,narad | lamp,lampa,osvetleni
+	| tree,strom | book,knih | toy,hrack | clothes,clothing,oblecen | furniture,nabyt`
 	.split("|").map((Group) => Group.trim().split(",").map((Word) => Word.trim()));
 
+const Endings = "(?:a|e|i|o|u|y|ou|om|am|em|im|ym|mi|ami|ach|och|ich|ych|ej|ov|ovi|ovia|eho|emu|ia|ie|iu|es|s)?";
+
 export function StemOf(Word: string) {
-	if (Word.length <= 4 || /\d/.test(Word)) return Word;
-	const Trimmed = Word.length >= 7 ? Word.replace(/(ing|ers|ies|ami|och|ach|eho|emu|ovi|ych|ymi|iek|iam|ku|ka|ky|ke|ou|om|ej|ov|es|ed|er)$/, "") : Word.replace(/(ou|om|ej|ov|s)$/, "");
-	const Bare = Trimmed.length >= 5 ? Trimmed.replace(/[aeiouy]$/, "") : Trimmed;
-	return Bare.length >= 3 ? Bare : Word;
+	if (Word.length < 4 || /\d/.test(Word)) return Word;
+	const Trimmed = Word.length >= 7 ? Word.replace(/(ing|ers|ies|ami|ymi|imi|och|ach|ych|ich|eho|emu|ovi|iek|iam|ku|ka|ky|ke|ou|om|ej|ov|es|ed|er)$/, "") : Word.length >= 5 ? Word.replace(/(ami|ach|och|ich|ych|ou|om|am|ej|ov|mi|s)$/, "") : Word.replace(/s$/, "");
+	const Bare = Trimmed.length >= 4 ? Trimmed.replace(/[aeiouy]$/, "") : Trimmed;
+	return Bare.length >= 3 && !Ignored.has(Bare) ? Bare : Word;
 }
+
+function RelatedOf(Word: string) {
+	const Stem = StemOf(Word);
+	return Concepts.find((Group) => Group.some((Entry) => Entry === Word || StemOf(Entry) === Stem || (Entry.length >= 4 && Word.startsWith(Entry))));
+}
+
+const StemsOf = (Entries: string[]) => Entries.map((Entry) => (Entry.length > 5 || /[aeiouy]$/.test(Entry) ? StemOf(Entry) : Entry));
+
+export function TypingDistance(First: string, Second: string) {
+	const Rows = Array.from({ length: First.length + 1 }, (_Unused, Row) => Array.from({ length: Second.length + 1 }, (_Blank, Column) => (Row === 0 ? Column : Column === 0 ? Row : 0)));
+	for (let Row = 1; Row <= First.length; Row++) {
+		for (let Column = 1; Column <= Second.length; Column++) {
+			const IsSame = First[Row - 1] === Second[Column - 1];
+			Rows[Row]![Column] = Math.min(Rows[Row - 1]![Column]! + 1, Rows[Row]![Column - 1]! + 1, Rows[Row - 1]![Column - 1]! + (IsSame ? 0 : 1));
+			if (Row > 1 && Column > 1 && First[Row - 1] === Second[Column - 2] && First[Row - 2] === Second[Column - 1]) Rows[Row]![Column] = Math.min(Rows[Row]![Column]!, Rows[Row - 2]![Column - 2]! + 1);
+		}
+	}
+	return Rows[First.length]![Second.length]!;
+}
+
+function GuessesFor(Word: string) {
+	if (Word.length < 5) return undefined;
+	const Allowed = Word.length >= 7 ? 2 : 1;
+	const Near = Concepts.map((Group) => ({ Group, Distance: Math.min(...Group.filter((Entry) => Entry.length >= 5 && Entry[0] === Word[0]).map((Entry) => Math.min(TypingDistance(Word, Entry), TypingDistance(StemOf(Word), StemOf(Entry))))) }))
+		.filter((Item) => Item.Distance <= Allowed).sort((First, Second) => First.Distance - Second.Distance)[0];
+	return Near && [...new Set(StemsOf(Near.Group))];
+}
+
+const PriceLimit = /(?<![\p{L}\p{N}])(?:under|below|up to|less than|cheaper than|no more than|max(?:imum|imalne)?|at most|do|pod|najviac|menej ako|lacnejsie ako)\s*(?:€|eur\s)?\s*(\d{1,6}(?:[.,]\d{1,2})?)(?!\d|[.,:]\d)(?:\s*(?:€|(?:eur|euro|euros|eura|eur[ao]v)(?![\p{L}\p{N}]))|(?!\s*(?:%|min|hod|hour|day|dni|dna|week|tyz|month|mesia|year|rok|people|person|ludi|osob|percent|(?:km|cm|mm|m2?|kg|g|l|am|pm|h)(?![\p{L}\p{N}]))))/u;
 
 export function ParseQuery(Raw: string): Parsed {
 	let Text = ` ${Fold(Raw).slice(0, 200)} `;
@@ -55,6 +92,8 @@ export function ParseQuery(Raw: string): Parsed {
 			return " ";
 		});
 	}
+	const Price = PriceLimit.exec(Text);
+	if (Price) Text = Text.replace(Price[0], " ");
 	const Terms: Term[] = [];
 	for (const Match of Text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? []) {
 		const Word = Match.replace(/['’]s$/, "").replace(/['’]/g, "");
@@ -62,15 +101,15 @@ export function ParseQuery(Raw: string): Parsed {
 		if (Meaning) Intents.add(Meaning[0]);
 		if (Meaning || Ignored.has(Word) || (Word.length < 2 && !/\d/.test(Word))) continue;
 		if (Terms.some((Term) => Term.Text === Word) || Terms.length >= 6) continue;
-		const Stem = StemOf(Word);
-		const Related = Concepts.find((Group) => Group.some((Entry) => Entry === Word || StemOf(Entry) === Stem || (Entry.length >= 4 && Word.startsWith(Entry))));
-		Terms.push({ Text: Word, Stems: [...new Set([Stem, ...(Related ?? []).map((Entry) => (Entry.length > 5 ? StemOf(Entry) : Entry))])] });
+		const Related = RelatedOf(Word);
+		Terms.push({ Text: Word, Stems: [...new Set([Word, StemOf(Word), ...StemsOf(Related ?? [])])], ...(Related ? {} : { Guesses: GuessesFor(Word) }) });
 	}
-	return { Terms, Intents: [...Intents], When: Moment };
+	return { Terms, Intents: [...Intents], When: Moment, ...(Price ? { MaxCents: Math.round(Number(Price[1]!.replace(",", ".")) * 100) } : {}) };
 }
 
 export function TypesFor(Parsed: Parsed): SearchType[] {
 	const All: SearchType[] = ["posts", "events", "listings", "help", "businesses", "communities", "people"];
+	if (Parsed.MaxCents !== undefined) return ["listings"];
 	const IsAboutDates = Parsed.When !== null && !Parsed.When.startsWith("past");
 	if (Parsed.Terms.length === 0) {
 		if (Parsed.Intents.includes("events") || IsAboutDates) return ["events"];
@@ -102,8 +141,19 @@ export function RangeOf(Moment: When, Now = new Date()): { From: Date; Until: Da
 	return Weekday === 0 ? { From: Day(0), Until: Day(1) } : { From: Day(6 - Weekday), Until: Day(8 - Weekday) };
 }
 
-export function PatternOf(Terms: Term[]) {
-	return Terms.map((Term) => `\\m(${Term.Stems.map((Stem) => Stem.replace(/[^\p{L}\p{N} -]/gu, "")).join("|")})`);
+function Alternatives(Term: Pick<Term, "Text" | "Stems">, End: string) {
+	return Term.Stems.map((Stem) => {
+		const Plain = Stem.replace(/[^\p{L}\p{N} -]/gu, "");
+		return Stem === Term.Text || Stem.length >= 4 ? Plain : `${Plain}${Endings}${End}`;
+	}).join("|");
+}
+
+export function PatternOf(Terms: Pick<Term, "Text" | "Stems">[]) {
+	return Terms.map((Term) => `\\m(?:${Alternatives(Term, "\\M")})`);
+}
+
+export function WordPattern(Term: Pick<Term, "Text" | "Stems">) {
+	return new RegExp(`(?<![\\p{L}\\p{N}])(?:${Alternatives(Term, "(?![\\p{L}\\p{N}])")})[\\p{L}\\p{N}]*`, "u");
 }
 
 export function MarkMatches(Text: string, Words: string[]) {

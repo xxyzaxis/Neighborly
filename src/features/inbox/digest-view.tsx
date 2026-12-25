@@ -28,6 +28,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 	const { Digest } = Props;
 	const IsDaily = Digest.Period === "daily";
 	const [Lead, ...Others] = Digest.Announcements;
+	const States = { new: null, opened: T("Opened"), unconfirmed: T("Not confirmed yet"), confirmed: T("Confirmed") };
 	const Row = "-mx-3 flex gap-4 rounded-md px-3 py-3.5 transition-colors hover:bg-hover";
 	return (
 		<article className="mx-auto max-w-2xl">
@@ -51,6 +52,7 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 									{Lead.Priority === "urgent" && <span className="inline-flex items-center gap-1 font-semibold text-danger"><TriangleAlert className="size-3.5" aria-hidden />{T("Urgent")}</span>}
 									{Lead.Priority === "important" && <span className="font-semibold text-brand-ink">{T("Important")}</span>}
 									<span>{Lead.Community}</span><span aria-hidden>·</span><span>{FormatDate(Lead.At, T.Language, { weekday: "long" })}</span>
+									{States[Lead.State] && <span className="ml-auto font-medium">{States[Lead.State]}</span>}
 								</span>
 								<span className="mt-1 block text-lg leading-snug font-semibold">{Lead.Title}</span>
 								{Lead.Excerpt && <span className="mt-1 block text-ink/85">{Lead.Excerpt}</span>}
@@ -64,7 +66,8 @@ export async function DigestView(Props: { Digest: Digest; Name: string; Frequenc
 													<span className="block font-medium">{Item.Title}</span>
 													<span className="block text-sm text-muted">{[Item.Priority === "urgent" && T("Urgent"), Item.Priority === "important" && T("Important"), Item.Community, FormatDate(Item.At, T.Language, { weekday: "long" })].filter(Boolean).join(" · ")}</span>
 												</span>
-												{Item.IsRead ? <span className="self-center text-sm text-muted">{T("Read")}</span> : <ChevronRight className="size-4 self-center text-muted" aria-hidden />}
+												{States[Item.State] && <span className={Cx("shrink-0 self-center text-sm", Item.State === "unconfirmed" ? "font-medium text-clay" : "text-muted")}>{States[Item.State]}</span>}
+												<ChevronRight className="size-4 shrink-0 self-center text-muted" aria-hidden />
 											</Link>
 										</li>
 									))}

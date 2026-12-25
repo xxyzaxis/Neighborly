@@ -11,9 +11,11 @@ import { HasRole, NotBlocked, RequireMember, RequireWriter, type Role } from "..
 import { GetCommunityPlan } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { EndSeat, ForgetFormer, HomeInput, RevokeInvitationsOf } from "./admission";
+import { EndActivity } from "./departure";
 import { FoldText } from "./places";
 
-export type MemberView = "active" | "requests" | "staff" | "unverified" | "restricted" | "banned";
+export type MemberView = "active" | "newest" | "requests" | "unconfirmed" | "staff" | "unverified" | "restricted" | "banned";
 const Order = sql`array_position(array['owner','admin','moderator','member']::member_role[], ${Tables.Memberships.Role})`;
 
 function MatchName(Query: string | undefined): SQL | undefined {
@@ -34,30 +36,35 @@ export async function ListCommunityMembers(Actor: Viewer, CommunityId: string, O
 	return { Rows: Rows.slice(0, 40), HasMore: Rows.length > 40 };
 }
 
-export async function ListManagedMembers(Actor: Viewer, CommunityId: string, Options: { View?: MemberView; Query?: string; Page?: number } = {}) {
+export async function ListManagedMembers(Actor: Viewer, CommunityId: string, Options: { View?: MemberView; Query?: string; Page?: number; InvitationId?: string } = {}) {
 	await RequireMember(Actor, CommunityId, "moderator");
 	const View = Options.View ?? "active";
 	const Page = Math.min(500, Math.max(0, Math.trunc(Options.Page ?? 0) || 0));
 	const Active = eq(Tables.Memberships.Status, "active");
 	const Views: Record<MemberView, SQL> = {
 		active: Active,
-		requests: eq(Tables.Memberships.Status, "pending"),
+		newest: Active,
+		requests: and(eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, false))!,
+		unconfirmed: and(eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, true))!,
 		staff: and(Active, sql`${Tables.Memberships.Role} <> 'member'`)!,
 		unverified: and(Active, isNull(Tables.Memberships.VerifiedAt))!,
 		restricted: and(Active, sql`${Tables.Memberships.RestrictedUntil} > now()`)!,
 		banned: eq(Tables.Memberships.Status, "banned"),
 	};
+	const Text = FoldText((Options.Query ?? "").slice(0, 60));
+	const Matches = Text ? or(MatchName(Options.Query), sql`fold(${Tables.Memberships.Flat}) = ${Text}`, sql`fold(${Tables.Memberships.Entrance}) = ${Text}`) : undefined;
+	const Code = z.uuid().safeParse(Options.InvitationId).data;
 	const Inviter = sql<string | null>`(select i.name from "user" i where i.id = ${Tables.Memberships.InvitedBy})`;
 	const [Rows, Totals] = await Promise.all([
-		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Role: Tables.Memberships.Role, Status: Tables.Memberships.Status, VerifiedAt: Tables.Memberships.VerifiedAt, VerifiedMethod: Tables.Memberships.VerifiedMethod, RestrictedUntil: Tables.Memberships.RestrictedUntil, RequestNote: Tables.Memberships.RequestNote, JoinedAt: Tables.Memberships.CreatedAt, InvitedBy: Inviter, IsSuspended: sql<boolean>`coalesce(${Tables.Profiles.SuspendedUntil} > now(), false)` })
+		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Role: Tables.Memberships.Role, Status: Tables.Memberships.Status, VerifiedAt: Tables.Memberships.VerifiedAt, VerifiedMethod: Tables.Memberships.VerifiedMethod, RestrictedUntil: Tables.Memberships.RestrictedUntil, RequestNote: Tables.Memberships.RequestNote, JoinedAt: Tables.Memberships.CreatedAt, InvitedBy: Inviter, CameWith: sql<string | null>`(select nullif(i.label, '') from invitations i where i.id = ${Tables.Memberships.InvitationId} and i.email is null)`, Flat: Tables.Memberships.Flat, Entrance: Tables.Memberships.Entrance, Former: sql<"removed" | "moved_out" | "declined" | null>`(select f.kind from former_members f where f.community_id = ${Tables.Memberships.CommunityId} and f.user_id = ${Tables.Memberships.UserId})`, IsSuspended: sql<boolean>`coalesce(${Tables.Profiles.SuspendedUntil} > now(), false)` })
 			.from(Tables.Memberships)
 			.innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId))
 			.innerJoin(Tables.Profiles, eq(Tables.Profiles.UserId, Tables.user.id))
-			.where(and(eq(Tables.Memberships.CommunityId, CommunityId), Views[View], MatchName(Options.Query)))
-			.orderBy(...(View === "requests" ? [Tables.Memberships.CreatedAt] : [Order, Tables.user.name]), Tables.user.id)
+			.where(and(eq(Tables.Memberships.CommunityId, CommunityId), Views[View], Code ? eq(Tables.Memberships.InvitationId, Code) : undefined, Matches))
+			.orderBy(...(View === "requests" ? [Tables.Memberships.CreatedAt] : View === "newest" || Code ? [desc(Tables.Memberships.CreatedAt)] : [Order, Tables.user.name]), Tables.user.id)
 			.limit(51)
 			.offset(Page * 50),
-		Db.select({ Active: sql<number>`(count(*) filter (where ${Views.active}))::int`, Requests: sql<number>`(count(*) filter (where ${Views.requests}))::int`, Staff: sql<number>`(count(*) filter (where ${Views.staff}))::int`, Unverified: sql<number>`(count(*) filter (where ${Views.unverified}))::int`, Restricted: sql<number>`(count(*) filter (where ${Views.restricted}))::int`, Banned: sql<number>`(count(*) filter (where ${Views.banned}))::int` }).from(Tables.Memberships).where(eq(Tables.Memberships.CommunityId, CommunityId)),
+		Db.select({ Active: sql<number>`(count(*) filter (where ${Views.active}))::int`, Requests: sql<number>`(count(*) filter (where ${Views.requests}))::int`, Unconfirmed: sql<number>`(count(*) filter (where ${Views.unconfirmed}))::int`, Staff: sql<number>`(count(*) filter (where ${Views.staff}))::int`, Unverified: sql<number>`(count(*) filter (where ${Views.unverified}))::int`, Restricted: sql<number>`(count(*) filter (where ${Views.restricted}))::int`, Banned: sql<number>`(count(*) filter (where ${Views.banned}))::int` }).from(Tables.Memberships).where(eq(Tables.Memberships.CommunityId, CommunityId)),
 	]);
 	return { Rows: Rows.slice(0, 50).map((Row) => ({ ...Row, RestrictedUntil: Row.RestrictedUntil && Row.RestrictedUntil > new Date() ? Row.RestrictedUntil : null })), HasMore: Rows.length > 50, Counts: Totals[0]! };
 }
@@ -66,7 +73,7 @@ export type ManagedMember = Awaited<ReturnType<typeof ListManagedMembers>>["Rows
 
 export async function GetMemberHistory(Actor: Viewer, CommunityId: string, UserId: string) {
 	const { Membership } = await RequireMember(Actor, CommunityId, "moderator");
-	const [Person] = await Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Role: Tables.Memberships.Role, Status: Tables.Memberships.Status, JoinedAt: Tables.Memberships.CreatedAt, VerifiedAt: Tables.Memberships.VerifiedAt, VerifiedMethod: Tables.Memberships.VerifiedMethod }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId)));
+	const [Person] = await Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Role: Tables.Memberships.Role, Status: Tables.Memberships.Status, Flat: Tables.Memberships.Flat, Entrance: Tables.Memberships.Entrance, JoinedAt: Tables.Memberships.CreatedAt, VerifiedAt: Tables.Memberships.VerifiedAt, VerifiedMethod: Tables.Memberships.VerifiedMethod }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId)));
 	if (!Person) throw new AppError("Not found.", "not_found");
 	if (Person.Role !== "member" && HasRole(Person.Role, Membership.Role) && Person.Id !== Actor.Id) return { Person, Posts: 0, Comments: 0, Entries: [], IsHidden: true };
 	const [Actions, Logs, Totals] = await Promise.all([
@@ -87,18 +94,66 @@ async function LoadSeat(Connection: Transaction, CommunityId: string, UserId: st
 	return Seat;
 }
 
-export async function DecideRequests(Actor: Viewer, CommunityId: string, UserIds: string[], IsApproved: boolean, IsVerified = false) {
+export async function DecideRequests(Actor: Viewer, CommunityId: string, UserIds: string[], IsApproved: boolean, IsVerified = false, Reason = "") {
 	const { Community } = await RequireWriter(Actor, CommunityId, "moderator");
 	const Ids = z.array(z.string().min(1).max(100)).min(1).max(100).parse(UserIds);
+	const Text = z.string().trim().max(300, "Keep the reason under 300 characters.").parse(Reason);
 	await RateLimit(`members:${Actor.Id}`, 300, 3600);
 	await Db.transaction(async (Connection) => {
 		const Where = and(eq(Tables.Memberships.CommunityId, CommunityId), inArray(Tables.Memberships.UserId, Ids), eq(Tables.Memberships.Status, "pending"));
-		const Changed = IsApproved
-			? await Connection.update(Tables.Memberships).set({ Status: "active", RequestNote: "", CreatedAt: new Date(), ...(IsVerified ? { VerifiedAt: new Date(), VerifiedMethod: "manual" } : {}) }).where(Where).returning({ Id: Tables.Memberships.UserId })
-			: await Connection.delete(Tables.Memberships).where(Where).returning({ Id: Tables.Memberships.UserId });
+		const Waiting = await Connection.select({ Id: Tables.Memberships.UserId, IsConfirmed: Tables.user.emailVerified, IsApproved: Tables.Memberships.AwaitsEmail }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(Where).for("update", { of: Tables.Memberships });
+		const Changed = IsApproved ? Waiting.filter((Row) => !Row.IsApproved) : Waiting;
+		const Later = new Set(Changed.filter((Row) => IsApproved && !Row.IsConfirmed && Community.Privacy !== "public").map((Row) => Row.Id));
+		for (const Row of Changed) {
+			if (IsApproved) {
+				const Values = Later.has(Row.Id) ? { AwaitsEmail: true, ...(IsVerified ? { VerifiedMethod: "manual" } : {}) } : { Status: "active" as const, CreatedAt: new Date(), ...(IsVerified ? { VerifiedAt: new Date(), VerifiedMethod: "manual" } : {}) };
+				await Connection.update(Tables.Memberships).set({ RequestNote: "", ...Values }).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Row.Id)));
+				await ForgetFormer(Connection, CommunityId, Row.Id);
+			} else await EndSeat(Connection, CommunityId, Row.Id, "declined", Text);
+		}
 		if (Changed.length === 0) throw new AppError("Someone else has already answered this request.", "conflict");
 		for (const Row of Changed) await Audit(Actor.Id, IsApproved ? "member.approved" : "member.declined", { CommunityId, TargetType: "user", TargetId: Row.Id, Data: { UserId: Row.Id, IsVerified: IsApproved && IsVerified } }, Connection);
-		await Notify(Changed.map((Row) => Row.Id), IsApproved ? { Kind: "membership", CommunityId, Template: "Welcome. You are now a member of {community}.", Params: { community: Community.Name }, Href: `/c/${Community.Slug}` } : { Kind: "membership", CommunityId, Template: "Your request to join {community} was declined. If you live there, contact an administrator directly.", Params: { community: Community.Name }, Href: "/communities" }, Connection);
+		const Told = Changed.map((Row) => Row.Id);
+		if (IsApproved) {
+			await Notify(Told.filter((Id) => !Later.has(Id)), { Kind: "membership", CommunityId, Template: "Welcome. You are now a member of {community}.", Params: { community: Community.Name }, Href: `/c/${Community.Slug}` }, Connection);
+			await Notify([...Later], { Kind: "membership", CommunityId, Template: "You are approved for {community}. Confirm your email and you are in.", Params: { community: Community.Name }, Href: `/c/${Community.Slug}` }, Connection);
+		} else await Notify(Told, { Kind: "membership", CommunityId, Params: { community: Community.Name, reason: Text }, Href: `/c/${Community.Slug}`, ...(Text ? { Template: "Your request to join {community} was declined. {reason}" } : { Template: "Your request to join {community} was declined. If you live there, write to the administrators and ask again." }) }, Connection);
+	});
+}
+
+export async function SetHome(Actor: Viewer, CommunityId: string, UserId: string, Raw: HomeInput) {
+	const { Membership } = await RequireWriter(Actor, CommunityId, "moderator");
+	const Home = HomeInput.parse(Raw);
+	await RateLimit(`members:${Actor.Id}`, 300, 3600);
+	await Db.transaction(async (Connection) => {
+		const Seat = await LoadSeat(Connection, CommunityId, UserId);
+		if (Seat.Status === "banned") throw new AppError("This person is not a member anymore.", "conflict");
+		if (UserId !== Actor.Id && Seat.Role !== "member" && HasRole(Seat.Role, Membership.Role) && Membership.Role !== "owner") throw new AppError("You cannot act on someone with the same or a higher role.", "forbidden");
+		await Connection.update(Tables.Memberships).set(Home).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId)));
+		await Audit(Actor.Id, "member.home_changed", { CommunityId, TargetType: "user", TargetId: UserId, Data: { UserId } }, Connection);
+	});
+}
+
+export async function ListEntrances(Actor: Viewer, CommunityId: string) {
+	await RequireMember(Actor, CommunityId, "moderator");
+	const Rows = await Db.execute<{ name: string; people: number }>(sql`select min(entrance) as name, count(*)::int as people from memberships where community_id = ${CommunityId} and status = 'active' and entrance <> '' group by fold(entrance) order by 1 limit 60`);
+	return Rows.rows.map((Row) => ({ Name: Row.name, People: Row.people }));
+}
+
+export async function EndMembership(Actor: Viewer, CommunityId: string, UserId: string) {
+	const { Community, Membership } = await RequireWriter(Actor, CommunityId, "admin");
+	if (UserId === Actor.Id) throw new AppError("Use Leave community in the community menu to leave yourself.", "forbidden");
+	await RateLimit(`members:${Actor.Id}`, 300, 3600);
+	await Db.transaction(async (Connection) => {
+		const Seat = await LoadSeat(Connection, CommunityId, UserId);
+		if (Seat.Status !== "active") throw new AppError("This person is not a member anymore.", "conflict");
+		if (Seat.Role !== "member" && HasRole(Seat.Role, Membership.Role)) throw new AppError("You cannot act on someone with the same or a higher role.", "forbidden");
+		const [Person] = await Connection.select({ Id: Tables.user.id, Name: Tables.user.name }).from(Tables.user).where(eq(Tables.user.id, UserId));
+		await EndActivity(Connection, CommunityId, Person!);
+		await EndSeat(Connection, CommunityId, UserId, "moved_out");
+		await RevokeInvitationsOf(Connection, CommunityId, UserId);
+		await Audit(Actor.Id, "member.moved_out", { CommunityId, TargetType: "user", TargetId: UserId, Data: { UserId } }, Connection);
+		await Notify([UserId], { Kind: "membership", CommunityId, Template: "Your membership in {community} ended because you moved out. Thank you for being a neighbor. You can still delete what you posted there.", Params: { community: Community.Name }, Href: `/c/${Community.Slug}` }, Connection);
 	});
 }
 

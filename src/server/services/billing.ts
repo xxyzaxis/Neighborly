@@ -121,19 +121,26 @@ function IsRunning(Found: Row | null) {
 	return Boolean(Found?.StripeSubscriptionId) && ["active", "trialing", "past_due", "unpaid"].includes(Found!.Status);
 }
 
+async function FindCover(Target: BillingTarget) {
+	if (Target.Kind !== "community") return null;
+	const [Parent] = await Db.select({ Name: Tables.Organizations.Name }).from(Tables.Communities).innerJoin(Tables.Organizations, eq(Tables.Organizations.Id, Tables.Communities.OrganizationId)).where(eq(Tables.Communities.Id, Target.Id));
+	const { Plan } = await GetCommunityPlan(Target.Id);
+	return Parent && (Plan === "organization" || Plan === "municipal") ? { Name: Parent.Name, Plan } : null;
+}
+
 export async function GetBilling(Actor: Viewer, Input: BillingTarget) {
 	const { Target, About } = await RequirePayer(Actor, Input);
 	const Found = await FindSubscription(Target);
 	const Invoices = Found ? await Db.select({ Id: Tables.Payments.Id, AmountCents: Tables.Payments.AmountCents, Currency: Tables.Payments.Currency, Status: Tables.Payments.Status, InvoiceUrl: Tables.Payments.InvoiceUrl, CreatedAt: Tables.Payments.CreatedAt }).from(Tables.Payments).where(eq(Tables.Payments.SubscriptionId, Found.Id)).orderBy(desc(Tables.Payments.CreatedAt)).limit(24) : [];
 	const IsShown = Found && Found.Status !== "incomplete";
-	const [Parent] = Target.Kind === "community" ? await Db.select({ Name: Tables.Organizations.Name }).from(Tables.Communities).innerJoin(Tables.Organizations, eq(Tables.Organizations.Id, Tables.Communities.OrganizationId)).where(eq(Tables.Communities.Id, Target.Id)) : [];
-	const IsCovered = Parent && ["organization", "municipal"].includes((await GetCommunityPlan(Target.Id)).Plan) && Found?.Plan !== "municipal";
+	const Cover = Found?.Plan === "municipal" ? null : await FindCover(Target);
 	return {
 		IsOpen: IsBillingOpen(),
 		Name: About.Name,
 		Href: About.Href,
 		Subscription: IsShown ? { Plan: Found.Plan, Interval: Found.Interval as Interval, Status: Found.Status, CurrentPeriodEnd: Found.CurrentPeriodEnd, GraceEndsAt: Found.Status === "past_due" && Found.CurrentPeriodEnd ? new Date(Found.CurrentPeriodEnd.getTime() + 14 * 86_400_000) : null, CancelAtPeriodEnd: Found.CancelAtPeriodEnd, IsManaged: IsRunning(Found) } : null,
-		CoveredBy: IsCovered ? Parent.Name : null,
+		CoveredBy: Cover?.Name ?? null,
+		CoverPlan: Cover?.Plan ?? ("organization" as const),
 		HasCustomer: Boolean(Found?.StripeCustomerId),
 		Invoices,
 	};
@@ -154,6 +161,7 @@ export async function StartCheckout(Actor: Viewer, Input: BillingTarget, Wanted:
 	const { Target, About } = await RequirePayer(Actor, Input);
 	const Chosen = ChoiceSchema.parse(Wanted);
 	if (!PlansFor[Target.Kind].includes(Chosen.Plan)) throw new AppError("Choose a plan.");
+	if (await FindCover(Target)) throw new AppError("The organization's plan already covers this community. You do not need another one.", "conflict");
 	const Api = GetStripe();
 	await RateLimit(`checkout:${Actor.Id}`, 20, 3600);
 	await Db.insert(Tables.Subscriptions).values({ ...TargetValues(Target), Plan: Chosen.Plan, Interval: Chosen.Interval, BilledBy: Actor.Id }).onConflictDoNothing();

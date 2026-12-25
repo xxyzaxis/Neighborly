@@ -1,14 +1,15 @@
-import { HandHeart, Tag } from "lucide-react";
+import { CircleHelp, HandHeart } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { HelpCategories, ListingTypes } from "@/lib/catalog";
+import { HelpCategories } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import type { LoadAround } from "@/server/services/feed";
-import { Picture } from "@/ui/display";
-import { FormatDate, FormatPrice } from "@/ui/time";
+import { FormatDate } from "@/ui/time";
 
-import { DateBlock } from "./attachment";
+import { DateBlock, ListingThumb } from "./attachment";
+import { PriceLabel } from "./price";
+import { LangOf } from "./text";
 
 type Around = Awaited<ReturnType<typeof LoadAround>>;
 
@@ -24,7 +25,7 @@ function Section(Props: { Title: string; Href: string; Label: string; children: 
 	);
 }
 
-export async function AroundPanel(Props: { Data: Around }) {
+export async function AroundPanel(Props: { Data: Around; Base?: string }) {
 	const T = await GetT();
 	const { Data } = Props;
 	const Row = "flex items-center gap-3 rounded-md px-2 py-2 hover:bg-hover";
@@ -35,18 +36,29 @@ export async function AroundPanel(Props: { Data: Around }) {
 					<li key={Item.Id}>
 						<Link href={`/events/${Item.Id}`} className={Row}>
 							<DateBlock Value={Item.StartsAt} Language={T.Language} className="size-11" />
-							<span className="min-w-0"><span className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", hour: "numeric", minute: "2-digit" })}{Item.MyStatus === "going" ? ` · ${T("You are going")}` : Item.Venue && ` · ${Item.Venue}`}</span></span>
+							<span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", hour: "numeric", minute: "2-digit" })}{Item.MyStatus === "going" ? ` · ${T("You are going")}` : Item.Venue && ` · ${Item.Venue}`}</span></span>
 						</Link>
 					</li>
 				))}
 				{Data.Events.length === 0 && <li className="px-2 py-1 text-sm text-muted">{T("Nothing planned yet.")} <Link href="/events/new" className="font-medium text-brand-ink hover:underline">{T("Plan an event")}</Link></li>}
 			</Section>
+			{Data.Questions.length > 0 && (
+				<Section Title={T("Can you answer?")} Href={`${Props.Base ?? "/home"}?mode=latest&category=question`} Label={T("See all")}>
+					{Data.Questions.map((Item) => (
+						<li key={Item.Id}>
+							<Link href={`/p/${Item.Id}#discussion`} className={Row}>
+								<span className="min-w-0"><span lang={LangOf(Item.Title || Item.Body, T.Language)} className="line-clamp-2 leading-snug font-medium">{Item.Title || Item.Body}</span><span className="block truncate text-sm text-muted">{T("{name} is waiting for an answer", { name: Item.Name.split(" ")[0]! })}</span></span>
+							</Link>
+						</li>
+					))}
+				</Section>
+			)}
 			{Data.Help.length > 0 && (
-				<Section Title={T("Neighbors looking for help")} Href="/help" Label={T("See all")}>
+				<Section Title={T("Neighbors who need help")} Href="/help" Label={T("See all")}>
 					{Data.Help.map((Item) => (
 						<li key={Item.Id}>
 							<Link href={`/help/${Item.Id}`} className={Row}>
-								<span className="min-w-0"><span className="line-clamp-2 leading-snug font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{[Item.Name, Item.Timing || T(HelpCategories[Item.Category as "other"] ?? HelpCategories.other)].join(" · ")}</span></span>
+								<span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="line-clamp-2 leading-snug font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{[Item.Name, Item.Timing || T(HelpCategories[Item.Category as "other"] ?? HelpCategories.other)].join(" · ")}</span></span>
 							</Link>
 						</li>
 					))}
@@ -57,8 +69,8 @@ export async function AroundPanel(Props: { Data: Around }) {
 					{Data.Listings.map((Item) => (
 						<li key={Item.Id}>
 							<Link href={`/market/${Item.Id}`} className={Row}>
-								{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={160} className="size-11 shrink-0 rounded-md bg-sunken object-cover" /> : <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-md bg-clay-soft text-clay"><Tag className="size-5" /></span>}
-								<span className="min-w-0"><span className="block truncate font-medium">{Item.Title}</span><span className="block text-sm text-muted">{PriceOf(Item, T)}</span></span>
+								<ListingThumb MediaId={Item.MediaId} Category={Item.Category} className="size-11" />
+								<span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block truncate font-medium">{Item.Title}</span><span className="block text-sm text-muted">{PriceLabel(T, Item)}</span></span>
 							</Link>
 						</li>
 					))}
@@ -68,26 +80,25 @@ export async function AroundPanel(Props: { Data: Around }) {
 	);
 }
 
-function PriceOf(Item: Around["Listings"][number], T: Awaited<ReturnType<typeof GetT>>) {
-	return Item.Type === "free" ? T("Free") : Item.PriceCents !== null ? FormatPrice(Item.PriceCents, T.Language, Item.Currency) : T(ListingTypes[Item.Type]);
-}
-
 export async function AroundStrip(Props: { Data: Around }) {
 	const T = await GetT();
 	const { Data } = Props;
-	if (Data.Events.length + Data.Help.length + Data.Listings.length === 0) return null;
-	const Tile = "flex h-full w-60 items-center gap-3 rounded-lg border border-line bg-surface p-2.5 active:bg-hover";
+	if (Data.Questions.length + Data.Events.length + Data.Help.length + Data.Listings.length === 0) return null;
+	const Tile = "flex h-full w-[min(15rem,78vw)] items-center gap-3 rounded-lg border border-line bg-surface p-2.5 active:bg-hover";
 	return (
-		<section aria-label={T("Around you")} className="xl:hidden">
+		<section aria-label={T("Around you")} className="py-5 xl:hidden">
 			<ul className="-mx-4 flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8">
+				{Data.Questions.slice(0, 2).map((Item) => (
+					<li key={Item.Id} className="snap-start"><Link href={`/p/${Item.Id}#discussion`} className={Tile}><span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-md bg-sky-soft text-sky"><CircleHelp className="size-5" /></span><span className="min-w-0"><span lang={LangOf(Item.Title || Item.Body, T.Language)} className="block truncate font-medium">{Item.Title || Item.Body}</span><span className="block truncate text-sm text-muted">{T("Can you answer?")}</span></span></Link></li>
+				))}
 				{Data.Events.slice(0, 3).map((Item) => (
-					<li key={Item.Id} className="snap-start"><Link href={`/events/${Item.Id}`} className={Tile}><DateBlock Value={Item.StartsAt} Language={T.Language} /><span className="min-w-0"><span className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span></span></Link></li>
+					<li key={Item.Id} className="snap-start"><Link href={`/events/${Item.Id}`} className={Tile}><DateBlock Value={Item.StartsAt} Language={T.Language} /><span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{FormatDate(Item.StartsAt, T.Language, { weekday: "short", hour: "numeric", minute: "2-digit" })}</span></span></Link></li>
 				))}
 				{Data.Help.slice(0, 2).map((Item) => (
-					<li key={Item.Id} className="snap-start"><Link href={`/help/${Item.Id}`} className={Tile}><span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-md bg-plum-soft text-plum"><HandHeart className="size-5" /></span><span className="min-w-0"><span className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{T("{name} needs help", { name: Item.Name.split(" ")[0]! })}</span></span></Link></li>
+					<li key={Item.Id} className="snap-start"><Link href={`/help/${Item.Id}`} className={Tile}><span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-md bg-plum-soft text-plum"><HandHeart className="size-5" /></span><span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{T("{name} needs help", { name: Item.Name.split(" ")[0]! })}</span></span></Link></li>
 				))}
 				{Data.Listings.slice(0, 3).map((Item) => (
-					<li key={Item.Id} className="snap-start"><Link href={`/market/${Item.Id}`} className={Tile}>{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={160} className="size-12 shrink-0 rounded-md bg-sunken object-cover" /> : <span aria-hidden className="flex size-12 shrink-0 items-center justify-center rounded-md bg-clay-soft text-clay"><Tag className="size-5" /></span>}<span className="min-w-0"><span className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{PriceOf(Item, T)}</span></span></Link></li>
+					<li key={Item.Id} className="snap-start"><Link href={`/market/${Item.Id}`} className={Tile}><ListingThumb MediaId={Item.MediaId} Category={Item.Category} className="size-12" /><span className="min-w-0"><span lang={LangOf(Item.Title, T.Language)} className="block truncate font-medium">{Item.Title}</span><span className="block truncate text-sm text-muted">{PriceLabel(T, Item)}</span></span></Link></li>
 				))}
 			</ul>
 		</section>

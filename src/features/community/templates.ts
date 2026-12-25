@@ -16,7 +16,7 @@ export function SuggestRules(T: Translate, Kind: Kind) {
 export function SuggestWelcome(T: Translate, Kind: Kind, name: string) {
 	return {
 		neighborhood: T("Welcome to {name}. Say hello, look through the events, and ask anything you would ask a neighbor.", { name }),
-		building: T("Welcome to {name}. Official notices are on the notice board. If something is broken, report it here.", { name }),
+		building: T("Welcome to {name}. Official notices are on the notice board. If something is broken, use Report an issue.", { name }),
 		group: T("Welcome to {name}. Introduce yourself and see when we meet next.", { name }),
 	}[Kind];
 }

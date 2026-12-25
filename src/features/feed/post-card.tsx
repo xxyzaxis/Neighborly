@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ReportDialog } from "@/features/moderation/report-dialog";
 import { useT } from "@/i18n/client";
 import { PostCategories } from "@/lib/catalog";
+import { DayAsDate } from "@/lib/zoned";
 import { Cx } from "@/ui/cx";
 import { ConfirmDialog } from "@/ui/dialog";
 import { Avatar, Badge } from "@/ui/display";
@@ -17,13 +18,16 @@ import { useAction, useToast } from "@/ui/toast";
 
 import { BringBackPost, RemovePost, ToggleBlock, ToggleFollow, ToggleHidden, ToggleLock, ToggleMute, TogglePersonFollow, TogglePin, Translate } from "./actions";
 import { AttachmentCard } from "./attachment";
+import { Documents } from "./documents";
 import { RemoveDialog, ShareDialog, WhyDialog, type CommunityOption } from "./dialogs";
+import { ReadMarker } from "./highlights";
 import { Photos } from "./photos";
 import { PollCard } from "./poll-card";
 import { ReactionButton } from "./reaction-button";
 import { RichText } from "./rich-text";
 import { SaveButton } from "./save-button";
-import { PostHref, TargetOf, type PostView } from "./types";
+import { LangOf } from "./text";
+import { LangFor, PostHref, TargetOf, type PostView } from "./types";
 
 export type PostCardProps = {
 	Post: PostView;
@@ -127,6 +131,7 @@ export function PostCard(Props: PostCardProps) {
 	const IsLong = !Props.IsFull && (Shown.Body.length > 480 || Shown.Body.split("\n").length > 8);
 	const Heading = Props.IsFull ? "h1" : "h2";
 	const HasTitle = Shown.Title && !IsLinked;
+	const Lang = IsTranslated && Translated ? undefined : LangFor(Post, T.Language);
 	const Tone = Post.Category === "safety" ? "danger" : Post.Category === "question" ? "sky" : Post.Category === "recommendation" ? "brand" : Post.Category === "news" ? "plum" : "neutral";
 	return (
 		<article className={Cx("flex flex-col", !Props.IsPreview && !Props.IsFull && "py-5")} aria-label={Post.Title || Name}>
@@ -134,21 +139,22 @@ export function PostCard(Props: PostCardProps) {
 				{Post.IsOfficial ? <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-md bg-brand text-on-brand"><Landmark className="size-5" /></span> : <Avatar Name={Name} Image={Author?.Image} />}
 				<div className="min-w-0 flex-1 pt-px">
 					<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 leading-snug">
-						{Post.IsOfficial ? <Link href={`/c/${Post.Community.Slug}`} className="font-semibold hover:underline">{Post.Community.Name}</Link> : Author ? <Link href={`/u/${Author.Id}`} className="font-semibold hover:underline">{Name}</Link> : <span className="font-semibold text-muted">{Name}</span>}
+						{Post.IsOfficial ? <Link href={`/c/${Post.Community.Slug}`} className="inline-flex min-h-6 items-center font-semibold hover:underline">{Post.Community.Name}</Link> : Author ? <Link href={`/u/${Author.Id}`} className="inline-flex min-h-6 items-center font-semibold hover:underline">{Name}</Link> : <span className="font-semibold text-muted">{Name}</span>}
 						{Post.IsOfficial && <Badge Tone="brand">{T("Official")}</Badge>}
 						{Post.IsPinned && <span className="inline-flex items-center gap-1 text-xs font-medium text-muted"><Pin className="size-3" aria-hidden />{T("Pinned")}</span>}
 						{Post.IsLocked && <span className="inline-flex items-center gap-1 text-xs font-medium text-muted"><Lock className="size-3" aria-hidden />{T("Locked")}</span>}
 					</p>
 					<p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-						{Props.HasCommunity && !Post.IsOfficial && <><Link href={`/c/${Post.Community.Slug}`} className="hover:text-ink hover:underline">{Post.Community.Name}</Link><span aria-hidden>·</span></>}
+						{Props.HasCommunity && !Post.IsOfficial && <><Link href={`/c/${Post.Community.Slug}`} className="inline-flex min-h-6 items-center hover:text-ink hover:underline">{Post.Community.Name}</Link><span aria-hidden>·</span></>}
 						{Post.IsOfficial && Author && <><span>{T("Posted by {name}", { name: Name })}</span><span aria-hidden>·</span></>}
-						{Post.IsScheduled ? <span className="inline-flex items-center gap-1 font-medium text-amber"><CalendarClock className="size-3.5" aria-hidden />{T("Scheduled for {date}", { date: FormatDate(Post.PublishAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</span> : Props.IsPreview ? <span>{T("Now")}</span> : <Link href={Href} className="hover:text-ink hover:underline"><Ago Value={Post.PublishAt} Language={T.Language} /></Link>}
+						{Post.IsScheduled ? <span className="inline-flex items-center gap-1 font-medium text-amber"><CalendarClock className="size-3.5" aria-hidden />{T("Scheduled for {date}", { date: FormatDate(Post.PublishAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</span> : Props.IsPreview ? <span>{T("Now")}</span> : <Link href={Href} className="inline-flex min-h-6 items-center hover:text-ink hover:underline"><Ago Value={Post.PublishAt} Language={T.Language} /></Link>}
 						{Post.EditedAt && <span>({T("edited")})</span>}
 					</p>
 				</div>
 				{!Props.IsPreview && <div className="-mt-1 -mr-2"><Menu Label={T("More options")} Trigger={<MoreHorizontal />} Items={Items} Width="w-64" /></div>}
 			</header>
 			<div className="mt-2.5 space-y-3 sm:pl-[52px]">
+				{Post.IsOfficial && (Post.AboutOn || Post.Entrance) && <p className="flex flex-wrap items-center gap-2 text-sm">{Post.AboutOn && <span className="inline-flex items-center gap-1.5 font-medium"><CalendarClock className="size-4 text-muted" aria-hidden />{FormatDate(DayAsDate(Post.AboutOn), T.Language, { weekday: "long", day: "numeric", month: "long" })}</span>}{Post.Entrance && <Badge>{T("Entrance {name}", { name: Post.Entrance })}</Badge>}</p>}
 				{(!IsLinked && ((Post.Category !== "general" && Post.Category !== "announcement") || Post.Area)) || Post.IsExpired ? (
 					<p className="flex flex-wrap items-center gap-2 text-sm text-muted">
 						{!IsLinked && Post.Category !== "general" && Post.Category !== "announcement" && <Badge Tone={Tone}>{T(PostCategories[Post.Category])}</Badge>}
@@ -156,13 +162,15 @@ export function PostCard(Props: PostCardProps) {
 						{Post.Area && !IsLinked && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" aria-hidden />{Post.Area}</span>}
 					</p>
 				) : null}
-				{HasTitle && <Heading className={Cx("wrap-anywhere", Props.IsFull ? "text-xl" : "text-lg")}>{Props.IsFull || Props.IsPreview ? Shown.Title : <Link href={Href} className="hover:underline">{Shown.Title}</Link>}</Heading>}
+				{HasTitle && <Heading lang={Lang} className={Cx("wrap-anywhere", Props.IsFull ? "text-2xl" : "text-lg")}>{Props.IsFull || Props.IsPreview ? Shown.Title : <Link href={Href} className="hover:underline">{Shown.Title}</Link>}</Heading>}
 				{Shown.Body && !IsLinked && (
 					<div>
-						<RichText Text={Shown.Body} Mentions={Post.Mentions} className={Cx("leading-relaxed", IsLong && "line-clamp-6")} />
+						<RichText Lang={Lang} Text={Shown.Body} Mentions={Post.Mentions} className={Cx("leading-relaxed", IsLong && "line-clamp-6")} />
 						{IsLong && <Link href={Href} className="mt-1 inline-flex min-h-8 items-center text-sm font-medium text-brand-ink hover:underline">{T("Read more")}</Link>}
 					</div>
 				)}
+				{Post.IsOfficial && !IsLinked && !IsLong && !Props.IsPreview && !Post.IsScheduled && !Post.IsMine && <ReadMarker PostId={Post.Id} />}
+				{Post.IsOfficial && !IsLinked && !Props.IsPreview && !Post.CanTranslate && Post.Language !== T.Language && <p className="flex items-center gap-2 text-sm text-muted"><Languages className="size-4 shrink-0" aria-hidden />{Post.Language === "en" ? T("Written in English. Translation is not available here.") : T("Written in Slovak. Translation is not available here.")}</p>}
 				{Post.CanTranslate && !Props.IsPreview && (
 					<p className="flex flex-wrap items-center gap-x-2 text-sm text-muted">
 						<Languages className="size-4" aria-hidden />
@@ -171,15 +179,16 @@ export function PostCard(Props: PostCardProps) {
 					</p>
 				)}
 				{Post.Attachment?.Kind !== "listing" && Post.Attachment?.Kind !== "event" && <Photos Items={Post.Media} IsPreview={Props.IsPreview} />}
+				<Documents Items={Post.Documents} IsPreview={Props.IsPreview} />
 				{Post.Attachment && (Post.Attachment.Kind === "poll" ? <PollCard Poll={Post.Attachment.Poll} CanClose={!Props.IsPreview && (Post.IsMine || Post.CanModerate)} IsPreview={Props.IsPreview} /> : <AttachmentCard Item={Post.Attachment} Href={Href} Text={Post.Body} />)}
 				{Post.Shared && <SharedCard Shared={Post.Shared} />}
 				{Props.Footer}
 			</div>
 			{!Props.IsPreview && !Post.IsScheduled && (
-				<footer className="mt-2 -ml-2 flex items-center gap-1 sm:ml-[44px]">
+				<footer className="mt-2 -ml-2 flex flex-wrap items-center gap-1 sm:ml-[44px]">
 					<ReactionButton Post={Post} />
 					{!Props.IsFull && (Post.CommentsEnabled || Post.CommentCount > 0) && (
-						<Link href={`${Href}#discussion`} aria-label={T.Count(Post.CommentCount, "{n} comment", "{n} comments")} className="flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted transition-colors hover:bg-hover hover:text-ink pointer-coarse:h-11"><MessageCircle className="size-[18px]" aria-hidden />{Post.CommentCount > 0 ? <span className="tabular-nums">{Post.CommentCount}</span> : <span>{Post.Category === "question" ? T("Answer") : T("Add a comment")}</span>}</Link>
+						<Link href={`${Href}#discussion`} aria-label={Post.CommentCount > 0 ? T.Count(Post.CommentCount, "{n} comment", "{n} comments") : undefined} className="flex h-9 items-center gap-1.5 rounded-md px-2 text-sm font-medium text-muted transition-colors hover:bg-hover hover:text-ink pointer-coarse:h-11"><MessageCircle className="size-[18px]" aria-hidden />{Post.CommentCount > 0 ? <span className="tabular-nums">{Post.CommentCount}</span> : <span>{Post.Category === "question" ? T("Answer") : T("Add a comment")}</span>}</Link>
 					)}
 					<div className="ml-auto flex items-center"><SaveButton Target={TargetOf(Post)} IsSaved={Post.IsSaved} IsIconOnly /></div>
 				</footer>
@@ -209,8 +218,8 @@ function SharedCard(Props: { Shared: NonNullable<PostView["Shared"]> }) {
 	return (
 		<Link href={Shared.Href ?? `/c/${Shared.CommunitySlug}`} className="block rounded-lg border border-line bg-surface px-4 py-3 transition-colors hover:border-line-strong/60 hover:bg-hover">
 			<span className="block text-sm text-muted">{T("{name} in {community}", { name: Shared.AuthorName || T("Former member"), community: Shared.CommunityName })}</span>
-			{Shared.Title && <span className="mt-1 block font-semibold wrap-anywhere">{Shared.Title}</span>}
-			{Shared.Excerpt && <span className="mt-1 line-clamp-4 whitespace-pre-line wrap-anywhere">{Shared.Excerpt}</span>}
+			{Shared.Title && <span lang={LangOf(Shared.Title, T.Language)} className="mt-1 block font-semibold wrap-anywhere">{Shared.Title}</span>}
+			{Shared.Excerpt && <span lang={LangOf(Shared.Excerpt, T.Language)} className="mt-1 line-clamp-4 whitespace-pre-line wrap-anywhere">{Shared.Excerpt}</span>}
 			{!Shared.Href && <span className="mt-2 block text-sm font-medium text-brand-ink">{T("Join {community} to read the discussion", { community: Shared.CommunityName })}</span>}
 		</Link>
 	);

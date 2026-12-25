@@ -9,31 +9,35 @@ import { Cx } from "./cx";
 import { MediaUrl } from "./display";
 import { useToast } from "./toast";
 
-export function useUpload() {
+export function useUpload(IsInline = false) {
 	const T = useT();
 	const ShowToast = useToast();
 	const [Pending, SetPending] = useState(0);
+	const [Problems, SetProblems] = useState<string[]>([]);
 	const Upload = async (Files: File[]) => {
 		const Ids: string[] = [];
 		SetPending(Files.length);
+		SetProblems([]);
 		for (const Item of Files) {
 			const Body = new FormData();
 			Body.set("file", Item);
 			const Outcome = await fetch("/api/media", { method: "POST", body: Body }).then((Response) => Response.json()).catch(() => ({ Ok: false, Error: T("Could not upload the image. Check your connection and try again.") }));
 			if (Outcome.Ok) Ids.push(Outcome.Data.Id);
-			else ShowToast(Outcome.Error, { Kind: "error" });
+			else if (IsInline) SetProblems((Known) => [...Known, `${Item.name}: ${Outcome.Error}`]);
+			else ShowToast(`${Item.name}: ${Outcome.Error}`, { Kind: "error" });
 			SetPending((Count) => Count - 1);
 		}
 		SetPending(0);
 		return Ids;
 	};
-	return { Upload, Pending };
+	return { Upload, Pending, Problems };
 }
 
 export function ImagePicker(Props: { Label: string; Value: string[]; OnChange: (Next: string[]) => void; Limit: number; Hint?: string }) {
 	const T = useT();
 	const Id = useId();
-	const { Upload, Pending } = useUpload();
+	const { Upload, Pending, Problems } = useUpload(true);
+	const ShowToast = useToast();
 	const Room = Props.Limit - Props.Value.length;
 	return (
 		<fieldset>
@@ -52,7 +56,9 @@ export function ImagePicker(Props: { Label: string; Value: string[]; OnChange: (
 							<ImagePlus className="size-5" aria-hidden />
 							{T("Add photo")}
 							<input id={Id} type="file" accept="image/*" multiple={Props.Limit > 1} className="sr-only" onChange={async (Event) => {
-								const Files = [...(Event.target.files ?? [])].slice(0, Room);
+								const Chosen = [...(Event.target.files ?? [])];
+								const Files = Chosen.slice(0, Room);
+								if (Chosen.length > Room) ShowToast(T.Count(Chosen.length - Room, "{n} photo was left out. There is room for {total} in all.", "{n} photos were left out. There is room for {total} in all.", { total: Props.Limit }), { Kind: "error" });
 								Event.target.value = "";
 								const Added = await Upload(Files);
 								if (Added.length > 0) Props.OnChange([...Props.Value, ...Added]);
@@ -61,6 +67,7 @@ export function ImagePicker(Props: { Label: string; Value: string[]; OnChange: (
 					</li>
 				)}
 			</ul>
+			{Problems.length > 0 && <ul role="alert" className="mt-1.5 text-sm text-danger">{Problems.map((Item) => <li key={Item} className="wrap-anywhere">{Item}</li>)}</ul>}
 			{Props.Hint && <p className="mt-1.5 text-sm text-muted">{Props.Hint}</p>}
 		</fieldset>
 	);

@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import { Db, Tables } from "@/server/db";
 import { LoadViewer } from "@/server/session";
+import { ReadThread, SendMessage, StartConversation } from "@/server/services/messages";
+import { CreateReport } from "@/server/services/moderation";
 import { ListPriorityUserIds, CreateTicket, ListMyTickets } from "@/server/services/support";
 import { GetProfile, ListIgnored, ListMorePosts, SetBlock, SetFollow, SetMute, UpdatePrivacy, UpdateProfile } from "@/server/services/profiles";
 
@@ -12,6 +14,57 @@ async function Neighbors() {
 	const Community = await MakeCommunity({ Name: "Lipová 12" });
 	return { Community, Lucia: await MakeMember(Community.Id), Martin: await MakeMember(Community.Id, "member", { VerifiedAt: new Date() }) };
 }
+
+describe("messages from the profile", () => {
+	it("follows the setting for people without a shared community", async () => {
+		const [Stranger, Person] = [await MakeUser(), await MakeUser()];
+		const See = async (Choice: "everyone" | "neighbors" | "nobody") => {
+			await UpdatePrivacy(Person, { AllowMessages: Choice });
+			const Seen = await GetProfile(Stranger, Person.Id);
+			return [Seen.IsMinimal, Seen.CanMessage, Seen.IsRequest];
+		};
+		expect(await See("everyone")).toEqual([true, true, false]);
+		expect(await See("neighbors")).toEqual([true, true, true]);
+		expect(await See("nobody")).toEqual([true, false, true]);
+	});
+
+	it("leads to the conversation with someone you blocked", async () => {
+		const { Lucia, Martin } = await Neighbors();
+		const { ConversationId } = await StartConversation(Martin, { UserId: Lucia.Id, Body: "I know where you live" });
+		await SetBlock(Lucia, Martin.Id, true);
+		expect((await ListIgnored(Lucia)).Blocked).toMatchObject([{ Id: Martin.Id, ConversationId }]);
+		expect(await GetProfile(Lucia, Martin.Id)).toMatchObject({ IsBlocked: true, CanMessage: false, ConversationId });
+	});
+
+	it("attaches only the chosen messages of the reported person", async () => {
+		const { Lucia, Martin } = await Neighbors();
+		const { ConversationId } = await StartConversation(Martin, { UserId: Lucia.Id, Body: "I know where you live" });
+		await SendMessage(Martin, { ConversationId, Id: crypto.randomUUID(), Body: "Private detail" });
+		await SendMessage(Lucia, { ConversationId, Id: crypto.randomUUID(), Body: "My answer" });
+		const Items = (await ReadThread(Lucia, ConversationId)).Messages;
+		const Pick = (Body: string) => Items.find((Item) => Item.Body === Body)!.Id;
+		const Send = (Actor: typeof Lucia, UserId: string, MessageIds: string[]) => CreateReport(Actor, { Target: { UserId }, Reason: "harassment", MessageIds });
+		await expect(Send(await MakeUser(), Martin.Id, [Pick("I know where you live")])).rejects.toMatchObject({ Code: "not_found" });
+		await expect(Send(Lucia, Martin.Id, [Pick("My answer")])).rejects.toMatchObject({ Code: "not_found" });
+		const { Id } = await Send(Lucia, Martin.Id, [Pick("I know where you live"), Pick("My answer")]);
+		const [Report] = await Db.select().from(Tables.Reports).where(eq(Tables.Reports.Id, Id));
+		expect(Report).toMatchObject({ CommunityId: null, TargetUserId: Martin.Id });
+		expect(Report!.Snapshot.Body).toContain("I know where you live");
+		expect(Report!.Snapshot.Body).not.toMatch(/Private detail|My answer/);
+	});
+});
+
+describe("your own content after leaving", () => {
+	it("stays on your profile for you", async () => {
+		const { Community, Lucia, Martin } = await Neighbors();
+		await MakePost(Martin, Community.Id, { Body: "Old post" });
+		await Db.delete(Tables.Memberships).where(eq(Tables.Memberships.UserId, Martin.Id));
+		const Mine = await GetProfile(Martin, Martin.Id);
+		if (Mine.IsMinimal) throw new Error("expected a full profile");
+		expect(Mine.Posts?.Rows.map((Row) => Row.Body)).toEqual(["Old post"]);
+		expect((await GetProfile(Lucia, Martin.Id)).IsMinimal).toBe(true);
+	});
+});
 
 describe("profile visibility", () => {
 	it("shows a full profile to people who share a community", async () => {
@@ -32,7 +85,7 @@ describe("profile visibility", () => {
 		for (const Person of [await MakeUser(), await MakeMember(Community.Id, "member", { Status: "pending" }), await MakeMember(Community.Id, "member", { Status: "banned" })]) {
 			const Seen = await GetProfile(Person, Martin.Id);
 			expect(Seen.IsMinimal).toBe(true);
-			expect(Object.keys(Seen).sort()).toEqual(["Id", "Image", "IsBlocked", "IsFollowing", "IsMinimal", "IsMuted", "IsSelf", "Name"]);
+			expect(Object.keys(Seen).sort()).toEqual(["CanMessage", "ConversationId", "Id", "Image", "IsBlocked", "IsFollowing", "IsMinimal", "IsMuted", "IsRequest", "IsSelf", "Name"]);
 			await expect(SetFollow(Person, Martin.Id, true)).rejects.toMatchObject({ Code: "forbidden" });
 		}
 	});

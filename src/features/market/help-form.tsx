@@ -52,14 +52,12 @@ export function HelpForm(Props: { Communities: { Id: string; Name: string }[]; C
 				</div>
 			)}
 			<Field Label={IsOffer ? T("What can you help with?") : T("What do you need a hand with?")} Error={ErrorFor("Title")}><Input name="Title" maxLength={100} defaultValue={Start?.Title} placeholder={IsOffer ? T("Math homework for grades 5 to 9") : T("Carrying a wardrobe to the second floor")} /></Field>
-			<div>
-				<p className="mb-2 text-sm font-medium">{T("What kind of help?")}</p>
+			<Field Label={T("What kind of help?")} Error={ErrorFor("Category") && T("Choose a category.")}>
 				<Choices Label={T("What kind of help?")} Selected={Category} OnChange={SetCategory} Options={Object.entries(HelpCategories).map(([Value, Label]) => {
 					const Icon = HelpIcons[Value as keyof typeof HelpCategories];
 					return { Value, Label: T(Label), Icon: <Icon aria-hidden /> };
 				})} />
-				{ErrorFor("Category") && <p role="alert" className="mt-1.5 text-sm text-danger">{T("Choose a category.")}</p>}
-			</div>
+			</Field>
 			<Field Label={T("A few more words")} IsOptional={T("optional")} Error={ErrorFor("Description")}><Textarea name="Description" maxLength={3000} defaultValue={Start?.Description} placeholder={IsOffer ? T("How you can help and who it suits") : T("How long it might take, how many people, anything to bring")} /></Field>
 			<div className="grid gap-4 sm:grid-cols-2">
 				<Field Label={T("When")} IsOptional={T("optional")} Error={ErrorFor("Timing")}><Input name="Timing" maxLength={80} defaultValue={Start?.Timing} placeholder={T("Saturday morning, or any evening")} /></Field>

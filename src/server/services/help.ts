@@ -38,7 +38,10 @@ const Filter = z.object({
 	Page: z.number().int().min(1).max(200).catch(1).default(1),
 });
 
-const ResponseCount = sql<number>`(select count(*)::int from help_responses r where r.help_request_id = ${HelpRequests.Id} and r.withdrawn_at is null)`;
+function CountResponses(Actor: Viewer) {
+	return sql<number>`(select count(*)::int from help_responses r where r.help_request_id = ${HelpRequests.Id} and r.withdrawn_at is null and ${NotBlocked(Actor.Id, sql`r.user_id`)})`;
+}
+
 const Fields = {
 	Id: HelpRequests.Id,
 	Direction: HelpRequests.Direction,
@@ -56,7 +59,6 @@ const Fields = {
 	AuthorImage: user.image,
 	CommunityId: HelpRequests.CommunityId,
 	CommunityName: Communities.Name,
-	ResponseCount,
 };
 
 function Readable(Actor: Viewer) {
@@ -68,7 +70,7 @@ export type HelpCard = Awaited<ReturnType<typeof ListHelp>>["Items"][number];
 export async function ListHelp(Actor: Viewer, Raw: z.input<typeof Filter>) {
 	const Query = Filter.parse(Raw);
 	if (Query.CommunityIds.length === 0) return { Items: [], HasMore: false };
-	const Rows = await Db.select(Fields)
+	const Rows = await Db.select({ ...Fields, ResponseCount: CountResponses(Actor) })
 		.from(HelpRequests)
 		.innerJoin(Posts, eq(Posts.HelpRequestId, HelpRequests.Id))
 		.innerJoin(user, eq(user.id, HelpRequests.AuthorId))
@@ -90,7 +92,7 @@ export async function ListHelp(Actor: Viewer, Raw: z.input<typeof Filter>) {
 }
 
 export async function ListMyHelp(Actor: Viewer) {
-	const Rows = await Db.select({ ...Fields, HelperId: HelpRequests.HelperId })
+	const Rows = await Db.select({ ...Fields, ResponseCount: CountResponses(Actor), HelperId: HelpRequests.HelperId })
 		.from(HelpRequests)
 		.innerJoin(Posts, eq(Posts.HelpRequestId, HelpRequests.Id))
 		.innerJoin(user, eq(user.id, HelpRequests.AuthorId))
@@ -120,7 +122,7 @@ export async function ListThanks(Actor: Viewer, CommunityIds: string[]) {
 
 export async function GetHelp(Actor: Viewer, RawId: string) {
 	const Id = ParseId(RawId);
-	const [Row] = await Db.select({ ...Fields, ThanksNote: HelpRequests.ThanksNote, HelperId: HelpRequests.HelperId, HelperName: Helper.name, HelperImage: Helper.image, PostId: Posts.Id, IsAuthorVerified: sql<boolean>`exists (select 1 from memberships v where v.community_id = ${HelpRequests.CommunityId} and v.user_id = ${HelpRequests.AuthorId} and v.verified_at is not null)` })
+	const [Row] = await Db.select({ ...Fields, ResponseCount: CountResponses(Actor), ThanksNote: HelpRequests.ThanksNote, HelperId: HelpRequests.HelperId, HelperName: Helper.name, HelperImage: Helper.image, PostId: Posts.Id, IsAuthorVerified: sql<boolean>`exists (select 1 from memberships v where v.community_id = ${HelpRequests.CommunityId} and v.user_id = ${HelpRequests.AuthorId} and v.verified_at is not null)` })
 		.from(HelpRequests)
 		.innerJoin(Posts, eq(Posts.HelpRequestId, HelpRequests.Id))
 		.innerJoin(user, eq(user.id, HelpRequests.AuthorId))

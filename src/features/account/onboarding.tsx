@@ -9,7 +9,8 @@ import { Interests } from "@/lib/catalog";
 import type { PlaceOption } from "@/server/services/places";
 import { Button } from "@/ui/button";
 import { Cx } from "@/ui/cx";
-import { Avatar } from "@/ui/display";
+import { Dialog } from "@/ui/dialog";
+import { Avatar, Notice } from "@/ui/display";
 import { Checkbox, Field, Input, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
@@ -26,27 +27,28 @@ type Step = "welcome" | "place" | "communities" | "profile" | "interests";
 
 function useSteps(Next: string) {
 	const Router = useRouter();
-	const Href = (Target: Step) => `${WithNext("/onboarding", Next)}${Next === "/home" ? "?" : "&"}step=${Target}`;
-	return { GoTo: (Target: Step) => { Router.push(Href(Target)); }, Finish: (Target: string) => location.assign(Target) };
+	const Href = (Target: Step, To: string) => `${WithNext("/onboarding", To)}${To === "/home" ? "?" : "&"}step=${Target}`;
+	return { GoTo: (Target: Step, To = Next) => { Router.push(Href(Target, To)); }, Finish: (Target: string) => location.assign(Target) };
 }
 
 function Bar(Props: { children: ReactNode }) {
 	return <div className="sticky bottom-0 z-20 -mx-5 mt-10 flex flex-wrap items-center gap-2 border-t border-line bg-canvas px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:static sm:mx-0 sm:border-0 sm:px-0 sm:py-0">{Props.children}</div>;
 }
 
-export function WelcomeStep(Props: { Next: string; NeedsTerms: boolean }) {
+export function WelcomeStep(Props: { Next: string; NeedsTerms: boolean; Invited: { Name: string; NeedsApproval: boolean } | null; IsConfirmed: boolean }) {
 	const T = useT();
 	const { GoTo } = useSteps(Props.Next);
 	const { Run, IsWorking, Failure } = useAction();
 	const Submit = async (Event: FormEvent<HTMLFormElement>) => {
 		Event.preventDefault();
 		const Values = new FormData(Event.currentTarget);
-		const Outcome = await Run(() => StartOnboarding(Props.NeedsTerms ? { IsAdult: Values.has("adult"), HasAccepted: Values.has("terms") } : null), { IsInline: true });
-		if (Outcome.Ok) GoTo("place");
+		const Outcome = await Run(() => StartOnboarding(Props.NeedsTerms ? { IsAdult: Values.has("adult"), HasAccepted: Values.has("terms") } : null, Props.Next), { IsInline: true });
+		if (Outcome.Ok) GoTo("place", Outcome.Data.Next);
 	};
 	const Legal = (Label: string, Href: string) => <a href={Href} target="_blank" className="font-medium text-brand-ink underline underline-offset-2">{Label}</a>;
 	return (
 		<form method="post" onSubmit={Submit}>
+			{Props.Invited && <Notice Tone="brand" className="mb-6" Title={T("You are joining {name}", { name: Props.Invited.Name })}>{!Props.IsConfirmed ? T("We keep your invitation. You join as soon as your email is confirmed.") : Props.Invited.NeedsApproval ? T("We ask the administrators for you as soon as you continue.") : T("You are in as soon as you continue. You do not need the code again.")}</Notice>}
 			<dl className="divide-y divide-line border-y border-line">
 				{[
 					[T("Your name, not your address"), T("Neighbors see the name and photo you choose. Never your email or where exactly you live.")],
@@ -85,18 +87,23 @@ export function PlaceStep(Props: { Next: string; Place: PlaceOption | null }) {
 
 type Nearby = { Id: string; Name: string; Kind: keyof typeof KindIcons; Privacy: string; Description: string; LogoId: string | null; PlaceName: string; Members: number; Status: "active" | "pending" | "banned" | null };
 
-export function CommunitiesStep(Props: { Next: string; PlaceName: string | null; Nearby: Nearby[]; Mine: { Id: string; Name: string; IsPending: boolean }[]; Code: string }) {
+export function CommunitiesStep(Props: { Next: string; PlaceName: string | null; Nearby: Nearby[]; Mine: { Id: string; Name: string; IsPending: boolean; AwaitsEmail: boolean }[]; Code: string }) {
 	const T = useT();
 	const { GoTo } = useSteps(Props.Next);
-	const { Run, IsWorking } = useAction();
+	const { Run, IsWorking, Failure } = useAction();
 	const [Joining, SetJoining] = useState<string | null>(null);
 	const [Code, SetCode] = useState(Props.Code);
 	const [CodeError, SetCodeError] = useState<string | null>(null);
+	const [Asking, SetAsking] = useState<Nearby | null>(null);
+	const [Note, SetNote] = useState("");
 	const Others = Props.Nearby.filter((Row) => Row.Status === null);
 	const Join = async (Row: Nearby) => {
 		SetJoining(Row.Id);
-		await Run(() => JoinNearby(Row.Id), { Success: Row.Privacy === "public" ? T("You joined {name}", { name: Row.Name }) : T("Request sent to {name}", { name: Row.Name }) });
+		const Outcome = await Run(() => JoinNearby(Row.Id, Note), { IsInline: Row.Privacy !== "public", Success: Row.Privacy === "public" ? T("You joined {name}", { name: Row.Name }) : T("Request sent to {name}", { name: Row.Name }) });
 		SetJoining(null);
+		if (!Outcome.Ok) return;
+		SetAsking(null);
+		SetNote("");
 	};
 	return (
 		<>
@@ -106,7 +113,7 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 						<li key={Row.Id} className="flex min-h-12 items-center gap-3 py-2">
 							{Row.IsPending ? <Clock className="size-[18px] shrink-0 text-amber" aria-hidden /> : <Check className="size-[18px] shrink-0 text-brand" aria-hidden />}
 							<span className="min-w-0 flex-1 truncate font-medium">{Row.Name}</span>
-							<span className="text-sm text-muted">{Row.IsPending ? T("Waiting for approval") : T("You are in")}</span>
+							<span className="text-sm text-muted">{Row.AwaitsEmail ? T("Confirm your email to get in") : Row.IsPending ? T("Waiting for approval") : T("You are in")}</span>
 						</li>
 					))}
 				</ul>
@@ -139,7 +146,7 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 										{Row.Description && <p className="line-clamp-2 text-sm text-muted">{Row.Description}</p>}
 										<p className="mt-0.5 text-sm text-muted">{T.Count(Row.Members, "{n} member", "{n} members")}</p>
 									</div>
-									<Button aria-label={Row.Privacy === "public" ? T("Join {name}", { name: Row.Name }) : T("Ask to join {name}", { name: Row.Name })} IsLoading={Joining === Row.Id} disabled={Joining !== null} onClick={() => Join(Row)}>{Row.Privacy === "public" ? T("Join") : T("Ask to join")}</Button>
+									<Button aria-label={Row.Privacy === "public" ? T("Join {name}", { name: Row.Name }) : T("Ask to join {name}", { name: Row.Name })} IsLoading={Joining === Row.Id} disabled={Joining !== null} onClick={() => (Row.Privacy === "public" ? Join(Row) : SetAsking(Row))}>{Row.Privacy === "public" ? T("Join") : T("Ask to join")}</Button>
 								</li>
 							);
 						})}
@@ -151,6 +158,17 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 					<p className="mt-1 text-muted">{Props.PlaceName ? T("You could be the first. Start with your building or street, it takes two minutes and it is free.") : T("Go back a step and choose a place, or use an invitation code.")}</p>
 				</section>
 			)}
+			<Dialog
+				IsOpen={Asking !== null}
+				OnClose={() => SetAsking(null)}
+				Title={T("Ask to join {name}", { name: Asking?.Name ?? "" })}
+				Description={T("An administrator will look at your request.")}
+				Footer={<><Button onClick={() => SetAsking(null)}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={() => Asking && Join(Asking)}>{T("Send request")}</Button></>}
+			>
+				<Field Label={T("Note for the administrator")} IsOptional={T("optional")} Hint={Asking?.Kind === "building" ? T("For example your floor or flat number. Only administrators see it, and it is deleted once they decide.") : T("Only administrators see it, and it is deleted once they decide.")} Error={Asking ? Failure?.Error : null}>
+					<Textarea value={Note} maxLength={300} onChange={(Event) => SetNote(Event.target.value)} />
+				</Field>
+			</Dialog>
 			<Bar>
 				<Button Kind="primary" Size="lg" onClick={async () => (await Run(() => SkipTo("profile"))).Ok && GoTo("profile")} className="max-sm:flex-1">{T("Continue")}</Button>
 				<p className="text-sm text-muted max-sm:w-full max-sm:text-center">{T("You can start a community of your own after the last step.")}</p>
@@ -161,7 +179,7 @@ export function CommunitiesStep(Props: { Next: string; PlaceName: string | null;
 
 function CodeInput(Props: { Value: string; OnChange: (Value: string) => void }) {
 	const T = useT();
-	return <Input value={Props.Value} onChange={(Event) => Props.OnChange(Event.target.value.toUpperCase())} placeholder={T("For example LIPOVA12")} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={60} className="h-11 font-mono tracking-wide" />;
+	return <Input value={Props.Value} onChange={(Event) => Props.OnChange(Event.target.value.toUpperCase())} placeholder={T("For example AB10 CD01")} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={60} className="h-11 font-mono tracking-wide" />;
 }
 
 export function ProfileStep(Props: { Next: string; Name: string; Bio: string; PhotoId: string | null }) {

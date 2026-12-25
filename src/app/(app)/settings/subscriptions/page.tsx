@@ -41,6 +41,7 @@ export default async function SubscriptionsPage() {
 				</ul>
 			)}
 			{Rows.length === 0 && Free.length === 0 && <Empty Icon={<ReceiptText />} Title={T("Nothing to pay for")} Text={T("When you run a community or a business, its plan and invoices are here.")} Action={<LinkButton href="/pricing">{T("See plans")}</LinkButton>} />}
+			{Rows.length > 0 && <p className="mt-4 text-sm text-muted">{T("Charged by mistake, or missing an invoice?")} <Link href="/support?topic=billing" className="font-medium text-brand-ink underline underline-offset-2">{T("Write to us about a payment")}</Link></p>}
 			{Free.length > 0 && (
 				<section className={Rows.length > 0 ? "mt-9" : undefined}>
 					<h2 className="text-lg">{T("On the free plan")}</h2>

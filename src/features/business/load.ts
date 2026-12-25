@@ -21,7 +21,7 @@ export async function LoadProfile(Slug: string, Viewer: Viewer | null, ReviewPag
 		Viewer ? IsBusinessSaved(Viewer, Business.Id) : false,
 		Viewer && !Business.OwnerId ? GetMyClaim(Viewer, Business.Id) : null,
 	]);
-	return { Business, Viewer, T, Reviews, Page, Ratings, Mine, WhyNot: WhyNot && T(WhyNot.message), IsSaved, ClaimStatus: Claim?.Status ?? null };
+	return { Business, Viewer, T, Reviews, Page, Ratings, Mine, WhyNot: WhyNot && T(WhyNot.message, WhyNot.Params), IsSaved, ClaimStatus: Claim?.Status ?? null };
 }
 
 export async function LoadOwned(Params: Promise<{ Slug: string }>) {

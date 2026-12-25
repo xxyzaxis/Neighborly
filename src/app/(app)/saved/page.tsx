@@ -1,26 +1,28 @@
-import { Bookmark, CalendarDays, Star, Store, Tag } from "lucide-react";
+import { Bookmark, CalendarDays, Star, Store } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { DateBlock } from "@/features/feed/attachment";
+import { DateBlock, ListingThumb } from "@/features/feed/attachment";
+import { PriceLabel } from "@/features/feed/price";
 import { SaveButton } from "@/features/feed/save-button";
 import { PostHref, type PostView, type SaveTarget } from "@/features/feed/types";
-import { BusinessCategories, ListingStatuses, ListingTypes, PostCategories } from "@/lib/catalog";
+import { BusinessCategories, ListingStatuses, PostCategories } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
-import { ListSaved } from "@/server/services/saved";
+import { ListLeftBehind, ListSaved } from "@/server/services/saved";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
-import { Avatar, Badge, Empty, PageHeader, Picture } from "@/ui/display";
-import { FormatDate, FormatPrice } from "@/ui/time";
+import { Avatar, Badge, Empty, PageHeader } from "@/ui/display";
+import { FormatDate } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
-	return { title: (await GetT())("My Neighborhood") };
+	return { title: (await GetT())("Saved") };
 }
 
 export default async function SavedPage() {
 	const Viewer = await RequirePageViewer();
-	const [T, Saved] = await Promise.all([GetT(), ListSaved(Viewer)]);
+	const [T, Saved, Left] = await Promise.all([GetT(), ListSaved(Viewer), ListLeftBehind(Viewer)]);
+	const LeftTotal = Left.Posts.length + Left.Comments.length;
 	const Coming = Saved.Events.filter((Item) => !Item.IsPast);
 	const Past = Saved.Events.filter((Item) => Item.IsPast);
 	const Total = Saved.Events.length + Saved.Listings.length + Saved.Businesses.length + Saved.Posts.length + Saved.Following.length;
@@ -28,8 +30,8 @@ export default async function SavedPage() {
 		<Row key={Item.Id} Href={PostHref(Item)} Title={Item.Title || Item.Attachment?.Kind !== "poll" && Item.Attachment?.Title || Item.Body.slice(0, 90)} Facts={[T(PostCategories[Item.Category]), Item.IsOfficial ? Item.Community.Name : Item.Author?.Name, T.Count(Item.CommentCount, "{n} comment", "{n} comments")]} Target={IsSaved ? { PostId: Item.Id } : undefined} />
 	);
 	return (
-		<div className="mx-auto max-w-3xl">
-			<PageHeader Title={T("My Neighborhood")} Description={T("The places, dates, and conversations you want to keep. Only you see this page.")} />
+		<div className="max-w-3xl">
+			<PageHeader Title={T("Saved")} Description={T("The places, dates, and conversations you want to keep. Only you see this page.")} />
 			{Total === 0 ? (
 				<Empty Icon={<Bookmark />} Title={T("Nothing saved yet")} Text={T("Use the bookmark on a post, an event, a listing, or a business, and it waits for you here.")} Action={<><LinkButton Kind="primary" href="/home">{T("Look at recent posts")}</LinkButton><LinkButton href="/directory">{T("Browse local businesses")}</LinkButton></>} />
 			) : (
@@ -46,7 +48,7 @@ export default async function SavedPage() {
 					)}
 					{Saved.Listings.length > 0 && (
 						<Group Title={T("From the marketplace")}>
-							{Saved.Listings.map((Item) => <Row key={Item.Id} Href={`/market/${Item.Id}`} Lead={Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={160} className="size-12 rounded-md bg-sunken object-cover" /> : <Icon><Tag /></Icon>} Title={Item.Title} Facts={[Item.Type === "sale" && Item.PriceCents !== null ? FormatPrice(Item.PriceCents, T.Language, Item.Currency) : T(ListingTypes[Item.Type])]} State={Item.Status !== "available" && <Badge>{T(ListingStatuses[Item.Status])}</Badge>} Target={{ ListingId: Item.Id }} />)}
+							{Saved.Listings.map((Item) => <Row key={Item.Id} Href={`/market/${Item.Id}`} Lead={<ListingThumb MediaId={Item.MediaId} Category={Item.Category} className="size-12" />} Title={Item.Title} Facts={[PriceLabel(T, Item)]} State={Item.Status !== "available" && <Badge>{T(ListingStatuses[Item.Status])}</Badge>} Target={{ ListingId: Item.Id }} />)}
 						</Group>
 					)}
 					{Saved.Posts.length > 0 && <Group Title={T("Posts to come back to")}>{Saved.Posts.map((Item) => PostRow(Item, true))}</Group>}
@@ -54,6 +56,7 @@ export default async function SavedPage() {
 					{Past.length > 0 && <Group Title={T("Past events")}>{Past.map((Item) => <Row key={Item.Id} Href={`/events/${Item.Id}`} Lead={<Icon><CalendarDays /></Icon>} Title={Item.Title} Facts={[FormatDate(Item.StartsAt, T.Language), Item.Venue]} Target={{ EventId: Item.Id }} />)}</Group>}
 				</div>
 			)}
+			{LeftTotal > 0 && <p className="mt-9 border-t border-line pt-4 text-sm text-muted">{T("Something you wrote is still in a community you left.")} <Link href="/p/left" className="font-medium text-brand-ink hover:underline">{T("See and delete it")}</Link></p>}
 		</div>
 	);
 }

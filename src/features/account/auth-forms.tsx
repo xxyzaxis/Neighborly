@@ -110,14 +110,18 @@ export function LoginForm(Props: { Next: string; Socials: Socials; HasFailed: bo
 	);
 }
 
-export function RegisterForm(Props: { Next: string; Socials: Socials }) {
+export function RegisterForm(Props: { Next: string; Socials: Socials; Invited: { Name: string; NeedsApproval: boolean } | null }) {
 	const T = useT();
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
 	const [Done, SetDone] = useState<{ Email: string; DemoLink: string | null } | null>(null);
+	const [Draft, SetDraft] = useState<{ Name: string; Email: string } | null>(null);
+	const [Password, SetPassword] = useState("");
 	const Submit = async (Event: FormEvent<HTMLFormElement>) => {
 		Event.preventDefault();
 		const Values = new FormData(Event.currentTarget);
-		const Outcome = await Run(() => Register({ Name: String(Values.get("name")), Email: String(Values.get("email")), Password: String(Values.get("password")), IsAdult: Values.has("adult"), HasAccepted: Values.has("terms"), Next: Props.Next }), { IsInline: true });
+		const Typed = { Name: String(Values.get("name")), Email: String(Values.get("email")) };
+		SetDraft(Typed);
+		const Outcome = await Run(() => Register({ ...Typed, Password, IsAdult: Values.has("adult"), HasAccepted: Values.has("terms"), Next: Props.Next }), { IsInline: true });
 		if (!Outcome.Ok) return;
 		SetDone(Outcome.Data);
 		scrollTo(0, 0);
@@ -149,15 +153,15 @@ export function RegisterForm(Props: { Next: string; Socials: Socials }) {
 		<>
 			<h1 className="text-3xl">{T("Create an account")}</h1>
 			<p className="mt-2 mb-7 text-muted">{T("Already have one?")} <Link href={WithNext("/login", Props.Next)} className="font-medium text-brand-ink underline underline-offset-2">{T("Sign in")}</Link></p>
-			{Props.Next.startsWith("/join/") && <Notice Tone="brand" className="mb-5">{T("We keep your invitation ready. You can use it right after signing up.")}</Notice>}
+			{Props.Invited && <Notice Tone="brand" className="mb-5" Title={T("You are joining {name}", { name: Props.Invited.Name })}>{T("We keep your invitation. You join as soon as your email is confirmed.")}</Notice>}
 			<SocialButtons Socials={Props.Socials} Next={Props.Next} />
 			<form method="post" onSubmit={Submit} className="space-y-4">
-				<Field Label={T("Your name")} Hint={T("The name your neighbors know you by.")} Error={ErrorFor("Name")}><Input name="name" autoComplete="name" required maxLength={60} /></Field>
-				<Field Label={T("Email")} Hint={T("Never shown to other people.")} Error={ErrorFor("Email")}><Input name="email" type="email" inputMode="email" autoComplete="username" required maxLength={254} /></Field>
-				<Field Label={T("Password")} Hint={T("At least 10 characters. A few random words work well.")} Error={ErrorFor("Password")}><PasswordInput Name="password" IsNew /></Field>
+				<Field Label={T("Your name")} Hint={T("The name your neighbors know you by.")} Error={ErrorFor("Name")}><Input name="name" autoComplete="name" required maxLength={60} defaultValue={Draft?.Name} /></Field>
+				<Field Label={T("Email")} Hint={T("Never shown to other people.")} Error={ErrorFor("Email")}><Input name="email" type="email" inputMode="email" autoComplete="username" required maxLength={254} defaultValue={Draft?.Email} autoFocus={Draft !== null} onFocus={(Event) => Draft && Event.target.select()} /></Field>
+				<Field Label={T("Password")} Hint={T("At least 10 characters. A few random words work well.")} Error={ErrorFor("Password")}><PasswordInput Name="password" IsNew Value={Password} OnChange={SetPassword} /></Field>
 				<div className="space-y-1 pt-1">
-					<Checkbox name="adult" required aria-invalid={Boolean(ErrorFor("IsAdult"))} Label={T("I am 18 or older")} />
-					<Checkbox name="terms" required aria-invalid={Boolean(ErrorFor("HasAccepted"))} Label={<TermsLabel Links={[Legal(T("terms"), "/terms"), Legal(T("community guidelines"), "/guidelines")]} />} />
+					<Checkbox name="adult" required defaultChecked={Draft !== null} aria-invalid={Boolean(ErrorFor("IsAdult"))} Label={T("I am 18 or older")} />
+					<Checkbox name="terms" required defaultChecked={Draft !== null} aria-invalid={Boolean(ErrorFor("HasAccepted"))} Label={<TermsLabel Links={[Legal(T("terms"), "/terms"), Legal(T("community guidelines"), "/guidelines")]} />} />
 				</div>
 				<p className="text-sm text-muted">{T("How we handle your data is in the")} {Legal(T("privacy policy"), "/privacy")}.</p>
 				<FormError Text={General ?? ErrorFor("IsAdult") ?? ErrorFor("HasAccepted")} />

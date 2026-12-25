@@ -73,3 +73,8 @@ export function SplitText(Text: string, Mentions: { Name: string; Id: string }[]
 	Push(Text.length);
 	return Pieces;
 }
+
+export function LangOf(Text: string, Language: "en" | "sk") {
+	const Found = DetectLanguage(Text, Language);
+	return Found === Language ? undefined : Found;
+}

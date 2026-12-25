@@ -40,7 +40,7 @@ export default async function EscalationsPage(Props: { searchParams: Search }) {
 								<div className="min-w-0">
 									<blockquote className="border-l-2 border-line-strong/50 pl-4">
 										{Case.Snapshot.Title && <p className="font-medium">{Case.Snapshot.Title}</p>}
-										<p className="line-clamp-6 break-words whitespace-pre-line">{Case.Snapshot.Body || (!Case.Snapshot.Title && T("No text"))}</p>
+										<p className="max-h-72 overflow-y-auto break-words whitespace-pre-line">{Case.Snapshot.Body || (!Case.Snapshot.Title && T("No text"))}</p>
 									</blockquote>
 									{Case.IsChanged && <p className="mt-2 text-sm text-clay">{T("The text was changed after it was reported. This is the reported version.")}</p>}
 									<ul className="mt-3 space-y-1.5 text-sm">

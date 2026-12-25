@@ -9,6 +9,7 @@ import { AppError } from "@/server/errors";
 import { RateLimit } from "@/server/ratelimit";
 import { AcceptTerms, ChangePassword, DeleteAccount, FinishOnboarding, PrepareEmailChange, RemoveConnection, RevokeOtherSessions, RevokeSession } from "@/server/services/account";
 import { JoinCommunity } from "@/server/services/communities";
+import { FollowIntent } from "@/server/services/intent";
 import { AcceptInvitation } from "@/server/services/invitations";
 import { FindNearestPlace, SearchPlaces, SetPlace } from "@/server/services/places";
 import { ListMorePosts, SetBlock, SetFollow, SetMute, UpdatePrivacy, UpdateProfile } from "@/server/services/profiles";
@@ -16,6 +17,7 @@ import { CreateTicket } from "@/server/services/support";
 import { GetViewer, RequireViewer } from "@/server/session";
 
 import { ClientAddress } from "./address";
+import { SafeNext } from "./next";
 
 async function CurrentSessionId() {
 	const Current = await Auth.api.getSession({ headers: await headers() });
@@ -46,11 +48,14 @@ export async function SavePlace(PlaceId: string | null) {
 	});
 }
 
-export async function StartOnboarding(Input: { IsAdult: boolean; HasAccepted: boolean } | null) {
+export async function StartOnboarding(Input: { IsAdult: boolean; HasAccepted: boolean } | null, Next: string) {
 	return RunAction(async () => {
 		const Actor = await RequireViewer();
 		if (Input) await AcceptTerms(Actor, Input);
+		const Following = await FollowIntent(Actor, SafeNext(Next));
 		await Remember("place");
+		revalidatePath("/onboarding");
+		return { Next: Following };
 	});
 }
 
@@ -61,9 +66,9 @@ export async function SkipTo(Step: "communities" | "profile" | "interests") {
 	});
 }
 
-export async function JoinNearby(CommunityId: string) {
+export async function JoinNearby(CommunityId: string, Note = "") {
 	return RunAction(async () => {
-		const Outcome = await JoinCommunity(await RequireViewer(), CommunityId);
+		const Outcome = await JoinCommunity(await RequireViewer(), CommunityId, Note);
 		revalidatePath("/onboarding");
 		return Outcome;
 	});

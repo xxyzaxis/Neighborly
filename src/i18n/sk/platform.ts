@@ -592,4 +592,8 @@ export const Platform: Record<string, string> = {
 	"Processed": "Spracované",
 	"{n} views": "{n} zobrazenie|{n} zobrazenia|{n} zobrazení",
 	"{n} clicks": "{n} kliknutie|{n} kliknutia|{n} kliknutí",
+	"Cover, color, and shortcuts": "Titulná fotka, farba a skratky",
+	"Paid by {organization}": "Platí {organization}",
+	"This community also pays for its own plan. You can cancel that one, the organization covers the same tools.": "Táto komunita platí aj vlastný plán. Môžete ho zrušiť, organizácia pokrýva tie isté nástroje.",
+	"The organization's plan already covers this community. You do not need another one.": "Plán organizácie už túto komunitu pokrýva. Ďalší nepotrebujete.",
 };

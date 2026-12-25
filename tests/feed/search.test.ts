@@ -1,5 +1,7 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { RangeOf } from "@/features/feed/query";
 import { Db, Tables } from "@/server/db";
 import { FindSimilar, SearchEverything, type SearchInput } from "@/server/services/search";
 import type { Viewer } from "@/server/session";
@@ -99,5 +101,65 @@ describe("similar questions", () => {
 		expect((await Ask("Has anyone got a ladder?"))[0]!.Title).toBe("Kto má rebrík?");
 		expect(await Ask("Does anybody play chess on Mondays?")).toEqual([]);
 		await expect(Ask("When is the recycling yard open?", Stranger)).rejects.toMatchObject({ Code: "forbidden" });
+	});
+});
+
+describe("search in the words people use", () => {
+	const Weekend = () => RangeOf("weekend");
+	let Place: typeof Tables.Communities.$inferSelect, Reader: Viewer;
+	const Look = async (Text: string) => (await SearchEverything(Reader, { Text })).Groups;
+	const Names = async (Text: string) => (await Look(Text)).flatMap((Group) => Group.Hits.map((Hit) => Hit.Title));
+	beforeAll(async () => {
+		Place = await MakeCommunity({ Name: "Topoľová 3" });
+		Reader = await MakeMember(Place.Id);
+		const Seller = await MakeMember(Place.Id);
+		await MakePost(Seller, Place.Id, { Title: "No hot water on Tuesday", Body: "The boiler is being replaced between 8:00 and 12:00.", IsOfficial: true, Category: "announcement" });
+		await MakePost(Seller, Place.Id, { Title: "Odstávka teplej vody", Body: "V utorok od 8:00.", IsOfficial: true, Category: "announcement" });
+		await MakePost(Seller, Place.Id, { Title: "Sewing machine advice", Body: "Which one would you buy?" });
+		await MakePost(Seller, Place.Id, { Title: "Vodič autobusu hľadá byt", Body: "Od marca." });
+		const Listing = { CommunityId: Place.Id, SellerId: Seller.Id, Type: "sale" as const, Category: "vehicles", ExpiresAt: Soon(500) };
+		await Db.insert(Tables.Listings).values([{ ...Listing, Title: "Red bike", PriceCents: 9000 }, { ...Listing, Title: "Blue bike", PriceCents: 12050 }, { ...Listing, Title: "Bike with a child seat", PriceCents: 14000 }, { ...Listing, Type: "wanted", Title: "Bike wanted", PriceCents: 5000 }, { ...Listing, Category: "furniture", Title: "Oak shelf", PriceCents: 3000 }]);
+		await Db.insert(Tables.Businesses).values([{ Slug: "gombik", Name: "Detský klub Gombík", Category: "childcare", Description: "Hry a tvorenie" }]);
+		await Db.insert(Tables.Events).values([{ CommunityId: Place.Id, Title: "Playground morning", Category: "kids", StartsAt: new Date(Weekend().Until.getTime() + 36 * 3_600_000), EndsAt: new Date(Weekend().Until.getTime() + 38 * 3_600_000) }, { CommunityId: Place.Id, Title: "Choir", Category: "culture", StartsAt: Soon(24 * 20), EndsAt: Soon(24 * 20 + 1) }]);
+	});
+	afterAll(() => Db.delete(Tables.Businesses).where(eq(Tables.Businesses.Slug, "gombik")));
+	it("finds the water outage in every Slovak word form", async () => {
+		for (const Text of ["teplá voda", "voda", "vodu", "vody", "vodou", "teplej vode", "kedy nepôjde teplá voda?", "kedy nebude teplá voda", "odstávka vody", "when is the hot water off"]) {
+			const Found = await Names(Text);
+			expect(Found, Text).toEqual(expect.arrayContaining(["No hot water on Tuesday", "Odstávka teplej vody"]));
+			expect(Found, Text).not.toContain("Sewing machine advice");
+			expect(Found, Text).not.toContain("Vodič autobusu hľadá byt");
+		}
+	});
+	it("searches category labels in both languages, whatever the interface language", async () => {
+		for (const Text of ["childcare", "babysitter", "nanny", "stráženie detí", "opatrovateľka"]) expect(await Names(Text), Text).toContain("Detský klub Gombík");
+		expect(await Names("nábytok")).toContain("Oak shelf");
+		expect(await Names("furniture")).toContain("Oak shelf");
+		expect(await Names("kultúra")).toContain("Choir");
+		const Hit = (await Look("childcare")).flatMap((Group) => Group.Hits).find((Item) => Item.Title === "Detský klub Gombík");
+		expect(Hit).toMatchObject({ MatchedIn: "topic", IsNear: false });
+	});
+	it("maps kids to events for children, and offers the next date when the weekend is empty", async () => {
+		for (const Text of ["Something for kids this weekend", "niečo pre deti cez víkend"]) {
+			const [Events] = await Look(Text);
+			expect(Events, Text).toMatchObject({ Type: "events", IsLater: true });
+			expect(Events!.Hits.map((Hit) => Hit.Title), Text).toEqual(["Playground morning"]);
+		}
+		for (const Text of ["events for kids", "kids events", "podujatia pre deti"]) expect((await Look(Text))[0], Text).toMatchObject({ Type: "events", IsLater: false });
+		const { From, Until } = Weekend();
+		await Db.insert(Tables.Events).values({ CommunityId: Place.Id, Title: "Puppet theater", Category: "kids", StartsAt: new Date(Until.getTime() - 7_200_000), EndsAt: new Date(Until.getTime() - 3_600_000) });
+		expect(From < Until).toBe(true);
+		const [Events] = await Look("Something for kids this weekend");
+		expect(Events).toMatchObject({ Type: "events", IsLater: false });
+		expect(Events!.Hits.map((Hit) => Hit.Title)).toEqual(["Puppet theater"]);
+	});
+	it("forgives swapped letters and says the spelling was close", async () => {
+		const Outcome = await SearchEverything(Reader, { Text: "bycicle" });
+		expect(Outcome.Groups.flatMap((Group) => Group.Hits.map((Hit) => Hit.Title))).toContain("Red bike");
+		expect(Outcome.IsNear).toBe(true);
+	});
+	it("reads a price limit in both languages", async () => {
+		for (const Text of ["bike under 100 euros", "bike under 100", "bicykel do 100 eur", "bicykel do 100 €", "bike up to €100"]) expect(await Names(Text), Text).toEqual(["Red bike"]);
+		expect(await Names("bike under 130")).toEqual(expect.arrayContaining(["Red bike", "Blue bike"]));
 	});
 });

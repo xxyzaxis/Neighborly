@@ -141,4 +141,45 @@ describe("listings", () => {
 		await expect(GetListing(Seller, "nope")).rejects.toMatchObject({ Code: "not_found" });
 		expect((await LoadViewer(Seller.Id))!.Id).toBe(Seller.Id);
 	});
+
+	it("tells people who saved it once when it is cheaper, reserved, or gone", async () => {
+		const { Id } = await CreateListing(Seller, { ...Desk, CommunityId });
+		const Left = await MakeMember(CommunityId, "member", { Status: "pending" });
+		await Db.insert(Tables.SavedItems).values([{ UserId: Neighbor.Id, ListingId: Id }, { UserId: Left.Id, ListingId: Id }]);
+		await Db.update(Tables.Profiles).set({ Language: "sk" }).where(eq(Tables.Profiles.UserId, Neighbor.Id));
+		const Notes = async (Person: Viewer) => (await Db.select().from(Tables.Notifications).where(eq(Tables.Notifications.UserId, Person.Id)).orderBy(Tables.Notifications.CreatedAt)).map((Row) => [Row.GroupKey!.split(":")[2], Row.Params.price]);
+		const Reprice = (PriceCents: number) => UpdateListing(Seller, Id, { ...Desk, PriceCents });
+		const ReadAll = () => Db.update(Tables.Notifications).set({ ReadAt: new Date() });
+		await Reprice(7000);
+		expect(await Notes(Neighbor)).toEqual([]);
+		await Reprice(5000);
+		expect(await Notes(Neighbor)).toMatchObject([["price", expect.stringContaining("50\u00a0€")]]);
+		await ReadAll();
+		await Reprice(9000);
+		await Reprice(5000);
+		expect(await Notes(Neighbor)).toHaveLength(1);
+		await Reprice(4000);
+		expect(await Notes(Neighbor)).toHaveLength(2);
+		await ReadAll();
+		for (const Status of ["reserved", "available", "reserved", "sold", "available", "sold"]) {
+			await SetListingStatus(Seller, Id, Status);
+			await ReadAll();
+		}
+		expect((await Notes(Neighbor)).map(([Name]) => Name)).toEqual(["price", "price", "reserved", "gone"]);
+		expect(await Notes(Left)).toEqual([]);
+		expect((await Notes(Seller))).toEqual([]);
+	});
+
+	it("keeps your own listing visible and deletable after you leave", async () => {
+		const { Id } = await CreateListing(Seller, { ...Desk, CommunityId });
+		await Db.delete(Tables.Memberships).where(and(eq(Tables.Memberships.UserId, Seller.Id), eq(Tables.Memberships.CommunityId, CommunityId)));
+		expect(await GetListing(Seller, Id)).toMatchObject({ IsMine: true, IsLeft: true });
+		expect((await ListMyListings(Seller)).map((Item) => Item.Id)).toEqual([Id]);
+		await expect(UpdateListing(Seller, Id, Desk)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(SetListingStatus(Seller, Id, "reserved")).rejects.toMatchObject({ Code: "forbidden" });
+		await SetListingStatus(Seller, Id, "sold");
+		await DeleteListing(Seller, Id);
+		expect(await ListMyListings(Seller)).toEqual([]);
+		await expect(GetListing(await MakeUser(), Id)).rejects.toMatchObject({ Code: "not_found" });
+	});
 });

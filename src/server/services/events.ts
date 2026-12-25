@@ -15,7 +15,7 @@ import { Env } from "../env";
 import { AppError } from "../errors";
 import { AttachMedia } from "../media";
 import { Notify } from "../notify";
-import { HasRole, NotBlocked, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
+import { HasRole, NotBlocked, ReachesEntrance, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 import { CreateCompanionPost, UpdateCompanionPost } from "./spine";
@@ -126,11 +126,20 @@ async function LoadEvent(Actor: Viewer, Id: string) {
 	const [Row] = await Db.select({ Event: Tables.Events, Community: { Id: Tables.Communities.Id, Name: Tables.Communities.Name, Slug: Tables.Communities.Slug, Privacy: Tables.Communities.Privacy, Lat: Tables.Communities.Lat, Lng: Tables.Communities.Lng }, Role: Tables.Memberships.Role })
 		.from(Tables.Events)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Events.CommunityId))
-		.innerJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Events.CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active")))
-		.where(and(eq(Tables.Events.Id, Id), isNull(Tables.Communities.DeletedAt), IsListed, or(eq(Tables.Events.IsOfficial, true), NotBlocked(Actor.Id, Tables.Events.OrganizerId))));
+		.leftJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Events.CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active")))
+		.where(and(eq(Tables.Events.Id, Id), isNull(Tables.Communities.DeletedAt), IsListed, or(isNotNull(Tables.Memberships.UserId), IsOwnRecord(Actor)), or(eq(Tables.Events.IsOfficial, true), eq(Tables.Events.OrganizerId, Actor.Id), NotBlocked(Actor.Id, Tables.Events.OrganizerId))));
 	if (!Row) throw NotFound();
-	const IsStaff = HasRole(Row.Role, "moderator");
-	return { ...Row, IsStaff, CanManage: IsStaff || Row.Event.OrganizerId === Actor.Id };
+	const IsMember = Row.Role !== null;
+	const IsStaff = Row.Role !== null && HasRole(Row.Role, "moderator");
+	const IsOrganizer = Row.Event.OrganizerId === Actor.Id;
+	return { ...Row, IsMember, IsStaff, CanManage: IsStaff || (IsMember && IsOrganizer), CanCancel: IsStaff || IsOrganizer };
+}
+
+function IsOwnRecord(Actor: Viewer) {
+	return or(
+		eq(Tables.Events.OrganizerId, Actor.Id),
+		sql`(exists (select 1 from event_attendees a where a.event_id = ${Tables.Events.Id} and a.user_id = ${Actor.Id}) and not exists (select 1 from memberships m where m.community_id = ${Tables.Events.CommunityId} and m.user_id = ${Actor.Id} and m.status = 'banned'))`,
+	);
 }
 
 async function LoadManaged(Actor: Viewer, Id: string) {
@@ -144,7 +153,7 @@ function InScope(Event: EventRow, Scope: EventScope) {
 	return Scope === "following" && Event.SeriesId ? and(eq(Tables.Events.SeriesId, Event.SeriesId), gte(Tables.Events.StartsAt, Event.StartsAt)) : eq(Tables.Events.Id, Event.Id);
 }
 
-async function PromoteWaiting(Connection: Transaction, EventId: string) {
+export async function PromoteWaiting(Connection: Transaction, EventId: string) {
 	const [Event] = await Connection.select().from(Tables.Events).where(eq(Tables.Events.Id, EventId)).for("no key update");
 	if (!Event || Event.CancelledAt || Event.EndsAt <= new Date()) return;
 	const [Taken] = await Connection.select({ Total: count() }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, EventId), eq(Tables.EventAttendees.Status, "going")));
@@ -214,7 +223,9 @@ export async function UpdateEvent(Actor: Viewer, Id: string, Raw: EventFields, S
 }
 
 export async function CancelEvent(Actor: Viewer, Id: string, Scope: EventScope = "one") {
-	const { Event } = await LoadManaged(Actor, Id);
+	const { Event, CanCancel } = await LoadEvent(Actor, Id);
+	if (!CanCancel) throw new AppError("Only the organizer and community staff can do that.", "forbidden");
+	RequireGoodStanding(Actor);
 	return Db.transaction(async (Connection) => {
 		const Cancelled = await Connection.update(Tables.Events).set({ CancelledAt: new Date(), UpdatedAt: new Date() }).where(and(InScope(Event, Scope), isNull(Tables.Events.CancelledAt), gt(Tables.Events.EndsAt, new Date()))).returning({ Id: Tables.Events.Id, StartsAt: Tables.Events.StartsAt });
 		if (Cancelled.length === 0) throw new AppError("This event is already over or cancelled.", "conflict");
@@ -257,9 +268,12 @@ export async function RespondToEvent(Actor: Viewer, Id: string, Status: "going" 
 	return { Status: Outcome };
 }
 
-const RowFields = {
+const AllGoing = sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Tables.Events.Id} and a.status = 'going')`;
+
+const RowFields = (Actor: Viewer) => ({
 	Id: Tables.Events.Id,
 	SeriesId: Tables.Events.SeriesId,
+	Recurrence: Tables.Events.Recurrence,
 	Title: Tables.Events.Title,
 	Category: Tables.Events.Category,
 	StartsAt: Tables.Events.StartsAt,
@@ -267,7 +281,6 @@ const RowFields = {
 	TimeZone: Tables.Events.TimeZone,
 	Venue: Tables.Events.Venue,
 	CoverId: Tables.Events.CoverId,
-	Capacity: Tables.Events.Capacity,
 	IsOfficial: Tables.Events.IsOfficial,
 	NeedsVolunteers: Tables.Events.NeedsVolunteers,
 	IsCancelled: sql<boolean>`${Tables.Events.CancelledAt} is not null`,
@@ -275,10 +288,13 @@ const RowFields = {
 	CommunityId: Tables.Events.CommunityId,
 	CommunityName: Tables.Communities.Name,
 	MyStatus: Tables.EventAttendees.Status,
-	Going: sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Tables.Events.Id} and a.status = 'going')`,
-};
+	Going: sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Tables.Events.Id} and a.status = 'going' and ${NotBlocked(Actor.Id, sql`a.user_id`)})`,
+	IsFull: sql<boolean>`coalesce(${AllGoing} >= ${Tables.Events.Capacity}, false)`,
+	MoreDates: sql<number>`(select count(*)::int from events later where later.series_id = ${Tables.Events.SeriesId} and later.starts_at > ${Tables.Events.StartsAt} and later.cancelled_at is null and later.removed_at is null)`,
+});
+const IsNextDate = sql`(${Tables.Events.SeriesId} is null or ${Tables.Events.CancelledAt} is not null or ${Tables.Events.StartsAt} = (select min(s.starts_at) from events s where s.series_id = ${Tables.Events.SeriesId} and s.ends_at > now() and s.cancelled_at is null and s.removed_at is null))`;
 
-export type EventFilter = { CommunityIds: string[]; Category?: string; IsMine?: boolean; NeedsVolunteers?: boolean; From?: Date; To?: Date; IsPast?: boolean; After?: string; Limit?: number };
+export type EventFilter = { CommunityIds: string[]; Category?: string; IsMine?: boolean; NeedsVolunteers?: boolean; From?: Date; To?: Date; IsPast?: boolean; After?: string; Limit?: number; IsCollapsed?: boolean };
 
 export async function ListEvents(Actor: Viewer, Filter: EventFilter) {
 	const Limit = Math.min(Math.max(Filter.Limit ?? 30, 1), 400);
@@ -293,6 +309,7 @@ export async function ListEvents(Actor: Viewer, Filter: EventFilter) {
 	if (Filter.Category && Filter.Category in EventCategories) Conditions.push(eq(Tables.Events.Category, Filter.Category));
 	if (Filter.NeedsVolunteers) Conditions.push(eq(Tables.Events.NeedsVolunteers, true));
 	if (Filter.IsMine) Conditions.push(inArray(Tables.EventAttendees.Status, ["going", "maybe", "waitlist"]));
+	if (Filter.IsCollapsed) Conditions.push(IsNextDate);
 	if (Filter.From) Conditions.push(gt(Tables.Events.EndsAt, Filter.From));
 	if (Filter.To) Conditions.push(lt(Tables.Events.StartsAt, Filter.To));
 	if (!Filter.From && !Filter.To) Conditions.push(Filter.IsPast ? lt(Tables.Events.EndsAt, new Date()) : gt(Tables.Events.EndsAt, new Date()));
@@ -300,7 +317,7 @@ export async function ListEvents(Actor: Viewer, Filter: EventFilter) {
 	const Cursor = new Date(Number(AfterTime));
 	if (AfterId && !Number.isNaN(Cursor.getTime()) && z.uuid().safeParse(AfterId).success) Conditions.push(Filter.IsPast ? sql`(${Tables.Events.StartsAt}, ${Tables.Events.Id}) < (${Cursor.toISOString()}::timestamptz, ${AfterId}::uuid)` : sql`(${Tables.Events.StartsAt}, ${Tables.Events.Id}) > (${Cursor.toISOString()}::timestamptz, ${AfterId}::uuid)`);
 	const Way = Filter.IsPast ? desc : asc;
-	const Rows = await Db.select(RowFields)
+	const Rows = await Db.select(RowFields(Actor))
 		.from(Tables.Events)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Events.CommunityId))
 		.innerJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Events.CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active")))
@@ -313,6 +330,26 @@ export async function ListEvents(Actor: Viewer, Filter: EventFilter) {
 	return { Events, After: Rows.length > Limit && Last ? `${Last.StartsAt.getTime()}_${Last.Id}` : null };
 }
 
+async function ListOutside(Actor: Viewer, Condition: SQL | undefined, Limit: number) {
+	return Db.select(RowFields(Actor))
+		.from(Tables.Events)
+		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Events.CommunityId))
+		.leftJoin(Tables.EventAttendees, and(eq(Tables.EventAttendees.EventId, Tables.Events.Id), eq(Tables.EventAttendees.UserId, Actor.Id)))
+		.where(and(Condition, isNull(Tables.Communities.DeletedAt), IsListed, isNull(Tables.Events.CancelledAt), gt(Tables.Events.EndsAt, new Date()), IsNextDate, sql`not exists (select 1 from memberships m where m.community_id = ${Tables.Events.CommunityId} and m.user_id = ${Actor.Id} and m.status = 'active')`))
+		.orderBy(asc(Tables.Events.StartsAt), asc(Tables.Events.Id))
+		.limit(Limit);
+}
+
+export async function ListNearbyEvents(Actor: Viewer, From: { Lat: number; Lng: number } | null, Limit = 12) {
+	const Lat = sql`coalesce(${Tables.Events.Lat}, ${Tables.Communities.Lat})`;
+	const Lng = sql`coalesce(${Tables.Events.Lng}, ${Tables.Communities.Lng})`;
+	return ListOutside(Actor, and(eq(Tables.Events.Visibility, "public"), or(isNull(Tables.Events.OrganizerId), NotBlocked(Actor.Id, Tables.Events.OrganizerId)), From ? sql`(${Lat} between ${From.Lat - 0.3}::float8 and ${From.Lat + 0.3}::float8 and ${Lng} between ${From.Lng - 0.45}::float8 and ${From.Lng + 0.45}::float8)` : undefined), Math.min(Limit, 50));
+}
+
+export async function ListLeftEvents(Actor: Viewer) {
+	return ListOutside(Actor, and(IsOwnRecord(Actor), or(eq(Tables.Events.OrganizerId, Actor.Id), inArray(Tables.EventAttendees.Status, ["going", "maybe", "waitlist"]))), 20);
+}
+
 export type ListedEvent = Awaited<ReturnType<typeof ListEvents>>["Events"][number];
 
 export async function GetCalendar(Actor: Viewer, Filter: EventFilter & { From: Date; To: Date }) {
@@ -321,12 +358,12 @@ export async function GetCalendar(Actor: Viewer, Filter: EventFilter & { From: D
 		ListEvents(Actor, { ...Filter, After: undefined, Limit: 400 }),
 		HasFilter || Filter.CommunityIds.length === 0
 			? []
-			: Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: sql<string>`left(${Tables.Posts.Body}, 80)`, Date: sql<Date>`${Tables.Posts.ExpiresAt}`.mapWith(Tables.Posts.ExpiresAt), Priority: Tables.Posts.Priority, CommunityName: Tables.Communities.Name })
+			: Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: sql<string>`left(${Tables.Posts.Body}, 80)`, Date: sql<Date>`((${Tables.Posts.AboutOn} + time '12:00') at time zone 'Europe/Bratislava')`.mapWith(Tables.Posts.ExpiresAt), Priority: Tables.Posts.Priority, CommunityName: Tables.Communities.Name })
 					.from(Tables.Posts)
 					.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Posts.CommunityId))
 					.innerJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Posts.CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active")))
-					.where(and(inArray(Tables.Posts.CommunityId, Filter.CommunityIds), inArray(Tables.Posts.Category, ["announcement", "safety"]), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Communities.DeletedAt), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), sql`${Tables.Posts.PublishAt} <= now()`, gt(Tables.Posts.ExpiresAt, new Date()), gte(Tables.Posts.ExpiresAt, Filter.From), lt(Tables.Posts.ExpiresAt, Filter.To)))
-					.orderBy(asc(Tables.Posts.ExpiresAt))
+					.where(and(inArray(Tables.Posts.CommunityId, Filter.CommunityIds), inArray(Tables.Posts.Category, ["announcement", "safety"]), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Communities.DeletedAt), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), sql`${Tables.Posts.PublishAt} <= now()`, or(isNull(Tables.Posts.ExpiresAt), gt(Tables.Posts.ExpiresAt, new Date())), ReachesEntrance(Actor.Id), sql`((${Tables.Posts.AboutOn} + time '12:00') at time zone 'Europe/Bratislava') between ${Filter.From} and ${Filter.To}`))
+					.orderBy(asc(Tables.Posts.AboutOn))
 					.limit(100),
 		Db.select({ Id: Tables.FacilityBookings.Id, FacilityId: Tables.Facilities.Id, Name: Tables.Facilities.Name, StartsAt: Tables.FacilityBookings.StartsAt, EndsAt: Tables.FacilityBookings.EndsAt })
 			.from(Tables.FacilityBookings)
@@ -338,16 +375,17 @@ export async function GetCalendar(Actor: Viewer, Filter: EventFilter & { From: D
 	return { Events, Notices, Bookings: Filter.Category || Filter.NeedsVolunteers ? [] : Bookings };
 }
 
-async function CountAnswers(EventId: string) {
-	const Rows = await Db.select({ Status: Tables.EventAttendees.Status, Total: count() }).from(Tables.EventAttendees).where(eq(Tables.EventAttendees.EventId, EventId)).groupBy(Tables.EventAttendees.Status);
+async function CountAnswers(EventId: string, Reader?: Viewer) {
+	const Rows = await Db.select({ Status: Tables.EventAttendees.Status, Total: count() }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, EventId), Reader && NotBlocked(Reader.Id, Tables.EventAttendees.UserId))).groupBy(Tables.EventAttendees.Status);
 	const Of = (Status: Rsvp) => Rows.find((Row) => Row.Status === Status)?.Total ?? 0;
 	return { Going: Of("going"), Maybe: Of("maybe"), Waitlist: Of("waitlist") };
 }
 
 export async function GetEvent(Actor: Viewer, Id: string) {
-	const { Event, Community, IsStaff, CanManage } = await LoadEvent(Actor, Id);
-	const CanSeeNames = Event.ShowAttendees || CanManage;
-	const [Counts, [Mine], [Organizer], [SavedRow], [Post], People, Dates] = await Promise.all([
+	const { Event, Community, IsMember, IsStaff, CanManage, CanCancel } = await LoadEvent(Actor, Id);
+	const CanSeeNames = IsMember && (Event.ShowAttendees || CanManage);
+	const [Counts, Real, [Mine], [Organizer], [SavedRow], [Post], People, Dates] = await Promise.all([
+		CountAnswers(Id, Actor),
 		CountAnswers(Id),
 		Db.select({ Status: Tables.EventAttendees.Status, CheckedInAt: Tables.EventAttendees.CheckedInAt, Position: sql<number>`(select count(*)::int from event_attendees a where a.event_id = ${Id} and a.status = 'waitlist' and a.created_at <= ${Tables.EventAttendees}.created_at)` }).from(Tables.EventAttendees).where(and(eq(Tables.EventAttendees.EventId, Id), eq(Tables.EventAttendees.UserId, Actor.Id))),
 		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image }).from(Tables.user).where(eq(Tables.user.id, Event.OrganizerId ?? "")),
@@ -357,7 +395,7 @@ export async function GetEvent(Actor: Viewer, Id: string) {
 		Event.SeriesId ? Db.select({ Id: Tables.Events.Id, StartsAt: Tables.Events.StartsAt, TimeZone: Tables.Events.TimeZone }).from(Tables.Events).where(and(eq(Tables.Events.SeriesId, Event.SeriesId), isNull(Tables.Events.CancelledAt), isNull(Tables.Events.RemovedAt), gt(Tables.Events.EndsAt, new Date()), sql`${Tables.Events.Id} <> ${Id}`)).orderBy(asc(Tables.Events.StartsAt)).limit(6) : [],
 	]);
 	const { OrganizerId: _Organizer, RemovedAt: _Removed, CreatedAt: _Created, ...Visible } = Event;
-	return { ...Visible, IsPromoted: Boolean(Event.PromotedUntil && Event.PromotedUntil > new Date()), Community, Organizer: Organizer ?? null, Counts, MyStatus: Mine?.Status ?? null, MyPosition: Mine?.Status === "waitlist" ? Mine.Position : null, IsSaved: Boolean(SavedRow), PostId: Post?.Id ?? null, People, CanSeeNames, Dates, IsStaff, CanManage };
+	return { ...Visible, IsPromoted: Boolean(Event.PromotedUntil && Event.PromotedUntil > new Date()), Community, Organizer: Organizer ?? null, Counts, MyStatus: Mine?.Status ?? null, MyPosition: Mine?.Status === "waitlist" ? Mine.Position : null, IsSaved: Boolean(SavedRow), PostId: IsMember ? (Post?.Id ?? null) : null, Left: Event.Capacity === null ? null : Math.max(0, Event.Capacity - Real.Going), IsMember, CanCancel, People, CanSeeNames, Dates, IsStaff, CanManage };
 }
 
 export type EventDetail = Awaited<ReturnType<typeof GetEvent>>;
@@ -373,7 +411,8 @@ function ListPeople(Actor: Viewer, EventId: string, Status: Rsvp, Offset: number
 }
 
 export async function ListAttendees(Actor: Viewer, EventId: string, Status: Rsvp, Offset = 0) {
-	const { Event, CanManage } = await LoadEvent(Actor, EventId);
+	const { Event, IsMember, CanManage } = await LoadEvent(Actor, EventId);
+	if (!IsMember) throw NotFound();
 	const Wanted = z.enum(["going", "maybe", "waitlist", "declined"]).parse(Status);
 	if (!CanManage && (!Event.ShowAttendees || (Wanted !== "going" && Wanted !== "maybe"))) throw new AppError("The organizer keeps the attendee list private.", "forbidden");
 	const Rows = await ListPeople(Actor, EventId, Wanted, Math.max(0, Math.floor(Offset) || 0), 101);
@@ -416,7 +455,8 @@ function InvitedAlready(EventId: string, UserColumn: unknown) {
 }
 
 export async function SearchInvitees(Actor: Viewer, EventId: string, Query: string) {
-	const { Event } = await LoadEvent(Actor, EventId);
+	const { Event, IsMember } = await LoadEvent(Actor, EventId);
+	if (!IsMember) throw NotFound();
 	const Term = `%${String(Query).trim().slice(0, 60).replace(/[\\%_]/g, "\\$&")}%`;
 	return Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, IsInvited: sql<boolean>`${InvitedAlready(EventId, Tables.user.id)}` })
 		.from(Tables.Memberships)
@@ -442,7 +482,7 @@ export async function InviteNeighbors(Actor: Viewer, EventId: string, UserIds: s
 
 export async function GetPublicEvent(Id: string) {
 	if (!z.uuid().safeParse(Id).success) return null;
-	const [Row] = await Db.select({ Id: Tables.Events.Id, Title: Tables.Events.Title, Description: Tables.Events.Description, Category: Tables.Events.Category, CoverId: Tables.Events.CoverId, StartsAt: Tables.Events.StartsAt, EndsAt: Tables.Events.EndsAt, TimeZone: Tables.Events.TimeZone, Venue: Tables.Events.Venue, Lat: Tables.Events.Lat, Lng: Tables.Events.Lng, Capacity: Tables.Events.Capacity, IsOfficial: Tables.Events.IsOfficial, NeedsVolunteers: Tables.Events.NeedsVolunteers, CancelledAt: Tables.Events.CancelledAt, CreatedAt: Tables.Events.CreatedAt, UpdatedAt: Tables.Events.UpdatedAt, CommunityId: Tables.Communities.Id, CommunityName: Tables.Communities.Name, CommunitySlug: Tables.Communities.Slug, CommunityPrivacy: Tables.Communities.Privacy, Going: RowFields.Going })
+	const [Row] = await Db.select({ Id: Tables.Events.Id, Title: Tables.Events.Title, Description: Tables.Events.Description, Category: Tables.Events.Category, CoverId: Tables.Events.CoverId, StartsAt: Tables.Events.StartsAt, EndsAt: Tables.Events.EndsAt, TimeZone: Tables.Events.TimeZone, Venue: Tables.Events.Venue, Lat: Tables.Events.Lat, Lng: Tables.Events.Lng, Capacity: Tables.Events.Capacity, IsOfficial: Tables.Events.IsOfficial, NeedsVolunteers: Tables.Events.NeedsVolunteers, CancelledAt: Tables.Events.CancelledAt, CreatedAt: Tables.Events.CreatedAt, UpdatedAt: Tables.Events.UpdatedAt, CommunityId: Tables.Communities.Id, CommunityName: Tables.Communities.Name, CommunitySlug: Tables.Communities.Slug, CommunityPrivacy: Tables.Communities.Privacy, Going: AllGoing })
 		.from(Tables.Events)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Events.CommunityId))
 		.where(and(eq(Tables.Events.Id, Id), eq(Tables.Events.Visibility, "public"), isNull(Tables.Communities.DeletedAt), IsListed));

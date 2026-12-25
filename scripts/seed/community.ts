@@ -65,12 +65,13 @@ export async function Seed(Shared: Context) {
 	const [Poster] = await Db.select({ Id: Tables.Invitations.Id }).from(Tables.Invitations).where(eq(Tables.Invitations.Code, "LIPOVA12"));
 	if (Poster) await Db.update(Tables.Invitations).set({ Uses: 23 }).where(eq(Tables.Invitations.Id, Poster.Id));
 	await Db.insert(Tables.Invitations).values([
-		{ Code: "VCHODB26", CommunityId: Communities.building, CreatedBy: People.lucia, Label: "Letters for entrance B", GrantsVerified: true, MaxUses: 24, Uses: 9, ExpiresAt: At(40, 12), CreatedAt: Ago(900) },
+		{ Code: "VCHODB26", CommunityId: Communities.building, CreatedBy: People.lucia, Label: "Letters for entrance B", GrantsVerified: true, SkipsApproval: true, MaxUses: 24, Uses: 9, ExpiresAt: At(40, 12), CreatedAt: Ago(900) },
 		{ Code: "MEETNGXQ", CommunityId: Communities.building, CreatedBy: People.lucia, Label: "Owners' meeting in autumn", MaxUses: 60, Uses: 14, ExpiresAt: Ago(700), CreatedAt: Ago(1500) },
 		{ Code: "ZUZANA7K", CommunityId: Communities.building, CreatedBy: People.zuzana, MaxUses: 200, Uses: 2, CreatedAt: Ago(1100) },
-		{ Code: "NEWFLAT9", CommunityId: Communities.building, CreatedBy: People.lucia, Label: "Email", Email: "new.tenant@example.com", GrantsVerified: true, MaxUses: 1, ExpiresAt: At(18, 12), CreatedAt: Ago(280) },
+		{ Code: "NEWFLAT9", CommunityId: Communities.building, CreatedBy: People.lucia, Label: "Email", Email: "new.tenant@example.com", GrantsVerified: true, SkipsApproval: true, MaxUses: 1, ExpiresAt: At(18, 12), CreatedAt: Ago(280) },
 		{ Code: "PARENTS5", CommunityId: Communities.parents, CreatedBy: People.zuzana, Label: "School notice board", Uses: 3, CreatedAt: Ago(1300) },
 	]).onConflictDoNothing();
+	await Db.execute(sql`update memberships m set flat = s.position::text, entrance = case when s.position <= 24 then 'A' else 'B' end from (select user_id, row_number() over (order by created_at, user_id) as position from memberships where community_id = ${Communities.building}) s where m.community_id = ${Communities.building} and m.user_id = s.user_id and s.position % 9 <> 0`);
 	await Db.update(Tables.Memberships).set({ InvitedBy: People.zuzana }).where(and(eq(Tables.Memberships.CommunityId, Communities.building), inArray(Tables.Memberships.UserId, [Neighbor(8), Neighbor(15)])));
 	await Db.update(Tables.Memberships).set({ CreatedAt: sql`now() - make_interval(days => (abs(hashtext(${Tables.Memberships.UserId})) % 78) + 1)` }).where(and(eq(Tables.Memberships.CommunityId, Communities.building), inArray(Tables.Memberships.UserId, Extras.slice(12, 30))));
 	await Db.insert(Tables.AuditLogs).values([

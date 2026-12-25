@@ -4,6 +4,7 @@ import { and, asc, count, desc, eq, exists, gte, inArray, isNotNull, isNull, lt,
 import { z } from "zod";
 
 import { ListingCategories, ListingConditions, ListingTypes } from "@/lib/catalog";
+import { FormatPrice } from "@/ui/time";
 
 import { Track } from "../audit";
 import { Db, Tables, type Transaction } from "../db";
@@ -45,7 +46,7 @@ export function IsReadablePost(ActorId: string) {
 		isNull(Posts.RemovedAt),
 		isNull(Posts.DeletedAt),
 		lte(Posts.PublishAt, sql`now()`),
-		sql`exists (select 1 from memberships m join communities c on c.id = m.community_id where m.community_id = ${Posts.CommunityId} and m.user_id = ${ActorId} and m.status = 'active' and c.deleted_at is null)`,
+		sql`(${Posts.AuthorId} = ${ActorId} or exists (select 1 from memberships m join communities c on c.id = m.community_id where m.community_id = ${Posts.CommunityId} and m.user_id = ${ActorId} and m.status = 'active' and c.deleted_at is null))`,
 	)!;
 }
 
@@ -161,6 +162,7 @@ export async function GetListing(Actor: Viewer, RawId: string) {
 	const { SellerId, SellerName, SellerImage, SellerBio, ShowListings, ...Listing } = Row;
 	return {
 		...Listing,
+		IsLeft: SellerId === Actor.Id && Seat === undefined,
 		Images,
 		IsMine: SellerId === Actor.Id,
 		Seller: { Id: SellerId, Name: SellerName, Image: SellerImage, Bio: SellerBio, JoinedAt: Seat?.JoinedAt ?? null, IsVerified: Seat?.IsVerified ?? false, Finished: ShowListings || SellerId === Actor.Id ? Finished!.Total : 0 },
@@ -202,10 +204,27 @@ async function LockOwn(Work: Transaction, Actor: Viewer, RawId: string) {
 	return { ...Row.Listing, PostId: Row.PostId };
 }
 
+async function TellSavers(Actor: Viewer, Listing: { Id: string; Title: string; CommunityId: string }, Change: { Name: "reserved" | "gone" | "free" } | { Name: "price"; Cents: number; Currency: string }) {
+	const GroupKey = `saved:${Listing.Id}:${Change.Name}`;
+	const Savers = await Db.select({ Id: SavedItems.UserId, Language: Profiles.Language })
+		.from(SavedItems)
+		.innerJoin(Profiles, eq(Profiles.UserId, SavedItems.UserId))
+		.innerJoin(Memberships, and(eq(Memberships.UserId, SavedItems.UserId), eq(Memberships.CommunityId, Listing.CommunityId), eq(Memberships.Status, "active")))
+		.where(and(eq(SavedItems.ListingId, Listing.Id), sql`not exists (select 1 from notifications n where n.user_id = ${SavedItems.UserId} and n.group_key = ${GroupKey} ${Change.Name === "price" ? sql`and (n.params->>'cents')::int <= ${Change.Cents}` : sql``})`));
+	const Shared = { Kind: "listing" as const, Href: `/market/${Listing.Id}`, ActorId: Actor.Id, CommunityId: Listing.CommunityId, GroupKey };
+	for (const Language of ["en", "sk"] as const) {
+		const Ids = Savers.filter((Row) => (Row.Language === "sk" ? "sk" : "en") === Language).map((Row) => Row.Id);
+		if (Change.Name === "reserved") await Notify(Ids, { ...Shared, Template: "{title}, which you saved, is reserved now.", Params: { title: Listing.Title } });
+		else if (Change.Name === "gone") await Notify(Ids, { ...Shared, Template: "{title}, which you saved, is no longer available.", Params: { title: Listing.Title } });
+		else if (Change.Name === "free") await Notify(Ids, { ...Shared, Template: "{title}, which you saved, is free now.", Params: { title: Listing.Title } });
+		else if (Change.Name === "price") await Notify(Ids, { ...Shared, Template: "{title}, which you saved, now costs {price}.", Params: { title: Listing.Title, price: FormatPrice(Change.Cents, Language, Change.Currency), cents: String(Change.Cents) } });
+	}
+}
+
 export async function UpdateListing(Actor: Viewer, Id: string, Raw: ListingInput) {
 	const { MediaIds, ...Fields } = Normalize(Raw);
 	await RateLimit(`listing-edit:${Actor.Id}`, 60, 3600);
-	await Db.transaction(async (Work) => {
+	const Before = await Db.transaction(async (Work) => {
 		const Current = await LockOwn(Work, Actor, Id);
 		await RequireWriter(Actor, Current.CommunityId);
 		if (Current.Type !== Fields.Type) {
@@ -215,7 +234,13 @@ export async function UpdateListing(Actor: Viewer, Id: string, Raw: ListingInput
 		await Work.update(Listings).set({ ...Fields, UpdatedAt: new Date() }).where(eq(Listings.Id, Current.Id));
 		await UpdateCompanionPost(Work, { ListingId: Current.Id }, { Title: Fields.Title, Body: Fields.Description, Area: Fields.Area });
 		await LinkMedia(Work, Actor, Current.Id, Current.PostId, Current.CommunityId, MediaIds);
+		return Current;
 	});
+	if (Before.Type === "sale" && ["available", "reserved"].includes(Before.Status) && Before.ExpiresAt > new Date()) {
+		const Listing = { Id: Before.Id, Title: Fields.Title, CommunityId: Before.CommunityId };
+		if (Fields.Type === "free") await TellSavers(Actor, Listing, { Name: "free" });
+		else if (Fields.Type === "sale" && Fields.PriceCents && Before.PriceCents && Fields.PriceCents < Before.PriceCents) await TellSavers(Actor, Listing, { Name: "price", Cents: Fields.PriceCents, Currency: Before.Currency });
+	}
 	return { Id };
 }
 
@@ -229,13 +254,14 @@ export async function SetListingStatus(Actor: Viewer, Id: string, Status: string
 	await RateLimit(`listing-edit:${Actor.Id}`, 60, 3600);
 	const Listing = await Db.transaction(async (Work) => {
 		const Current = await LockOwn(Work, Actor, Id);
-		await RequireMember(Actor, Current.CommunityId);
 		const Next = ListingChoices[Current.Type].find((Choice) => Choice === Status);
 		if (!Next) throw new AppError("That status does not fit this kind of listing.");
+		if (Next !== "sold" && Next !== "given_away") await RequireMember(Actor, Current.CommunityId);
 		const IsReopened = Next === "available" && Current.ExpiresAt < new Date();
 		await Work.update(Listings).set({ Status: Next, UpdatedAt: new Date(), ...(IsReopened ? { ExpiresAt: new Date(Date.now() + LifeInDays[Current.Type] * 86_400_000) } : {}) }).where(eq(Listings.Id, Current.Id));
 		return { ...Current, Next };
 	});
+	if (Listing.Next !== Listing.Status && Listing.Next !== "available") await TellSavers(Actor, Listing, { Name: Listing.Next === "reserved" ? "reserved" : "gone" });
 	if (["sold", "given_away"].includes(Listing.Next) && Listing.Status !== Listing.Next) await Track("listing_completed", Actor, Listing.CommunityId, true);
 }
 

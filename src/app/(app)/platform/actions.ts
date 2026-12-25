@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 
 import { RunAction } from "@/server/action";
 import { DecideApplication } from "@/server/services/ambassadors";
-import { DecideClaim } from "@/server/services/businesses";
+import { DecideChange, DecideClaim } from "@/server/services/businesses";
 import { DeleteFlag, SaveFlag } from "@/server/services/flags";
 import { DecideEscalation } from "@/server/services/moderation";
 import { AnswerTicket, CloseCommunity, RestoreCommunity, SetPlatformRole, SetTicketStatus, SuspendUser, UnsuspendUser, VerifyCommunity, VerifyOrganization } from "@/server/services/platform";
-import { DecideSponsorship, RecordSponsorshipPayment } from "@/server/services/sponsorships";
+import { DecideSponsorship, RecordSponsorshipPayment, StopSponsorship } from "@/server/services/sponsorships";
 import { RequireViewer, type Viewer } from "@/server/session";
 
 async function Change<Data>(Work: (Actor: Viewer) => Promise<Data>) {
@@ -49,6 +49,14 @@ export async function VerifyOrganizationAction(OrganizationId: string, IsVerifie
 
 export async function DecideClaimAction(ClaimId: string, IsApproved: boolean, Note = "") {
 	return Change((Actor) => DecideClaim(Actor, ClaimId, { IsApproved, Note }));
+}
+
+export async function DecideChangeAction(ChangeId: string, IsApproved: boolean, Note = "") {
+	return Change((Actor) => DecideChange(Actor, ChangeId, { IsApproved, Note }));
+}
+
+export async function StopSponsorshipAction(SponsorshipId: string, Reason: string) {
+	return Change((Actor) => StopSponsorship(Actor, SponsorshipId, Reason));
 }
 
 export async function DecideSponsorshipAction(SponsorshipId: string, IsApproved: boolean, Note = "") {

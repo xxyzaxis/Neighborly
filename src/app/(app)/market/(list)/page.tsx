@@ -1,4 +1,4 @@
-import { Handshake, Plus, ShoppingBasket } from "lucide-react";
+import { Ellipsis, Handshake, Plus, ShoppingBasket, Tag } from "lucide-react";
 import type { Metadata } from "next";
 
 import { SponsoredSlot } from "@/features/business/sponsored-slot";
@@ -12,7 +12,8 @@ import { GetScope } from "@/server/permissions";
 import { ListListings } from "@/server/services/listings";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
-import { Empty, PageHeader, Tabs } from "@/ui/display";
+import { Empty, Tabs } from "@/ui/display";
+import { Menu } from "@/ui/menu";
 
 export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Marketplace") };
@@ -32,24 +33,26 @@ export default async function MarketPage(Props: { searchParams: Promise<Record<s
 	const ShowCommunity = CommunityIds.length > 1;
 	return (
 		<>
-			<PageHeader
-				Title={T("Marketplace")}
-				Description={T("Things that can stay in the neighborhood.")}
-				Actions={
-					<>
-						<LinkButton href="/market/loans" Kind="ghost" Icon={<Handshake />} className="max-sm:px-2.5">{T("Loans")}</LinkButton>
-						<LinkButton href="/market/mine" Kind="ghost" className="max-sm:px-2.5">{T("My listings")}</LinkButton>
-						<LinkButton href="/market/new" Kind="primary" Icon={<Plus />} className="max-sm:order-first">{T("Add a listing")}</LinkButton>
-					</>
-				}
-			/>
+			<header className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 sm:mb-5">
+				<div className="min-w-0">
+					<h1 className="truncate text-2xl">{T("Marketplace")}</h1>
+					<p className="mt-1 text-muted max-sm:hidden">{T("Things that can stay in the neighborhood.")}</p>
+				</div>
+				<div className="flex max-w-full items-center gap-1 sm:shrink-0 sm:gap-2">
+					<LinkButton href="/market/loans" Kind="ghost" Icon={<Handshake />} className="max-sm:hidden">{T("Loans")}</LinkButton>
+					<LinkButton href="/market/mine" Kind="ghost" className="max-sm:hidden">{T("My listings")}</LinkButton>
+					<LinkButton href="/market/new" Kind="primary" Icon={<Plus />}>{T("Add a listing")}</LinkButton>
+					<div className="sm:hidden"><Menu Label={T("More from the marketplace")} Trigger={<Ellipsis />} Items={[{ Label: T("My listings"), Icon: <Tag />, Href: "/market/mine" }, { Label: T("Loans"), Icon: <Handshake />, Href: "/market/loans" }]} /></div>
+				</div>
+			</header>
 			<div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:gap-6">
 				<Tabs Label={T("Kind of listing")} className="order-2 min-w-0 flex-1 sm:order-1" Items={[{ Label: T("All"), Href: At({ type: undefined }), IsActive: !Query.type }, ...Object.entries(ListingTypes).map(([Key, Label]) => ({ Label: T(Label), Href: At({ type: Key }), IsActive: Query.type === Key }))]} />
 				<SearchBox Label={T("Search listings")} className="order-1 sm:order-2 sm:mb-1.5 sm:w-64" />
 			</div>
-			<div className="mt-4 flex gap-10">
+			<div className="flex gap-10 sm:mt-4">
 				<FilterRail HasOthers={HasOthers} />
 				<div className="min-w-0 flex-1">
+					<h2 className="sr-only">{T("Listings")}</h2>
 					<MarketToolbar Total={Found.Total} HasOthers={HasOthers} />
 					{Found.Items.length === 0 ? (
 						IsFiltered ? (

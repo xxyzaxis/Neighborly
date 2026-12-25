@@ -7,7 +7,8 @@ import { BookSlot, CancelBooking } from "@/app/(app)/facilities/actions";
 import { useT } from "@/i18n/client";
 import { Button } from "@/ui/button";
 import { Cx } from "@/ui/cx";
-import { ConfirmDialog } from "@/ui/dialog";
+import { ConfirmDialog, Dialog } from "@/ui/dialog";
+import { Field, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
 type Slot = { Key: string; StartsAt: string; Label: string; State: "free" | "past" | "mine" | "booked"; BookingId: string | null; Name: string | null };
@@ -17,10 +18,21 @@ export function CancelBookingButton(Props: { BookingId: string; Label: string; I
 	const Router = useRouter();
 	const { Run } = useAction();
 	const [IsAsking, SetIsAsking] = useState(false);
+	const [Reason, SetReason] = useState("");
+	const { Run: Send, IsWorking, Failure } = useAction();
+	const Cancel = async () => {
+		if (!(await Send(() => CancelBooking(Props.BookingId, Reason), { Success: T("Booking cancelled"), IsInline: true })).Ok) return;
+		SetIsAsking(false);
+		Router.refresh();
+	};
 	return (
 		<>
 			<Button Size="sm" Kind="ghost" aria-label={T("Cancel booking {time}", { time: Props.Label })} onClick={() => SetIsAsking(true)}>{T("Cancel")}</Button>
-			<ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Cancel this booking?")} Description={Props.IsOther ? T("The person who booked gets a notification.") : T("The time becomes free for your neighbors.")} ConfirmLabel={T("Cancel booking")} IsDangerous OnConfirm={async () => { if ((await Run(() => CancelBooking(Props.BookingId), { Success: T("Booking cancelled") })).Ok) Router.refresh(); }} />
+			{Props.IsOther ? (
+				<Dialog Size="sm" IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Cancel this booking?")} Description={`${Props.Label}. ${T("The person who booked gets a notification with the date and your reason.")}`} Footer={<><Button onClick={() => SetIsAsking(false)}>{T("Keep booking")}</Button><Button Kind="danger" IsLoading={IsWorking} onClick={Cancel}>{T("Cancel booking")}</Button></>}>
+					<Field Label={T("Reason")} IsOptional={T("optional")} Error={Failure?.Error}><Textarea rows={2} maxLength={300} value={Reason} onChange={(Event) => SetReason(Event.target.value)} /></Field>
+				</Dialog>
+			) : <ConfirmDialog IsOpen={IsAsking} OnClose={() => SetIsAsking(false)} Title={T("Cancel this booking?")} Description={`${Props.Label}. ${T("The time becomes free for your neighbors.")}`} ConfirmLabel={T("Cancel booking")} CancelLabel={T("Keep booking")} IsDangerous OnConfirm={async () => { if ((await Run(() => CancelBooking(Props.BookingId), { Success: T("Booking cancelled") })).Ok) Router.refresh(); }} />}
 		</>
 	);
 }

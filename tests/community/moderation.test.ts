@@ -234,3 +234,40 @@ describe("appeals", () => {
 		expect(Profile!.SuspendedUntil).toBeNull();
 	});
 });
+
+describe("who may decide an appeal", () => {
+	it("is never the reporter, and the owner hears when nobody is left", async () => {
+		const Small = await MakeCommunity();
+		const Lead = await MakeMember(Small.Id, "owner");
+		const Second = await MakeMember(Small.Id, "admin");
+		const Person = await MakeMember(Small.Id);
+		const Post = await MakePost(Person, Small.Id);
+		const Report = await CreateReport(Second, { Target: { PostId: Post.Id }, Reason: "hate" });
+		await DecideReport(Lead, Report.Id, { Action: "restrict", Reason, Days: 7, AlsoRemove: true });
+		const Decisions = await ListMyDecisions(Person);
+		expect(Decisions).toHaveLength(2);
+		for (const Decision of Decisions) {
+			const { Id } = await CreateAppeal(Person, Decision.Id, "I only quoted somebody else, please look again.");
+			await expect(DecideAppeal(Second, Id, { Outcome: "upheld", Decision: Reason })).rejects.toThrow("reported this yourself");
+			await expect(DecideAppeal(Lead, Id, { Outcome: "upheld", Decision: Reason })).rejects.toMatchObject({ Code: "forbidden" });
+			await DecideAppeal(Staff, Id, { Outcome: "overturned", Decision: Reason });
+		}
+		expect((await ListAppeals(Second, { CommunityId: Small.Id, Filter: "decided" })).Appeals[0]).toMatchObject({ IsOwnReport: true });
+		expect((await Notices(Lead.Id)).map((Row) => Row.Template).join()).toContain("Appoint a second administrator");
+	});
+
+	it("explains who reads a reason", async () => {
+		const Post = await MakePost(Author, CommunityId);
+		const { Id } = await CreateReport(Reporter, { Target: { PostId: Post.Id }, Reason: "spam" });
+		await expect(DecideReport(Moderator, Id, { Action: "dismiss", Reason: "" })).rejects.toThrow("Other administrators will read it");
+		await expect(DecideReport(Moderator, Id, { Action: "warn", Reason: "" })).rejects.toThrow("The person will read it");
+	});
+
+	it("says which business a reported review is about and that the owner reported it", async () => {
+		const Shop = await MakeUser();
+		const [Business] = await Db.insert(Tables.Businesses).values({ Slug: `shop-${Date.now()}`, Name: "Corner shop", Category: "other", OwnerId: Shop.Id }).returning();
+		const [Review] = await Db.insert(Tables.BusinessReviews).values({ BusinessId: Business!.Id, AuthorId: Author.Id, Rating: 1, Body: "Bad" }).returning();
+		const { Id } = await CreateReport(Shop, { Target: { ReviewId: Review!.Id }, Reason: "other" });
+		expect((await ListEscalations(Staff)).Cases.find((Item) => Item.Id === Id)).toMatchObject({ Business: { Name: "Corner shop" }, IsRemoved: false, Reports: [{ IsOwner: true }] });
+	});
+});

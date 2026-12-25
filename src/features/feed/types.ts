@@ -22,7 +22,7 @@ export type PollView = {
 
 export type Attachment =
 	| { Kind: "event"; Id: string; Title: string; StartsAt: Date; EndsAt: Date; Venue: string; IsCancelled: boolean; Going: number; MediaId: string | null }
-	| { Kind: "listing"; Id: string; Title: string; Type: keyof typeof ListingTypes; PriceCents: number | null; Currency: string; Status: keyof typeof ListingStatuses; Area: string; MediaId: string | null }
+	| { Kind: "listing"; Id: string; Title: string; Type: keyof typeof ListingTypes; PriceCents: number | null; Currency: string; Status: keyof typeof ListingStatuses; Category: string; Area: string; MediaId: string | null }
 	| { Kind: "help"; Id: string; Title: string; Direction: "request" | "offer"; Status: keyof typeof HelpStatuses; Timing: string; Category: keyof typeof HelpCategories }
 	| { Kind: "issue"; Id: string; Title: string; Status: keyof typeof IssueStatuses; Location: string }
 	| { Kind: "lost"; Id: string; Title: string; IsLost: boolean; Area: string; IsResolved: boolean }
@@ -45,6 +45,8 @@ export type PostView = {
 	PublishAt: Date;
 	IsScheduled: boolean;
 	ExpiresAt: Date | null;
+	AboutOn: string | null;
+	Entrance: string;
 	IsExpired: boolean;
 	EditedAt: Date | null;
 	IsPinned: boolean;
@@ -57,10 +59,12 @@ export type PostView = {
 	FollowsAuthor: boolean;
 	IsAcknowledged: boolean;
 	Media: { Id: string; Alt: string; Width: number; Height: number }[];
+	Documents: { Id: string; Name: string; Bytes: number }[];
 	Mentions: Mention[];
 	Attachment: Attachment | null;
 	Shared: SharedPost | null;
 	IsMine: boolean;
+	HasLeft?: boolean;
 	CanEdit: boolean;
 	CanModerate: boolean;
 	CanShare: boolean;
@@ -88,7 +92,7 @@ export type CommentView = {
 };
 
 export type SearchType = "posts" | "events" | "listings" | "help" | "businesses" | "communities" | "people";
-export type SearchHit = { Type: SearchType; Id: string; Title: string; Text: string; Meta: string; Href: string; At: Date | null; EndsAt: Date | null; MediaId: string | null; Image: string | null; Category: string; PriceCents: number | null; MatchedIn: "title" | "text" | "date" | "kind"; Matched: string[]; IsNear: boolean; Score: number };
+export type SearchHit = { Type: SearchType; Id: string; Title: string; Text: string; Meta: string; Href: string; At: Date | null; EndsAt: Date | null; MediaId: string | null; Image: string | null; Category: string; Topic: string; PriceCents: number | null; MatchedIn: "title" | "text" | "topic" | "date" | "kind"; Matched: string[]; IsNear: boolean; Score: number };
 
 export function PostHref(Post: { Id: string; Attachment?: Attachment | null; EventId?: string | null; ListingId?: string | null; HelpRequestId?: string | null; IssueId?: string | null; LostItemId?: string | null }) {
 	const Linked = Post.Attachment;
@@ -104,4 +108,8 @@ export function TargetOf(Post: PostView): SaveTarget {
 	if (Post.Attachment?.Kind === "event") return { EventId: Post.Attachment.Id };
 	if (Post.Attachment?.Kind === "listing") return { ListingId: Post.Attachment.Id };
 	return { PostId: Post.Id };
+}
+
+export function LangFor(Post: Pick<PostView, "Language">, Language: "en" | "sk") {
+	return Post.Language === Language ? undefined : Post.Language;
 }

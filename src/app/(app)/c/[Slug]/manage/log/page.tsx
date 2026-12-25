@@ -2,7 +2,7 @@ import { Download, History } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { DescribeEntry } from "@/features/community/labels";
+import { DescribeEntry } from "@/features/community/audit";
 import { LoadManaged, ReadPage } from "@/features/community/load";
 import { Pager } from "@/features/community/pager";
 import { GetT } from "@/server/i18n";

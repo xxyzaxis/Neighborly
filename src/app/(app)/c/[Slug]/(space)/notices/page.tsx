@@ -27,7 +27,7 @@ export default async function NoticesPage(Props: PageProps) {
 	return (
 		<div className="max-w-[760px]">
 			<div className="flex flex-wrap items-center gap-3">
-				<QueryField Label={T("Search official notices")} className="min-w-60 flex-1" />
+				<QueryField Label={T("Search official notices")} className="min-w-[min(15rem,100%)] flex-1" />
 				{!Query && <Link href={IsArchive ? `/c/${Slug}/notices` : `/c/${Slug}/notices?show=past`} className="inline-flex min-h-10 items-center text-sm font-medium text-brand-ink hover:underline">{IsArchive ? T("Current notices") : T("Past notices")}</Link>}
 			</div>
 			{Rows.length > 0 ? (

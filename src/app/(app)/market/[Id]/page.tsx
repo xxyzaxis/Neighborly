@@ -4,9 +4,10 @@ import Link from "next/link";
 
 import { Discussion } from "@/features/feed/discussion";
 import { SaveButton } from "@/features/feed/save-button";
+import { DetectLanguage } from "@/features/feed/text";
 import { ContactButton } from "@/features/inbox/contact-button";
 import { Gallery } from "@/features/market/gallery";
-import { ItemMenu } from "@/features/market/item-menu";
+import { DeleteButton, ItemMenu } from "@/features/market/item-menu";
 import { DayToDate, PriceText, StatusText } from "@/features/market/labels";
 import { RenewButton, StatusControl } from "@/features/market/listing-controls";
 import { ListingTile } from "@/features/market/listing-tile";
@@ -33,6 +34,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 	const Loans = Listing.Type === "borrow" ? await ListListingLoans(Viewer, Id) : null;
 	const Taken = Loans?.Busy.filter((Range) => !Loans.Mine.some((Loan) => Loan.FromDate === Range.From && Loan.DueDate === Range.Due)) ?? [];
 	const Short = (Value: Date) => FormatDate(Value, T.Language, { day: "numeric", month: "short" });
+	const Spoken = DetectLanguage(`${Listing.Title} ${Listing.Description}`, T.Language);
 	const IsClosed = ["sold", "given_away", "expired"].includes(Listing.Status);
 	const Contact = { sale: T("Message the seller"), free: T("Ask for it"), wanted: T("I have one"), borrow: T("Message the owner"), service: T("Get in touch") }[Listing.Type];
 	const Draft = { sale: T("Hello, is {title} still available?", { title: Listing.Title }), free: T("Hello, I would gladly take {title}. When could I pick it up?", { title: Listing.Title }), wanted: T("Hello, I might have what you are looking for: {title}.", { title: Listing.Title }), borrow: T("Hello, I have a question about {title}.", { title: Listing.Title }), service: T("Hello, I am interested in {title}.", { title: Listing.Title }) }[Listing.Type];
@@ -51,13 +53,18 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 						<div>
 							<div className="mb-2 flex items-center gap-2">
 								<span className="text-sm text-muted">{T(ListingTypes[Listing.Type])} · {Listing.CommunityName}</span>
-								<span className="-my-2 ml-auto"><ItemMenu PostId={Listing.PostId} CommunityId={Listing.CommunityId} IsMine={Listing.IsMine} BackHref="/market/mine" EditHref={`/market/${Id}/edit`} Delete={{ Work: DeleteListingAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this listing?"), Text: T("It disappears for everyone, together with the comments. If it found a new owner, change the status instead."), Done: T("Listing deleted.") }} /></span>
+								<span className="-my-2 ml-auto"><ItemMenu PostId={Listing.PostId} CommunityId={Listing.CommunityId} IsMine={Listing.IsMine} BackHref="/market/mine" EditHref={Listing.IsLeft ? undefined : `/market/${Id}/edit`} Delete={{ Work: DeleteListingAction.bind(null, Id), Label: T("Delete"), Title: T("Delete this listing?"), Text: T("It disappears for everyone, together with the comments. If it found a new owner, change the status instead."), Done: T("Listing deleted.") }} /></span>
 							</div>
-							<h1 className="text-2xl break-words">{Listing.Title}</h1>
+							<h1 lang={Spoken} className="text-2xl break-words">{Listing.Title}</h1>
 							<p className="mt-1.5 flex flex-wrap items-center gap-2 text-xl font-semibold"><span className={Listing.Type === "wanted" ? "text-clay" : Listing.Type === "free" || Listing.Type === "borrow" ? "text-brand-ink" : undefined}>{PriceText(T, Listing)}</span>{Listing.Status !== "available" && <Badge Tone={Listing.Status === "reserved" ? "amber" : "neutral"}>{StatusText(T, Listing.Type, Listing.Status)}</Badge>}</p>
 							<p className="mt-1 text-sm text-muted">{T("Listed")} <Ago Value={Listing.CreatedAt} Language={T.Language} /></p>
 						</div>
-						{Listing.IsMine ? (
+						{Listing.IsLeft ? (
+							<div className="space-y-4 border-y border-line py-4">
+								<Notice Title={T("You are no longer in {community}", { community: Listing.CommunityName })}>{T("Members still see this until you delete it.")}</Notice>
+								<DeleteButton Work={DeleteListingAction.bind(null, Id)} Title={T("Delete this listing?")} Text={T("It disappears for everyone, together with the comments.")} Done={T("Listing deleted.")} BackHref="/market/mine" />
+							</div>
+						) : Listing.IsMine ? (
 							<div className="space-y-4 border-y border-line py-4">
 								{Listing.Status === "expired" ? <Notice Tone="amber" Title={T("This listing has ended")} Action={<RenewButton Id={Id} Size="sm" />}>{T("Only you can see it. Renew it if it is still available.")}</Notice> : <StatusControl Id={Id} Type={Listing.Type} Status={Listing.Status} Options={ListingChoices[Listing.Type]} />}
 								{!IsClosed && <div className="flex items-center justify-between gap-3 text-sm text-muted"><span>{T("Visible until {date}", { date: Short(Listing.ExpiresAt) })}</span><RenewButton Id={Id} Size="sm" /></div>}
@@ -102,7 +109,7 @@ export default async function ListingPage(Props: { params: Promise<{ Id: string 
 					</div>
 				</aside>
 				<div className="min-w-0 space-y-8 lg:col-start-1">
-					{Listing.Description && <section><h2 className="sr-only">{T("Description")}</h2><p className="max-w-prose text-base break-words whitespace-pre-line">{Listing.Description}</p></section>}
+					{Listing.Description && <section><h2 className="sr-only">{T("Description")}</h2><p lang={Spoken} className="max-w-prose text-base break-words whitespace-pre-line">{Listing.Description}</p></section>}
 					{Loans && Listing.IsMine && (
 						<section>
 							<h2 className="border-b border-line pb-2 text-lg">{T("Loans and requests")}</h2>

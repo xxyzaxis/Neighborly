@@ -62,6 +62,7 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 					{Props.IsDecided && <Badge Tone={Item.Status === "resolved" ? "brand" : "neutral"}>{Statuses[Item.Status]}</Badge>}
 				</header>
 				<blockquote className="mt-3 max-w-prose border-l-2 border-line-strong/50 pl-4">
+					{Item.Business && <p className="text-sm text-muted">{T("Review of")} <Link href={Item.Business.Href} className="font-medium text-ink underline underline-offset-2">{Item.Business.Name}</Link></p>}
 					{Item.Snapshot.Title && <p className="font-medium wrap-anywhere">{Item.Snapshot.Title}</p>}
 					{Item.Snapshot.Body && <p className="line-clamp-8 whitespace-pre-line wrap-anywhere">{Item.Snapshot.Body}</p>}
 					{Item.Snapshot.MediaIds.length > 0 && <p className="mt-2 flex flex-wrap gap-2">{Item.Snapshot.MediaIds.slice(0, 6).map((Id, Position) => <img key={Id} src={MediaUrl(Id, 160)} alt={T("Photo {n}", { n: Position + 1 })} className="size-20 rounded-md bg-sunken object-cover" />)}</p>}
@@ -88,7 +89,7 @@ function CaseItem(Props: Parameters<typeof CaseList>[0] & { Item: ModerationCase
 							{Item.Reports.map((Report) => (
 								<li key={Report.Id} className="flex gap-2.5">
 									<Flag className="mt-0.5 size-3.5 shrink-0 text-muted" aria-hidden />
-									<div><p>{T(ReportReasons[Report.Reason as keyof typeof ReportReasons] ?? "Something else")}{Report.Details && `: ${Report.Details}`}</p><p className="text-muted">{Report.Earlier > 0 ? T("{total} earlier reports, {upheld} led to action, {dismissed} did not", { total: Report.Earlier, upheld: Report.Upheld, dismissed: Report.Dismissed }) : T("First report from this person")}</p></div>
+									<div><p>{T(ReportReasons[Report.Reason as keyof typeof ReportReasons] ?? "Something else")}{Report.Details && `: ${Report.Details}`} {Report.IsOwner && <Badge Tone="amber">{T("Sent by the owner of the business")}</Badge>}</p><p className="text-muted">{Report.Earlier > 0 ? T("{total} earlier reports, {upheld} led to action, {dismissed} did not", { total: Report.Earlier, upheld: Report.Upheld, dismissed: Report.Dismissed }) : T("First report from this person")}</p></div>
 								</li>
 							))}
 						</ul>

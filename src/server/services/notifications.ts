@@ -3,6 +3,7 @@ import "server-only";
 import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { PostHref } from "@/features/feed/types";
 import { NotificationDefaults, NotificationKinds, type NotificationKind } from "@/lib/catalog";
 
 import { Db, Tables } from "../db";
@@ -69,6 +70,19 @@ export type NotificationItem = NotificationPage["Items"][number];
 export async function SetNotificationRead(Actor: Viewer, NotificationId: string, IsRead: boolean) {
 	z.uuid().parse(NotificationId);
 	await Db.update(Tables.Notifications).set({ ReadAt: IsRead ? new Date() : null }).where(and(eq(Tables.Notifications.Id, NotificationId), eq(Tables.Notifications.UserId, Actor.Id)));
+}
+
+export async function MarkOpened(Actor: Viewer, Address: string) {
+	const [Path, Query] = z.string().max(500).parse(Address).split("#")[0]!.split("?");
+	const Places = [Path!, ...(Query ? [`${Path}?${Query}`] : [])];
+	const [, Area, Id] = /^\/(p|market|events|help|issues|lost)\/([0-9a-f-]{36})$/.exec(Path!) ?? [];
+	if (Area && z.uuid().safeParse(Id).success) {
+		const Column = { p: Tables.Posts.Id, market: Tables.Posts.ListingId, events: Tables.Posts.EventId, help: Tables.Posts.HelpRequestId, issues: Tables.Posts.IssueId, lost: Tables.Posts.LostItemId }[Area as "p"];
+		for (const Post of await Db.select().from(Tables.Posts).where(eq(Column, Id!)).limit(5)) Places.push(`/p/${Post.Id}`, PostHref(Post));
+	}
+	const Target = sql`regexp_replace(${Tables.Notifications.Href}, '([?]comment=[^#]*)?(#.*)?$', '')`;
+	const Changed = await Db.update(Tables.Notifications).set({ ReadAt: new Date() }).where(and(eq(Tables.Notifications.UserId, Actor.Id), isNull(Tables.Notifications.ReadAt), ne(Tables.Notifications.Kind, "message"), inArray(Target, Places)));
+	return { Changed: Changed.rowCount ?? 0 };
 }
 
 export async function MarkAllRead(Actor: Viewer) {

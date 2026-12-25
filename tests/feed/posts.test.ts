@@ -170,7 +170,7 @@ describe("announcements", () => {
 		expect((await ListFeed(Member, { Mode: "announcements" })).Items.map((Item) => Item.Id)).not.toContain(Id);
 		await PublishDuePosts();
 		expect(await NoticesOf(Member, `/p/${Id}`)).toEqual([]);
-		await Db.update(Tables.Posts).set({ PublishAt: new Date(Date.now() - 1000) }).where(eq(Tables.Posts.Id, Id));
+		await Db.update(Tables.Posts).set({ PublishAt: new Date(Date.now() - 86_400_000) }).where(eq(Tables.Posts.Id, Id));
 		await Promise.all([PublishDuePosts(), PublishDuePosts()]);
 		expect(await NoticesOf(Member, `/p/${Id}`)).toHaveLength(1);
 		expect((await GetPost(Member, Id)).View.IsScheduled).toBe(false);

@@ -26,7 +26,7 @@ export default async function ExplorePage(Props: { searchParams: Promise<Record<
 	const HrefWith = (Values: Record<string, string | undefined>) => `/explore?${new URLSearchParams(Object.entries({ place: Place?.Id, kind: Kind, ...Values }).filter((Entry): Entry is [string, string] => Boolean(Entry[1])))}`;
 	return (
 		<>
-			<PageIntro Title={Place ? T("Communities near {place}", { place: Place.Name }) : T("Find your neighborhood")} Text={T("Open communities anyone can join. Private buildings are not listed here. For those you need a code from the entrance or a neighbor.")} />
+			<PageIntro Title={Place ? T("Communities near {place}", { place: Place.Name }) : T("Find your neighborhood")} Text={T("Open communities anyone can join. Private ones are not listed here. After you sign in, you can find their name and ask to join, or use a code from the entrance.")} />
 			<Wide className="pb-20">
 				<div className="max-w-xl"><PlaceSearch Label={T("Your town or neighborhood")} IsLabelHidden Value={Place && { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: "" }} Kind={Kind} /></div>
 				<Tabs className="mt-8" Label={T("Kind of community")} Items={[{ Label: T("All kinds"), Href: HrefWith({ kind: undefined }), IsActive: !Kind }, ...Object.entries(CommunityKinds).map(([Value, Label]) => ({ Label: T(Label), Href: HrefWith({ kind: Value }), IsActive: Kind === Value }))]} />

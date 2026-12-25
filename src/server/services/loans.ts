@@ -101,7 +101,7 @@ export async function MoveLoan(Actor: Viewer, RawId: string, Name: LoanStep) {
 		}
 		await Work.update(Loans).set({ Status: Step.To, ...(Name === "return" ? { ReturnedAt: new Date() } : {}) }).where(eq(Loans.Id, Id));
 		const Other = IsOwner ? Loan!.BorrowerId : Listing.SellerId;
-		await Notify([Other], { Kind: "listing", Template: Step.Template, Params: { name: Actor.Name, title: Listing.Title }, Href: IsOwner ? "/market/loans" : `/market/${Listing.Id}`, ActorId: Actor.Id, CommunityId: Listing.CommunityId }, Work);
+		await Notify([Other], { Kind: "listing", ...(Name === "cancel" && Loan!.Status === "requested" ? { Template: "{name} withdrew the request to borrow {title}." } : { Template: Step.Template }), Params: { name: Actor.Name, title: Listing.Title }, Href: IsOwner ? "/market/loans" : `/market/${Listing.Id}`, ActorId: Actor.Id, CommunityId: Listing.CommunityId }, Work);
 		if (Name === "approve") {
 			const Clashing = await Work.update(Loans)
 				.set({ Status: "declined" })

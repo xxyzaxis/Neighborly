@@ -12,6 +12,7 @@ import { Empty, Tabs } from "@/ui/display";
 
 import { CategoryFilter } from "./category-filter";
 import { FeedList } from "./feed-list";
+import { CanAdvertise } from "./ranking";
 import type { FeedMode } from "./types";
 
 const Modes = { for_you: "For you", latest: "Latest", announcements: "Announcements", following: "Following" } as const;
@@ -23,7 +24,7 @@ export function ReadFeedQuery(Params: { mode?: string | string[]; category?: str
 	};
 }
 
-export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string | null; Mode: FeedMode; Category: PostCategory | null; Base: string; SkipIds?: string[]; HasSponsored?: boolean }) {
+export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string | null; Mode: FeedMode; Category: PostCategory | null; Base: string; SkipIds?: string[]; HasSponsored?: boolean; Around?: ReactNode }) {
 	const [T, Mine] = await Promise.all([GetT(), ListMyCommunities(Props.Viewer.Id)]);
 	const SkipIds = Props.Mode === "for_you" || Props.Mode === "latest" ? (Props.SkipIds ?? []) : [];
 	const Query = { CommunityId: Props.CommunityId, Mode: Props.Mode, Category: Props.Category };
@@ -47,9 +48,10 @@ export async function FeedSection(Props: { Viewer: Viewer; CommunityId: string |
 					SkipIds={SkipIds}
 					Communities={Mine.map((Community) => ({ Id: Community.Id, Name: Community.Name }))}
 					HasCommunity={!Props.CommunityId && Mine.length > 1}
-					Sponsored={Props.HasSponsored && Page.Items.length > 5 ? <Suspense><SponsoredSlot CommunityIds={Props.CommunityId ? [Props.CommunityId] : Mine.map((Community) => Community.Id)} /></Suspense> : undefined}
+					Sponsored={Props.HasSponsored && CanAdvertise(Props.Mode, Props.Category) && Page.Items.length > 5 ? <Suspense><SponsoredSlot CommunityIds={Props.CommunityId ? [Props.CommunityId] : Mine.map((Community) => Community.Id)} /></Suspense> : undefined}
+					Around={Props.Mode === "for_you" && !Props.Category ? Props.Around : undefined}
 				/>
-			) : <FeedEmpty Mode={Props.Mode} Category={Props.Category} Base={Props.Base} HasHighlights={(Props.SkipIds ?? []).length > 0} />}
+			) : <>{Props.Mode === "for_you" && !Props.Category && Props.Around}<FeedEmpty Mode={Props.Mode} Category={Props.Category} Base={Props.Base} HasHighlights={(Props.SkipIds ?? []).length > 0} /></>}
 		</section>
 	);
 }

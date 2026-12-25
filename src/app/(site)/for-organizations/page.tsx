@@ -16,17 +16,17 @@ export default async function OrganizationsPage() {
 	const T = await GetT();
 	return (
 		<>
-			<PageIntro Title={T("Say it once. See how many read it.")} Text={T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many opened it.")}>
+			<PageIntro Title={T("Say it once. See how many read it.")} Text={T("For property managers, owners' associations, and towns. One official announcement reaches every resident who has joined, and you see how many read it.")}>
 				<LinkButton href="/organizations/new" Kind="primary" Size="lg">{T("Set up an organization")}</LinkButton>
 				<LinkButton href="/support?topic=organization" Size="lg">{T("Talk to us")}</LinkButton>
 			</PageIntro>
-			<section className="border-y border-line bg-sunken"><Wide className="pt-10"><div className="overflow-hidden rounded-t-lg border border-b-0 border-line"><Shot Name="manage" Width={1360} Height={700} IsEager Alt={T("The overview page of a community administrator")} className="aspect-[4/3] w-full object-cover object-top-left sm:aspect-[1360/660]" /></div></Wide></section>
+			<section className="border-y border-line bg-sunken"><Wide className="pt-10"><div className="overflow-hidden rounded-t-lg border border-b-0 border-line"><Shot Name="manage" IsEager Alt={T("The overview page of a community administrator")} /></div></Wide></section>
 			<Wide className="py-16 sm:py-24">
 				<h2 className="mb-8 text-3xl tracking-[-0.025em]">{T("What you get")}</h2>
 				<Ledger Rows={[
-					{ Term: T("Official announcements"), Text: T("Clearly marked, scheduled ahead, with a priority and an end date. Urgent ones reach phones right away. You see how many people read them and who confirmed.") },
+					{ Term: T("Official announcements"), Text: T("Clearly marked, with a priority and an end date, and scheduled ahead on a paid plan. Urgent ones go right away to every phone that allows notifications. You see how many people read them and how many confirmed.") },
 					{ Term: T("Reports with a status"), Text: T("A resident reports a broken light. You review it, forward it, or close it, and everyone sees where it stands. The history stays.") },
-					{ Term: T("Verified residents"), Text: T("Give out a code by post or in the entrance. Whoever uses it is marked as verified, without sending anyone a document.") },
+					{ Term: T("Verified residents"), Text: T("Put a code in each mailbox and decide whether it marks people as verified. The poster in the entrance can let people in or ask you first. Nobody has to send a document.") },
 					{ Term: T("Shared rooms and equipment"), Text: T("Bookings for the laundry, the workshop, or the hall. One slot, one name, no paper list.") },
 					{ Term: T("Several communities together"), Text: T("Post to all your buildings or districts at once. Each keeps its own members, rules, and privacy.") },
 					{ Term: T("Moderation on the record"), Text: T("Every removal has a reason, can be appealed, and is written to a log. That protects residents and you.") },
@@ -39,7 +39,7 @@ export default async function OrganizationsPage() {
 						{[
 							[T("It is not a legal vote"), T("Polls show what people think. They do not replace a vote of owners under the law on flats.")],
 							[T("It does not replace required notices"), T("Where the law asks for paper or another delivery method, you still need it.")],
-							[T("It does not hand you contacts"), T("You see names and roles of members, not their emails or phone numbers.")],
+							[T("It does not hand you contacts"), T("You see names, roles, and the flat number if one is noted. Never emails or phone numbers.")],
 						].map(([Term, Text]) => <li key={Term}><h3 className="text-lg">{Term}</h3><p className="mt-1.5 text-muted">{Text}</p></li>)}
 					</ul>
 				</Wide>

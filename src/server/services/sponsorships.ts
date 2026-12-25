@@ -12,9 +12,11 @@ import { RequireGoodStanding, RequirePlatform } from "../permissions";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
-import { RequireOwner } from "./businesses";
+import { BaseLat, BaseLng, RequireOwner } from "./businesses";
 
 const Ads = Tables.Sponsorships;
+const Picture = sql<string | null>`coalesce(${Tables.Businesses.LogoId}, ${Tables.Businesses.CoverId})`;
+const IsWaiting = or(eq(Ads.Status, "pending"), and(eq(Ads.Status, "approved"), isNotNull(Ads.PausedAt), isNull(Ads.StoppedAt)));
 const Fields = {
 	Id: Ads.Id,
 	Title: Ads.Title,
@@ -25,15 +27,18 @@ const Fields = {
 	EndsAt: Ads.EndsAt,
 	Impressions: Ads.Impressions,
 	Clicks: Ads.Clicks,
+	PausedAt: Ads.PausedAt,
+	StoppedAt: Ads.StoppedAt,
 	CreatedAt: Ads.CreatedAt,
 	Community: { Id: Tables.Communities.Id, Name: Tables.Communities.Name, Slug: Tables.Communities.Slug },
 };
 
 export async function ListSponsorable(Actor: Viewer, BusinessId: string) {
-	const Business = await RequireOwner(Actor, BusinessId);
+	await RequireOwner(Actor, BusinessId);
+	const [Business] = await Db.select({ Lat: BaseLat, Lng: BaseLng }).from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId));
 	return Db.select({ Id: Tables.Communities.Id, Name: Tables.Communities.Name, Members: sql<number>`(select count(*)::int from memberships m where m.community_id = "communities"."id" and m.status = 'active')` })
 		.from(Tables.Communities)
-		.where(and(isNull(Tables.Communities.DeletedAt), eq(Tables.Communities.Privacy, "public"), inArray(Tables.Communities.Kind, ["neighborhood", "group"]), Business.Lat !== null && Business.Lng !== null ? or(isNull(Tables.Communities.Lat), and(sql`abs(${Tables.Communities.Lat} - ${Business.Lat}::float8) < 0.3`, sql`abs(${Tables.Communities.Lng} - ${Business.Lng}::float8) < 0.45`)) : undefined))
+		.where(and(isNull(Tables.Communities.DeletedAt), eq(Tables.Communities.Privacy, "public"), inArray(Tables.Communities.Kind, ["neighborhood", "group"]), Business && Business.Lat !== null && Business.Lng !== null ? or(isNull(Tables.Communities.Lat), and(sql`abs(${Tables.Communities.Lat} - ${Business.Lat}::float8) < 0.3`, sql`abs(${Tables.Communities.Lng} - ${Business.Lng}::float8) < 0.45`)) : undefined))
 		.orderBy(asc(Tables.Communities.Name)).limit(100);
 }
 
@@ -58,8 +63,22 @@ export async function WithdrawSponsorship(Actor: Viewer, SponsorshipId: string) 
 	const [Found] = await Db.select().from(Ads).where(eq(Ads.Id, SponsorshipId));
 	if (!Found) throw new AppError("Not found.", "not_found");
 	await RequireOwner(Actor, Found.BusinessId);
-	const Gone = await Db.delete(Ads).where(and(eq(Ads.Id, SponsorshipId), isNull(Ads.PaidAt))).returning({ Id: Ads.Id });
-	if (Gone.length === 0) throw new AppError("A paid sponsorship cannot be withdrawn here. Contact support.", "conflict");
+	const Gone = await Db.delete(Ads).where(and(eq(Ads.Id, SponsorshipId), isNull(Ads.PaidAt), ne(Ads.Status, "rejected"))).returning({ Id: Ads.Id });
+	if (Gone.length === 0) throw Found.Status === "rejected" ? new AppError("This sponsorship was already declined.", "conflict") : new AppError("This sponsorship is already paid. Stop it instead.", "conflict");
+}
+
+export async function StopSponsorship(Actor: Viewer, SponsorshipId: string, Reason = "") {
+	const { Ad, Business } = await LoadForStaff(z.uuid().parse(SponsorshipId));
+	const IsOwner = Business.OwnerId === Actor.Id && !Business.RemovedAt;
+	if (!IsOwner) RequirePlatform(Actor, "moderator");
+	const Note = z.string().trim().max(500, "This text is too long. Shorten it a little.").parse(Reason);
+	if (!IsOwner && !Note) throw new AppError("Give the person a reason.", "invalid", "Note");
+	await Db.transaction(async (Change) => {
+		const Changed = await Change.update(Ads).set({ StoppedAt: new Date() }).where(and(eq(Ads.Id, SponsorshipId), eq(Ads.Status, "approved"), isNull(Ads.StoppedAt), gt(Ads.EndsAt, sql`now()`))).returning({ Id: Ads.Id });
+		if (Changed.length === 0) throw new AppError("This sponsorship is no longer running.", "conflict");
+		if (!IsOwner && Business.OwnerId) await Notify([Business.OwnerId], { Kind: "business", Template: "We stopped your sponsorship {title}: {reason}", Params: { title: Ad.Title, reason: Note }, Href: `/directory/${Business.Slug}/manage/sponsorships` }, Change);
+		await Audit(Actor.Id, "sponsorship.stopped", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId, Data: { Note, By: IsOwner ? "owner" : "staff" } }, Change);
+	});
 }
 
 export async function ListMySponsorships(Actor: Viewer, BusinessId: string) {
@@ -71,9 +90,10 @@ export type SponsorshipItem = Awaited<ReturnType<typeof ListMySponsorships>>[num
 export async function ListSponsorships(Actor: Viewer, Input: { Status?: "pending" | "approved" | "rejected"; Page?: number } = {}) {
 	RequirePlatform(Actor, "moderator");
 	const Page = Math.max(1, Math.min(200, Input.Page ?? 1));
-	const Rows = await Db.select({ ...Fields, Business: { Id: Tables.Businesses.Id, Name: Tables.Businesses.Name, Slug: Tables.Businesses.Slug } })
+	const Status = Input.Status ?? "pending";
+	const Rows = await Db.select({ ...Fields, ShownName: Ads.ShownName, ShownMediaId: Ads.ShownMediaId, ShownCategory: Ads.ShownCategory, Business: { Id: Tables.Businesses.Id, Name: Tables.Businesses.Name, Slug: Tables.Businesses.Slug, Category: Tables.Businesses.Category, MediaId: Picture } })
 		.from(Ads).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Ads.CommunityId)).innerJoin(Tables.Businesses, eq(Tables.Businesses.Id, Ads.BusinessId))
-		.where(eq(Ads.Status, Input.Status ?? "pending")).orderBy(desc(Ads.CreatedAt)).limit(26).offset((Page - 1) * 25);
+		.where(Status === "pending" ? IsWaiting : Status === "approved" ? and(eq(Ads.Status, "approved"), or(isNull(Ads.PausedAt), isNotNull(Ads.StoppedAt))) : eq(Ads.Status, Status)).orderBy(desc(Ads.CreatedAt)).limit(26).offset((Page - 1) * 25);
 	return { Items: Rows.slice(0, 25), HasMore: Rows.length > 25 };
 }
 
@@ -87,10 +107,14 @@ export async function DecideSponsorship(Actor: Viewer, SponsorshipId: string, In
 	RequirePlatform(Actor, "moderator");
 	const Note = z.string().trim().max(500, "This text is too long. Shorten it a little.").parse(Input.Note ?? "");
 	if (!Input.IsApproved && !Note) throw new AppError("Give the person a reason.", "invalid", "Note");
-	const { Ad, Business } = await LoadForStaff(SponsorshipId);
-	if (Business.OwnerId === Actor.Id) throw new AppError("You cannot decide your own request.", "forbidden");
+	const { Ad, Business: { Id: BusinessId } } = await LoadForStaff(SponsorshipId);
 	await Db.transaction(async (Change) => {
-		const Changed = await Change.update(Ads).set({ Status: Input.IsApproved ? "approved" : "rejected" }).where(and(eq(Ads.Id, SponsorshipId), eq(Ads.Status, "pending"))).returning({ Id: Ads.Id });
+		const [Locked] = await Change.select().from(Tables.Businesses).where(eq(Tables.Businesses.Id, BusinessId)).for("update");
+		const Business = Locked!;
+		if (Business.OwnerId === Actor.Id) throw new AppError("You cannot decide your own request.", "forbidden");
+		const Waited = sql`case when ${Ads.PaidAt} is null or ${Ads.PausedAt} is null then interval '0' else greatest(interval '0', now() - greatest(${Ads.PausedAt}, ${Ads.StartsAt})) end`;
+		const Shown = { ShownName: Business.Name, ShownCategory: Business.Category, ShownMediaId: Business.LogoId ?? Business.CoverId, EndsAt: sql`${Ads.EndsAt} + ${Waited}` };
+		const Changed = await Change.update(Ads).set({ Status: Input.IsApproved ? "approved" : "rejected", PausedAt: null, ...(Input.IsApproved ? Shown : {}) }).where(and(eq(Ads.Id, SponsorshipId), IsWaiting)).returning({ Id: Ads.Id });
 		if (Changed.length === 0) throw new AppError("Someone already decided this.", "conflict");
 		if (Business.OwnerId) await Notify([Business.OwnerId], { Kind: "business", Template: Input.IsApproved ? "Your sponsorship \"{title}\" was approved" : "Your sponsorship \"{title}\" was not approved: {reason}", Params: { title: Ad.Title, reason: Note }, Href: `/directory/${Business.Slug}/manage/sponsorships` }, Change);
 		await Audit(Actor.Id, Input.IsApproved ? "sponsorship.approved" : "sponsorship.rejected", { CommunityId: Ad.CommunityId, TargetType: "sponsorship", TargetId: SponsorshipId, Data: { Note } }, Change);
@@ -100,7 +124,8 @@ export async function DecideSponsorship(Actor: Viewer, SponsorshipId: string, In
 export async function RecordSponsorshipPayment(Actor: Viewer, SponsorshipId: string) {
 	RequirePlatform(Actor, "admin");
 	const { Ad } = await LoadForStaff(SponsorshipId);
-	if (Ad.Status !== "approved") throw new AppError("Approve the sponsorship before recording a payment.", "conflict");
+	if (Ad.StoppedAt) throw new AppError("This sponsorship is no longer running.", "conflict");
+	if (Ad.Status !== "approved" || Ad.PausedAt) throw new AppError("Approve the sponsorship before recording a payment.", "conflict");
 	const Delay = Math.max(0, Date.now() - Ad.StartsAt.getTime());
 	await Db.transaction(async (Change) => {
 		const Changed = await Change.update(Ads).set({ PaidAt: new Date(), StartsAt: new Date(Ad.StartsAt.getTime() + Delay), EndsAt: new Date(Ad.EndsAt.getTime() + Delay) }).where(and(eq(Ads.Id, SponsorshipId), isNull(Ads.PaidAt))).returning({ Id: Ads.Id });
@@ -111,7 +136,7 @@ export async function RecordSponsorshipPayment(Actor: Viewer, SponsorshipId: str
 
 function Visible(Actor: Viewer) {
 	return and(
-		eq(Ads.Status, "approved"), isNotNull(Ads.PaidAt), lte(Ads.StartsAt, sql`now()`), gt(Ads.EndsAt, sql`now()`),
+		eq(Ads.Status, "approved"), isNull(Ads.PausedAt), isNull(Ads.StoppedAt), isNotNull(Ads.PaidAt), lte(Ads.StartsAt, sql`now()`), gt(Ads.EndsAt, sql`now()`),
 		sql`exists (select 1 from memberships m where m.community_id = ${Ads.CommunityId} and m.user_id = ${Actor.Id} and m.status = 'active')`,
 		sql`not exists (select 1 from hidden_sponsorships h where h.sponsorship_id = ${Ads.Id} and h.user_id = ${Actor.Id})`,
 	);
@@ -123,7 +148,7 @@ export async function PickSponsorship(Actor: Viewer, CommunityIds: string[]) {
 	const Once = Turn();
 	if (Once.IsTaken || CommunityIds.length === 0) return null;
 	Once.IsTaken = true;
-	const [Found] = await Db.select({ Id: Ads.Id, Title: Ads.Title, Body: Ads.Body, CommunityName: Tables.Communities.Name, BusinessName: Tables.Businesses.Name, Slug: Tables.Businesses.Slug, Category: Tables.Businesses.Category, LogoId: Tables.Businesses.LogoId, CoverId: Tables.Businesses.CoverId })
+	const [Found] = await Db.select({ Id: Ads.Id, Title: Ads.Title, Body: Ads.Body, CommunityName: Tables.Communities.Name, BusinessName: sql<string>`coalesce(${Ads.ShownName}, ${Tables.Businesses.Name})`, Slug: Tables.Businesses.Slug, Category: sql<string>`coalesce(${Ads.ShownCategory}, ${Tables.Businesses.Category})`, MediaId: sql<string | null>`case when ${Ads.ShownName} is null then ${Picture} else ${Ads.ShownMediaId} end` })
 		.from(Ads).innerJoin(Tables.Businesses, eq(Tables.Businesses.Id, Ads.BusinessId)).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Ads.CommunityId))
 		.where(and(
 			Visible(Actor), inArray(Ads.CommunityId, CommunityIds), isNull(Tables.Businesses.RemovedAt), or(isNull(Tables.Businesses.OwnerId), ne(Tables.Businesses.OwnerId, Actor.Id)),

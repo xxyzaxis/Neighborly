@@ -71,6 +71,7 @@ export function LoanRow(Props: { Loan: Loan; ViewerId: string; Today: string; Hi
 	const { Loan } = Props;
 	const IsOwner = Loan.LenderId === Props.ViewerId;
 	const Person = IsOwner ? { Name: Loan.BorrowerName, Image: Loan.BorrowerImage, Id: Loan.BorrowerId } : { Name: Loan.LenderName, Image: Loan.LenderImage, Id: Loan.LenderId };
+	const IsRequest = Loan.Status === "requested";
 	const DaysLeft = Math.round((Date.parse(Loan.DueDate) - Date.parse(Props.Today)) / 86_400_000);
 	const Move = async (Step: LoanStep, Success: string) => {
 		const Outcome = await Run(() => MoveLoanAction(Loan.Id, Step), { Success });
@@ -97,9 +98,18 @@ export function LoanRow(Props: { Loan: Loan; ViewerId: string; Today: string; Hi
 				{IsOwner && Loan.Status === "requested" && <><Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("approve", T("Agreed. We told {name}.", { name: Person.Name }))}>{T("Approve")}</Button><Button Size="sm" disabled={IsWorking} onClick={() => Move("decline", T("Declined. We told {name}.", { name: Person.Name }))}>{T("Decline")}</Button></>}
 				{IsOwner && Loan.Status === "approved" && <Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("lend", T("Marked as handed over."))}>{T("Handed over")}</Button>}
 				{IsOwner && Loan.Status === "lent" && <Button Size="sm" Kind="primary" disabled={IsWorking} onClick={() => Move("return", T("Marked as returned."))}>{T("It is back")}</Button>}
-				{(Loan.Status === "approved" || (!IsOwner && Loan.Status === "requested")) && <Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={() => SetIsCancelling(true)}>{T("Cancel")}</Button>}
+				{(Loan.Status === "approved" || (!IsOwner && Loan.Status === "requested")) && <Button Size="sm" Kind="ghost" disabled={IsWorking} onClick={() => SetIsCancelling(true)}>{IsRequest ? T("Withdraw") : T("Cancel")}</Button>}
 			</div>
-			<ConfirmDialog IsOpen={IsCancelling} OnClose={() => SetIsCancelling(false)} Title={T("Cancel this loan?")} Description={T("We will tell {name}. The days become free for others.", { name: Person.Name })} ConfirmLabel={T("Cancel the loan")} IsDangerous OnConfirm={() => Move("cancel", T("Loan cancelled."))} />
+			<ConfirmDialog
+				IsOpen={IsCancelling}
+				OnClose={() => SetIsCancelling(false)}
+				Title={IsRequest ? T("Withdraw this request?") : T("Cancel this loan?")}
+				Description={T("We will tell {name}. The days become free for others.", { name: Person.Name })}
+				ConfirmLabel={IsRequest ? T("Withdraw request") : T("Cancel the loan")}
+				CancelLabel={T("Keep it")}
+				IsDangerous
+				OnConfirm={() => Move("cancel", IsRequest ? T("Request withdrawn.") : T("Loan cancelled."))}
+			/>
 		</article>
 	);
 }

@@ -121,7 +121,7 @@ describe("comments", () => {
 		await Db.delete(Tables.Notifications);
 		await Say(Neighbor, Item.Id, "Ask @Eva Kráľová about it", Root);
 		expect(await Notices(Eva)).toEqual(["{name} mentioned you in a comment"]);
-		expect(await Notices(Replied)).toEqual(["{name} replied to your comment"]);
+		expect(await Notices(Replied)).toEqual(["{name} replied to your comment on {title}"]);
 		expect(await Notices(Owner)).toEqual(["{name} commented on your post: {title}"]);
 		expect(await Notices(Follower)).toEqual(["{name} commented in a discussion you follow: {title}"]);
 		expect([await Notices(Left), await Notices(Neighbor)]).toEqual([[], []]);

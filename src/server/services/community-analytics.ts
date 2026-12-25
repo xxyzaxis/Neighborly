@@ -2,14 +2,18 @@ import "server-only";
 
 import { and, count, desc, eq, inArray, like, sql } from "drizzle-orm";
 
+import { DescribeEntry } from "@/features/community/audit";
+import { MakeT } from "@/i18n";
+import { ToWall } from "@/lib/zoned";
+
 import { Audit } from "../audit";
 import { Db, Tables } from "../db";
 import { AppError } from "../errors";
-import { HasRole, RequireMember } from "../permissions";
+import { FindMembership, HasRole, InAudience, RequireMember } from "../permissions";
 import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
-import { CountOpenAppeals } from "./appeals";
+import { CountAppeals, CountOpenAppeals } from "./appeals";
 import { CountMeaningful } from "./metrics";
 import { CountOpenReports } from "./moderation";
 
@@ -23,7 +27,7 @@ const Activity = (CommunityId: string) => sql`(
 )`;
 const Local = (Column: string) => sql.raw(`(${Column} at time zone 'Europe/Bratislava')`);
 
-export type HealthInput = { Members: number; Active: number; Questions: number; Answered: number; AnnouncementReach: number | null; Announcements: number; LivelyWeeks: number; AgeWeeks: number; WaitingDays: number | null };
+export type HealthInput = { Members: number; Weekly: number; Questions: number; Answered: number; AnnouncementReach: number | null; Announcements: number; LivelyWeeks: number; AgeWeeks: number; WaitingDays: number | null };
 export type HealthKey = "participation" | "answers" | "reach" | "rhythm" | "care";
 export type Health = { Score: number | null; Level: "thriving" | "steady" | "quiet" | "struggling" | null; Parts: { Key: HealthKey; Score: number | null }[]; Weakest: HealthKey | null };
 
@@ -31,7 +35,7 @@ export function ComputeHealth(Input: HealthInput): Health {
 	const Clamp = (Value: number) => Math.round(Math.max(0, Math.min(100, Value)));
 	const Weeks = Math.min(8, Input.AgeWeeks);
 	const Parts: Health["Parts"] = [
-		{ Key: "participation", Score: Input.Members >= 5 ? Clamp((Input.Active / Input.Members / 0.4) * 100) : null },
+		{ Key: "participation", Score: Input.Members >= 5 ? Clamp((Input.Weekly / Input.Members / 0.3) * 100) : null },
 		{ Key: "answers", Score: Input.Questions >= 3 ? Clamp((Input.Answered / Input.Questions / 0.9) * 100) : null },
 		{ Key: "reach", Score: Input.Announcements >= 1 && Input.AnnouncementReach !== null && Input.Members >= 5 ? Clamp((Input.AnnouncementReach / 0.6) * 100) : null },
 		{ Key: "rhythm", Score: Weeks >= 3 ? Clamp((Input.LivelyWeeks / Weeks) * 100) : null },
@@ -42,19 +46,21 @@ export function ComputeHealth(Input: HealthInput): Health {
 	if (Known.length < 3) return { Score: null, Level: null, Parts, Weakest: null };
 	const Score = Math.round(Known.reduce((Sum, Part) => Sum + Part.Score * Weights[Part.Key], 0) / Known.reduce((Sum, Part) => Sum + Weights[Part.Key], 0));
 	const Lowest = [...Known].sort((First, Second) => First.Score - Second.Score)[0]!;
-	return { Score, Level: Score >= 75 ? "thriving" : Score >= 50 ? "steady" : Score >= 25 ? "quiet" : "struggling", Parts, Weakest: Lowest.Score < 75 ? Lowest.Key : null };
+	const IsBalanced = Lowest.Score >= 50;
+	return { Score, Level: Score >= 75 && IsBalanced ? "thriving" : Score >= 50 ? "steady" : Score >= 25 ? "quiet" : "struggling", Parts, Weakest: Lowest.Score < 75 ? Lowest.Key : null };
 }
 
 export async function GetOverview(Actor: Viewer, CommunityId: string) {
 	const { Community, Membership } = await RequireMember(Actor, CommunityId, "moderator");
 	const IsAdmin = HasRole(Membership.Role, "admin");
+	const Span = Math.max(1, Math.min(4, Math.ceil((Date.now() - Community.CreatedAt.getTime()) / 604_800_000)));
 	const [Numbers, Reports, Appeals, Requests] = await Promise.all([
-		Db.execute<Record<"members" | "joined" | "joined_before" | "active" | "active_before" | "posts" | "posts_before" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "questions" | "answered" | "lively" | "issues" | "facilities", number> & { reach: number | null; reached: number; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
+		Db.execute<Record<"members" | "joined" | "joined_before" | "active" | "active_before" | "posts" | "posts_before" | "upcoming" | "pending" | "staff" | "announcements" | "events" | "invited" | "greeted" | "questions" | "answered" | "lively" | "issues" | "facilities", number> & { weekly: number; reach: number | null; reached: number; oldest: string | null; next_id: string | null; next_title: string | null; next_at: string | null }>(sql`
 			with activity as (select * from ${Activity(CommunityId)} a where a.uid is not null and a.at > now() - interval '60 days'),
 			members as (select * from memberships where community_id = ${CommunityId} and status = 'active'),
 			live as (select * from posts where community_id = ${CommunityId} and deleted_at is null and removed_at is null and publish_at <= now()),
 			asked as (select p.id, p.author_id, p.created_at from live p where p.category in ('question', 'help') and p.created_at between now() - interval '60 days' and now() - interval '2 days'),
-			told as (select p.id, (select count(*) from announcement_reads r join members m on m.user_id = r.user_id where r.post_id = p.id)::float / greatest(1, (select count(*) from members m where m.created_at < p.publish_at + interval '7 days')) as reach
+			told as (select p.id, (select count(*) from announcement_reads r join members m on m.user_id = r.user_id where r.post_id = p.id and ${InAudience(sql`m`, sql`p`)})::float / greatest(1, (select count(*) from members m where ${InAudience(sql`m`, sql`p`)} and m.created_at < p.publish_at + interval '7 days')) as reach
 				from live p where p.is_official and p.event_id is null and p.publish_at between now() - interval '90 days' and now() - interval '1 day' order by p.publish_at desc limit 5),
 			next as (select id, title, starts_at from events where community_id = ${CommunityId} and starts_at > now() and cancelled_at is null and removed_at is null order by starts_at limit 1)
 			select (select count(*)::int from members) as members,
@@ -62,15 +68,17 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 				(select count(*)::int from members where created_at between now() - interval '60 days' and now() - interval '30 days') as joined_before,
 				(select count(distinct uid)::int from activity a join members m on m.user_id = a.uid where a.at > now() - interval '30 days') as active,
 				(select count(distinct uid)::int from activity a join members m on m.user_id = a.uid where a.at <= now() - interval '30 days') as active_before,
+				(select count(*)::float / ${Span} from (select distinct a.uid, floor(extract(epoch from now() - a.at) / 604800) as week from activity a join members m on m.user_id = a.uid where a.at > now() - make_interval(weeks => ${Span}::int)) x) as weekly,
 				(select count(*)::int from live where created_at > now() - interval '30 days') as posts,
 				(select count(*)::int from live where created_at between now() - interval '60 days' and now() - interval '30 days') as posts_before,
 				(select count(*)::int from events where community_id = ${CommunityId} and starts_at between now() and now() + interval '30 days' and cancelled_at is null and removed_at is null) as upcoming,
-				(select count(*)::int from memberships where community_id = ${CommunityId} and status = 'pending') as pending,
-				(select min(created_at) from memberships where community_id = ${CommunityId} and status = 'pending') as oldest,
+				(select count(*)::int from memberships where community_id = ${CommunityId} and status = 'pending' and not awaits_email) as pending,
+				(select min(created_at) from memberships where community_id = ${CommunityId} and status = 'pending' and not awaits_email) as oldest,
 				(select count(*)::int from members where role <> 'member') as staff,
-				(select count(*)::int from live where is_official and event_id is null) as announcements,
+				(select count(*)::int from live where is_official and event_id is null and created_at > (select c.created_at from communities c where c.id = ${CommunityId})) as announcements,
 				(select count(*)::int from events where community_id = ${CommunityId} and removed_at is null) as events,
-				(select count(*)::int from invitations where community_id = ${CommunityId} and label <> '') as invited,
+				(select coalesce(sum(uses), 0)::int from invitations where community_id = ${CommunityId}) as invited,
+				(select count(*)::int from comments c join live p on p.id = c.post_id join members w on w.user_id = c.author_id and w.role <> 'member' join members n on n.user_id = p.author_id and n.role = 'member' where c.deleted_at is null and c.removed_at is null) as greeted,
 				(select count(*)::int from asked) as questions,
 				(select count(*)::int from asked q where exists (select 1 from comments c where c.post_id = q.id and c.author_id is distinct from q.author_id and c.deleted_at is null and c.removed_at is null and c.created_at < q.created_at + interval '48 hours')) as answered,
 				(select avg(reach)::float from told) as reach, (select count(*)::int from told) as reached,
@@ -79,16 +87,16 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 				(select count(*)::int from facilities where community_id = ${CommunityId} and archived_at is null) as facilities,
 				(select id from next) as next_id, (select title from next) as next_title, (select starts_at from next) as next_at`),
 		CountOpenReports(Actor, CommunityId),
-		CountOpenAppeals(Actor, CommunityId),
-		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Note: Tables.Memberships.RequestNote, CreatedAt: Tables.Memberships.CreatedAt }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "pending"))).orderBy(Tables.Memberships.CreatedAt).limit(4),
+		CountAppeals(Actor, CommunityId),
+		Db.select({ Id: Tables.user.id, Name: Tables.user.name, Image: Tables.user.image, Note: Tables.Memberships.RequestNote, Flat: Tables.Memberships.Flat, Entrance: Tables.Memberships.Entrance, CameWith: sql<string | null>`(select nullif(i.label, '') from invitations i where i.id = ${Tables.Memberships.InvitationId} and i.email is null)`, Former: sql<"removed" | "moved_out" | "declined" | null>`(select f.kind from former_members f where f.community_id = ${Tables.Memberships.CommunityId} and f.user_id = ${Tables.Memberships.UserId})`, CreatedAt: Tables.Memberships.CreatedAt }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, false))).orderBy(Tables.Memberships.CreatedAt).limit(4),
 	]);
 	const Row = Numbers.rows[0]!;
 	const Oldest = [Row.oldest ? new Date(Row.oldest) : null, Reports.OldestAt].filter((Value): Value is Date => Value !== null).sort((First, Second) => First.getTime() - Second.getTime())[0];
 	const Checklist = [
 		{ Key: "description", IsDone: Community.Description.length >= 20 },
 		{ Key: "rules", IsDone: Community.Rules.length > 0 },
-		{ Key: "welcome", IsDone: Community.WelcomeMessage.length > 0 },
-		{ Key: "invite", IsDone: Row.invited > 0 },
+		{ Key: "welcome", IsDone: Row.greeted > 0 },
+		{ Key: "invite", IsDone: Row.invited > 0 || Row.members >= 10 },
 		{ Key: "neighbors", IsDone: Row.members >= 10 },
 		{ Key: "helper", IsDone: Row.staff >= 2 },
 		{ Key: "announcement", IsDone: Row.announcements > 0 },
@@ -99,10 +107,10 @@ export async function GetOverview(Actor: Viewer, CommunityId: string) {
 		Active: { Now: Row.active, Change: Row.active - Row.active_before },
 		Posts: { Now: Row.posts, Change: Row.posts - Row.posts_before },
 		Events: { Upcoming: Row.upcoming, Next: Row.next_id ? { Id: Row.next_id, Title: Row.next_title!, StartsAt: new Date(Row.next_at!) } : null },
-		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals, Issues: Row.issues },
+		Pending: { Requests: Row.pending, Reports: Reports.Total, Appeals: Appeals.Mine, AppealsElsewhere: Appeals.Elsewhere, Issues: Row.issues },
 		Requests,
 		Checklist: IsAdmin ? [...Checklist] : [],
-		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Active: Row.active, Questions: Row.questions, Answered: Row.answered, AnnouncementReach: Row.reach, Announcements: Row.reached, LivelyWeeks: Row.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,
+		Health: IsAdmin ? ComputeHealth({ Members: Row.members, Weekly: Row.weekly, Questions: Row.questions, Answered: Row.answered, AnnouncementReach: Row.reach, Announcements: Row.reached, LivelyWeeks: Row.lively, AgeWeeks: Math.floor((Date.now() - Community.CreatedAt.getTime()) / 604_800_000), WaitingDays: Oldest ? (Date.now() - Oldest.getTime()) / 86_400_000 : null }) : null,
 	};
 }
 
@@ -132,7 +140,7 @@ export async function GetAnalytics(Actor: Viewer, CommunityId: string, Weeks: 12
 				(select count(*)::int from asked) as asked, (select count(first)::int from asked) as answered,
 				(select (percentile_cont(0.5) within group (order by extract(epoch from first - created_at)) / 3600)::float from asked where first is not null) as median,
 				(select count(*)::int from event_attendees a join events e on e.id = a.event_id where e.community_id = ${CommunityId} and a.status = 'going' and e.cancelled_at is null and e.starts_at between (${Since} at time zone 'Europe/Bratislava') and now()) as going`),
-		Db.execute<{ id: string; title: string; at: string; reads: number }>(sql`select p.id, coalesce(nullif(p.title, ''), left(p.body, 80)) as title, p.publish_at as at, (select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id and m.community_id = ${CommunityId} and m.status = 'active' where r.post_id = p.id) as reads from posts p where p.community_id = ${CommunityId} and p.is_official and p.event_id is null and p.deleted_at is null and p.removed_at is null and p.publish_at <= now() order by p.publish_at desc limit 6`),
+		Db.execute<{ id: string; title: string; at: string; reads: number; confirmed: number; audience: number; priority: string }>(sql`select p.id, p.priority, (select count(*)::int from memberships m where ${InAudience(sql`m`, sql`p`)}) as audience, (select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = p.id and r.acknowledged_at is not null and ${InAudience(sql`m`, sql`p`)}) as confirmed, coalesce(nullif(p.title, ''), left(p.body, 80)) as title, p.publish_at as at, (select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = p.id and ${InAudience(sql`m`, sql`p`)}) as reads from posts p where p.community_id = ${CommunityId} and p.is_official and p.event_id is null and p.deleted_at is null and p.removed_at is null and p.publish_at <= now() order by p.publish_at desc limit 6`),
 		CountMeaningful(Span, CommunityId),
 	]);
 	const Total = Totals.rows[0]!;
@@ -146,7 +154,7 @@ export async function GetAnalytics(Actor: Viewer, CommunityId: string, Weeks: 12
 		Answered: Total.answered,
 		MedianReplyHours: Total.median,
 		Attended: Total.going,
-		Announcements: Announcements.rows.map((Row) => ({ Id: Row.id, Title: Row.title, PublishAt: new Date(Row.at), Reads: Row.reads })),
+		Announcements: Announcements.rows.map((Row) => ({ Id: Row.id, Title: Row.title, PublishAt: new Date(Row.at), Reads: Row.reads, Audience: Row.audience, Confirmed: Row.priority === "normal" ? null : Row.confirmed })),
 		Meaningful,
 	};
 }
@@ -163,16 +171,21 @@ export async function ListAudit(Actor: Viewer, CommunityId: string, Options: { A
 		.orderBy(desc(Tables.AuditLogs.CreatedAt), Tables.AuditLogs.Id)
 		.limit(51)
 		.offset(Math.max(0, Options.Page ?? 0) * 50);
-	const UserIds = [...new Set(Rows.flatMap((Row) => (typeof Row.Data.UserId === "string" ? [Row.Data.UserId] : [])))];
-	const People = UserIds.length > 0 ? await Db.select({ Id: Tables.user.id, Name: Tables.user.name }).from(Tables.user).where(inArray(Tables.user.id, UserIds)) : [];
-	return {
-		HasMore: Rows.length > 50,
-		Rows: Rows.slice(0, 50).map((Row) => {
-			const Text = (Key: string) => (typeof Row.Data[Key] === "string" ? (Row.Data[Key] as string) : "");
-			const IsPlatform = Row.Action.startsWith("platform.");
-			return { Id: Row.Id, Action: Row.Action, Actor: IsPlatform ? "Neighborly" : Row.Actor, Image: IsPlatform ? null : Row.Image, Person: People.find((Item) => Item.Id === Row.Data.UserId)?.Name ?? "", Reason: Text("Reason"), Detail: Text("Title") || Text("Label") || Text("Name"), From: Text("From"), To: Text("To"), Fields: Array.isArray(Row.Data.Fields) ? (Row.Data.Fields as string[]) : [], CreatedAt: Row.CreatedAt };
-		}),
-	};
+	const People = await NamePeople(Rows);
+	return { HasMore: Rows.length > 50, Rows: Rows.slice(0, 50).map((Row) => ({ Id: Row.Id, Image: Row.Action.startsWith("platform.") ? null : Row.Image, CreatedAt: Row.CreatedAt, ...ReadEntry(Row, People) })) };
+}
+
+type LogRow = { Action: string; Actor: string | null; Data: Record<string, unknown> };
+
+async function NamePeople(Rows: Pick<LogRow, "Data">[]) {
+	const Ids = [...new Set(Rows.flatMap((Row) => (typeof Row.Data.UserId === "string" ? [Row.Data.UserId] : [])))];
+	const People = Ids.length > 0 ? await Db.select({ Id: Tables.user.id, Name: Tables.user.name }).from(Tables.user).where(inArray(Tables.user.id, Ids)) : [];
+	return new Map(People.map((Person) => [Person.Id, Person.Name]));
+}
+
+function ReadEntry(Row: LogRow, People: Map<string, string>) {
+	const Text = (Key: string) => (typeof Row.Data[Key] === "string" ? (Row.Data[Key] as string) : "");
+	return { Action: Row.Action, Actor: Row.Action.startsWith("platform.") ? "Neighborly" : Row.Actor, Person: People.get(Text("UserId")) ?? "", Reason: Text("Reason"), Detail: Text("Title") || Text("Label") || Text("Name"), From: Text("From"), To: Text("To"), Fields: Array.isArray(Row.Data.Fields) ? (Row.Data.Fields as string[]) : [] };
 }
 
 export function ToCsv(Header: string[], Rows: (string | number | Date | null)[][]) {
@@ -193,19 +206,25 @@ export async function ExportCsv(Actor: Viewer, CommunityId: string, Kind: string
 	const Build: Record<string, () => Promise<string>> = {
 		members: async () => {
 			const Rows = await Db.select({ Name: Tables.user.name, Membership: Tables.Memberships }).from(Tables.Memberships).innerJoin(Tables.user, eq(Tables.user.id, Tables.Memberships.UserId)).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "active"))).orderBy(Tables.user.name).limit(20_000);
-			return ToCsv(["name", "role", "joined", "verified", "verified_by"], Rows.map((Row) => [Row.Name, Row.Membership.Role, Row.Membership.CreatedAt, Row.Membership.VerifiedAt, Row.Membership.VerifiedMethod]));
+			return ToCsv(["name", "flat", "entrance", "role", "joined", "verified", "verified_by"], Rows.map((Row) => [Row.Name, Row.Membership.Flat, Row.Membership.Entrance, Row.Membership.Role, Row.Membership.CreatedAt, Row.Membership.VerifiedAt, Row.Membership.VerifiedAt && Row.Membership.VerifiedMethod]));
 		},
 		activity: async () => {
 			const Data = await GetAnalytics(Actor, CommunityId, 26);
 			return ToCsv(["week", "active_people", "posts", "new_members", "members", "meaningful_interactions"], Data.Weeks.map((Row) => [Row.Week, Row.Active, Row.Posts, Row.Joined, Row.Members, Data.Meaningful.find((Item) => Item.Week === Row.Week)?.Total ?? 0]));
 		},
 		announcements: async () => {
-			const Rows = await Db.execute<{ title: string; body: string; author: string | null; priority: string; publish_at: string; expires_at: string | null; reads: number }>(sql`select p.title, p.body, u.name as author, p.priority, p.publish_at, p.expires_at, (select count(*)::int from announcement_reads r where r.post_id = p.id) as reads from posts p left join "user" u on u.id = p.author_id where p.community_id = ${CommunityId} and p.is_official and p.event_id is null and p.deleted_at is null and p.removed_at is null order by p.publish_at desc limit 10000`);
-			return ToCsv(["title", "text", "author", "priority", "published", "ends", "read_by"], Rows.rows.map((Row) => [Row.title, Row.body, Row.author, Row.priority, new Date(Row.publish_at), Row.expires_at ? new Date(Row.expires_at) : null, Row.reads]));
+			const Rows = await Db.execute<{ title: string; body: string; author: string | null; priority: string; entrance: string; about_on: string | null; publish_at: string; expires_at: string | null; audience: number; reads: number; confirmed: number }>(sql`select p.title, p.body, u.name as author, p.priority, p.entrance, p.about_on::text, p.publish_at, p.expires_at, (select count(*)::int from memberships m where ${InAudience(sql`m`, sql`p`)}) as audience, (select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = p.id and ${InAudience(sql`m`, sql`p`)}) as reads, (select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = p.id and r.acknowledged_at is not null and ${InAudience(sql`m`, sql`p`)}) as confirmed from posts p left join "user" u on u.id = p.author_id where p.community_id = ${CommunityId} and p.is_official and p.event_id is null and p.deleted_at is null and p.removed_at is null order by p.publish_at desc limit 10000`);
+			return ToCsv(["title", "text", "author", "priority", "entrance", "about", "published", "ends", "recipients", "read_by", "confirmed_by"], Rows.rows.map((Row) => [Row.title, Row.body, Row.author, Row.priority, Row.entrance, Row.about_on, new Date(Row.publish_at), Row.expires_at ? new Date(Row.expires_at) : null, Row.audience, Row.reads, Row.priority === "normal" ? null : Row.confirmed]));
 		},
 		audit: async () => {
-			const Rows = await Db.select({ Action: Tables.AuditLogs.Action, Actor: Tables.user.name, TargetType: Tables.AuditLogs.TargetType, Data: Tables.AuditLogs.Data, CreatedAt: Tables.AuditLogs.CreatedAt }).from(Tables.AuditLogs).leftJoin(Tables.user, eq(Tables.user.id, Tables.AuditLogs.ActorId)).where(eq(Tables.AuditLogs.CommunityId, CommunityId)).orderBy(desc(Tables.AuditLogs.CreatedAt)).limit(20_000);
-			return ToCsv(["time", "action", "by", "about", "reason"], Rows.map((Row) => [Row.CreatedAt, Row.Action, Row.Action.startsWith("platform.") ? "Neighborly" : Row.Actor, Row.TargetType, typeof Row.Data.Reason === "string" ? Row.Data.Reason : null]));
+			const T = MakeT(Actor.Language);
+			const Rows = await Db.select({ Action: Tables.AuditLogs.Action, Actor: Tables.user.name, Data: Tables.AuditLogs.Data, CreatedAt: Tables.AuditLogs.CreatedAt }).from(Tables.AuditLogs).leftJoin(Tables.user, eq(Tables.user.id, Tables.AuditLogs.ActorId)).where(eq(Tables.AuditLogs.CommunityId, CommunityId)).orderBy(desc(Tables.AuditLogs.CreatedAt)).limit(20_000);
+			const People = await NamePeople(Rows);
+			return ToCsv([T("Time"), T("What happened"), T("Who did it"), T("About"), T("Reason")], Rows.map((Row) => {
+				const Entry = ReadEntry(Row, People);
+				const When = ToWall(Row.CreatedAt, "Europe/Bratislava");
+				return [`${When.Date} ${When.Time}`, DescribeEntry(T, Entry), Entry.Actor ?? T("Former member"), Entry.Person || Entry.Detail, Entry.Reason];
+			}));
 		},
 	};
 	const Make = Object.hasOwn(Build, Kind) ? Build[Kind] : null;
@@ -216,6 +235,15 @@ export async function ExportCsv(Actor: Viewer, CommunityId: string, Kind: string
 }
 
 export async function CountWaiting(Actor: Viewer, CommunityId: string) {
-	const [Reports, Appeals, [Requests]] = await Promise.all([CountOpenReports(Actor, CommunityId), CountOpenAppeals(Actor, CommunityId), Db.select({ Total: count() }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "pending")))]);
+	const [Reports, Appeals, [Requests]] = await Promise.all([CountOpenReports(Actor, CommunityId), CountOpenAppeals(Actor, CommunityId), Db.select({ Total: count() }).from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.Status, "pending"), eq(Tables.Memberships.AwaitsEmail, false)))]);
 	return { Requests: Requests!.Total, Moderation: Reports.Total + Appeals };
+}
+
+export async function GetFirstSteps(Actor: Viewer, CommunityIds: string[]) {
+	const [Mine] = CommunityIds.length === 0 ? [] : await Db.select({ Id: Tables.Communities.Id }).from(Tables.Memberships).innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId)).where(and(eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "active"), inArray(Tables.Memberships.Role, ["admin", "owner"]), inArray(Tables.Memberships.CommunityId, CommunityIds), sql`${Tables.Communities.DeletedAt} is null and ${Tables.Communities.CreatedAt} > now() - interval '60 days' and (select count(*) from memberships m where m.community_id = ${Tables.Communities.Id} and m.status = 'active') < 10`)).orderBy(desc(Tables.Communities.CreatedAt)).limit(1);
+	const Seat = Mine && (await FindMembership(Actor.Id, Mine.Id));
+	if (!Seat) return null;
+	const { Members, Checklist } = await GetOverview(Actor, Mine.Id);
+	const Next = Checklist.find((Item) => !Item.IsDone && Item.Key !== "invite" && Item.Key !== "neighbors");
+	return { Id: Mine.Id, Slug: Seat.Community.Slug, Name: Seat.Community.Name, Members: Members.Now, Next: Next?.Key ?? null };
 }

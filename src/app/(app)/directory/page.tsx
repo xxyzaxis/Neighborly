@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { BusinessItem, CategoryIcons, type CategoryKey } from "@/features/business/parts";
+import { NewsSlot } from "@/features/business/sponsored-slot";
 import { BusinessCategories } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
@@ -10,7 +11,7 @@ import { GetOrigin, ListBusinesses, ListMyBusinesses } from "@/server/services/b
 import { RequirePageViewer } from "@/server/session";
 import { Button, LinkButton } from "@/ui/button";
 import { Cx } from "@/ui/cx";
-import { Empty, PageHeader } from "@/ui/display";
+import { Empty, Notice, PageHeader } from "@/ui/display";
 import { Input } from "@/ui/form";
 
 type Query = { category?: string; q?: string; open?: string; rating?: string; sort?: string; page?: string };
@@ -39,7 +40,7 @@ export default async function DirectoryPage(Props: { searchParams: Promise<Query
 	const Chip = (Label: string, Href: string, IsOn: boolean, Icon?: React.ReactNode) => <Link key={Label} href={Href} scroll={false} aria-current={IsOn ? "true" : undefined} className={Cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm font-medium pointer-coarse:h-11 [&_svg]:size-4", IsOn ? "border-brand bg-brand-soft text-brand-ink" : "border-line bg-surface hover:bg-hover")}>{Icon}{Label}</Link>;
 	return (
 		<>
-			<PageHeader Title={T("Directory")} Description={T("Shops, trades, and services near you, reviewed by neighbors.")} Actions={<><LinkButton href="/discover/map?show=businesses" Icon={<MapIcon />}>{T("Map")}</LinkButton><LinkButton href="/directory/new" Icon={<Plus />}>{T("Suggest a business")}</LinkButton></>} />
+			<PageHeader Title={T("Directory")} Description={From ? T("Shops, trades, and services near you, reviewed by neighbors.") : T("Shops, trades, and services, reviewed by neighbors.")} Actions={<><LinkButton href="/discover/map?show=businesses" Icon={<MapIcon />}>{T("Map")}</LinkButton><LinkButton href="/directory/new" Icon={<Plus />}>{T("Suggest a business")}</LinkButton></>} />
 			{(Mine.Owned.length > 0 || Mine.Claims.length > 0) && (
 				<section aria-label={T("Your businesses")} className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-sunken px-4 py-2.5 text-sm">
 					<span className="font-medium">{T("Your businesses")}</span>
@@ -56,7 +57,7 @@ export default async function DirectoryPage(Props: { searchParams: Promise<Query
 							return (
 								<li key={Key ?? "all"} className="shrink-0">
 									<Link href={HrefWith({ category: Key ?? "" })} scroll={false} aria-current={Key === Category ? "true" : undefined} className={Cx("flex h-10 items-center gap-2.5 rounded-md px-3 text-sm font-medium whitespace-nowrap pointer-coarse:h-11 max-lg:border", Key === Category ? "bg-brand-soft text-brand-ink max-lg:border-brand" : "text-muted hover:bg-hover hover:text-ink max-lg:border-line max-lg:bg-surface")}>
-										<Icon className="size-4" aria-hidden /><span className="flex-1">{Key ? T(BusinessCategories[Key]) : T("All categories")}</span><span className="text-xs tabular-nums opacity-80">{Amount}</span>
+										<Icon className="size-4" aria-hidden /><span className="flex-1">{Key ? T(BusinessCategories[Key]) : T("All categories")}</span><span className="text-xs tabular-nums">{Amount}</span>
 									</Link>
 								</li>
 							);
@@ -76,10 +77,12 @@ export default async function DirectoryPage(Props: { searchParams: Promise<Query
 						{Chip(T("Open now"), HrefWith({ open: Asked.open === "1" ? "" : "1" }), Asked.open === "1", <Clock aria-hidden />)}
 						{Chip(T("Rated 4 or higher"), HrefWith({ rating: Asked.rating === "4" ? "" : "4" }), Asked.rating === "4")}
 						<span aria-hidden className="mx-1 h-5 border-l border-line" />
-						{Chip(T("Nearest"), HrefWith({ sort: "" }), !Asked.sort || Asked.sort === "near")}
-						{Chip(T("Best rated"), HrefWith({ sort: "rating" }), Asked.sort === "rating")}
+						{From && Chip(T("Nearest"), HrefWith({ sort: "" }), !Asked.sort || Asked.sort === "near")}
+						{Chip(T("Best rated"), HrefWith({ sort: "rating" }), Asked.sort === "rating" || (!From && Asked.sort !== "name"))}
 						{Chip(T("Name"), HrefWith({ sort: "name" }), Asked.sort === "name")}
 					</div>
+					{!From && <Notice className="mt-3" Title={T("Choose your place to see what is near you")} Action={<LinkButton Size="sm" href="/settings/profile">{T("Choose your place")}</LinkButton>}>{T("Until then the list shows businesses from everywhere.")}</Notice>}
+					{Page === 1 && !IsFiltered && <NewsSlot From={From} className="mt-3" />}
 					{Shown.length > 0 ? (
 						<ul className="mt-2 divide-y divide-line">{Shown.map((Item) => <li key={Item.Id}><BusinessItem Item={Item} T={T} IsFeatured={Item.Id === Result.Featured?.Id} /></li>)}</ul>
 					) : IsFiltered ? (

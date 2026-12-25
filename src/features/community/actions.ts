@@ -3,10 +3,11 @@
 import { refresh } from "next/cache";
 
 import { RunAction } from "@/server/action";
-import { ChangeAnnouncement, CloseCommunity, CreateCommunity, FindSimilarCommunities, JoinCommunity, LeaveCommunity, PublishToMany, SetMuted, UpdateCommunity, VerifyByEmail } from "@/server/services/communities";
-import { AcceptInvitation, CreateInvitation, GetPersonalInvitation, ImportMembers, InviteByEmail, RevokeInvitation } from "@/server/services/invitations";
-import { DecideRequests, FindMembers, GetMemberHistory, HandOver, SetRole, SetVerified } from "@/server/services/members";
-import { PinPost } from "@/server/services/posts";
+import { ChangeAnnouncement, CloseCommunity, CreateCommunity, FindSimilarCommunities, JoinCommunity, LeaveCommunity, LeaveOrganization, PublishToMany, SetMuted, UpdateCommunity, UpdateRequest, VerifyByEmail } from "@/server/services/communities";
+import { EraseContributions } from "@/server/services/departure";
+import { AcceptInvitation, CreateInvitation, GetPersonalInvitation, ImportMembers, InviteByEmail, PreviewImport, RevokeInvitation, SetInvitationAccess } from "@/server/services/invitations";
+import { DecideRequests, EndMembership, FindMembers, GetMemberHistory, HandOver, SetHome, SetRole, SetVerified } from "@/server/services/members";
+import { PinPost, RemindReaders } from "@/server/services/posts";
 import { RequireViewer } from "@/server/session";
 
 function Change<Data>(Work: () => Promise<Data>) {
@@ -17,12 +18,22 @@ function Change<Data>(Work: () => Promise<Data>) {
 	});
 }
 
-export async function Join(CommunityId: string, Note?: string) {
-	return Change(async () => JoinCommunity(await RequireViewer(), CommunityId, Note));
+export type Home = { Flat: string; Entrance: string };
+
+export async function Join(CommunityId: string, Note?: string, Home?: Home) {
+	return Change(async () => JoinCommunity(await RequireViewer(), CommunityId, Note, Home));
 }
 
-export async function Leave(CommunityId: string) {
-	return RunAction(async () => LeaveCommunity(await RequireViewer(), CommunityId));
+export async function ChangeRequest(CommunityId: string, Note: string, Home?: Home) {
+	return Change(async () => UpdateRequest(await RequireViewer(), CommunityId, Note, Home));
+}
+
+export async function Leave(CommunityId: string, DeletePosts: boolean) {
+	return RunAction(async () => LeaveCommunity(await RequireViewer(), CommunityId, { DeletePosts }));
+}
+
+export async function EraseMine(CommunityId: string) {
+	return Change(async () => EraseContributions(await RequireViewer(), CommunityId));
 }
 
 export async function CancelRequest(CommunityId: string) {
@@ -53,8 +64,12 @@ export async function Close(CommunityId: string, Name: string) {
 	return RunAction(async () => CloseCommunity(await RequireViewer(), CommunityId, Name));
 }
 
-export async function AcceptCode(Code: string, Note?: string) {
-	return RunAction(async () => AcceptInvitation(await RequireViewer(), Code, Note));
+export async function EndOrganizationLink(CommunityId: string) {
+	return Change(async () => LeaveOrganization(await RequireViewer(), CommunityId));
+}
+
+export async function AcceptCode(Code: string, Note?: string, Home?: Home) {
+	return RunAction(async () => AcceptInvitation(await RequireViewer(), Code, Note, Home));
 }
 
 export async function MyInvitation(CommunityId: string) {
@@ -63,6 +78,10 @@ export async function MyInvitation(CommunityId: string) {
 
 export async function AddInvitation(CommunityId: string, Input: Parameters<typeof CreateInvitation>[2]) {
 	return Change(async () => CreateInvitation(await RequireViewer(), CommunityId, Input));
+}
+
+export async function SetCodeAccess(InvitationId: string, SkipsApproval: boolean) {
+	return RunAction(async () => SetInvitationAccess(await RequireViewer(), InvitationId, SkipsApproval));
 }
 
 export async function Revoke(InvitationId: string) {
@@ -77,8 +96,24 @@ export async function Import(CommunityId: string, Input: Parameters<typeof Impor
 	return Change(async () => ImportMembers(await RequireViewer(), CommunityId, Input));
 }
 
-export async function AnswerRequests(CommunityId: string, UserIds: string[], IsApproved: boolean, IsVerified?: boolean) {
-	return Change(async () => DecideRequests(await RequireViewer(), CommunityId, UserIds, IsApproved, IsVerified));
+export async function CheckImport(CommunityId: string, Csv: string) {
+	return RunAction(async () => PreviewImport(await RequireViewer(), CommunityId, Csv));
+}
+
+export async function AnswerRequests(CommunityId: string, UserIds: string[], IsApproved: boolean, IsVerified?: boolean, Reason?: string) {
+	return Change(async () => DecideRequests(await RequireViewer(), CommunityId, UserIds, IsApproved, IsVerified, Reason));
+}
+
+export async function SaveHome(CommunityId: string, UserId: string, Home: Home) {
+	return Change(async () => SetHome(await RequireViewer(), CommunityId, UserId, Home));
+}
+
+export async function MovedOut(CommunityId: string, UserId: string) {
+	return Change(async () => EndMembership(await RequireViewer(), CommunityId, UserId));
+}
+
+export async function Remind(PostId: string) {
+	return Change(async () => RemindReaders(await RequireViewer(), PostId));
 }
 
 export async function Verify(CommunityId: string, UserId: string, IsVerified: boolean) {

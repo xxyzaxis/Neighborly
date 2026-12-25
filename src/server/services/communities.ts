@@ -10,10 +10,12 @@ import { Db, Tables, type Executor, type Transaction } from "../db";
 import { AppError } from "../errors";
 import { AttachMedia } from "../media";
 import { ListMemberIds, Notify } from "../notify";
-import { FindMembership, HasRole, NotBlocked, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
+import { FindMembership, HasRole, InAudience, NotBlocked, ReachesEntrance, RequireGoodStanding, RequireMember, RequireWriter } from "../permissions";
 import { GetCommunityPlan, RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
+import { AdmitConfirmed, Admit, FindFormer, HomeInput, TellOfJoin } from "./admission";
+import { CountContributions, DeleteContributions, EndActivity } from "./departure";
 import { FoldText, GetPlace } from "./places";
 import { AnnouncePost } from "./posts";
 
@@ -60,9 +62,10 @@ export async function ListMine(Actor: Viewer) {
 		LogoId: Tables.Communities.LogoId,
 		Role: Tables.Memberships.Role,
 		Status: Tables.Memberships.Status,
+		AwaitsEmail: Tables.Memberships.AwaitsEmail,
 		IsMuted: Tables.Memberships.Muted,
 		RecentPosts: sql<number>`case when ${Tables.Memberships.Status} = 'active' then (select count(*)::int from posts p where p.community_id = ${Tables.Communities.Id} and p.publish_at between now() - interval '7 days' and now() and p.removed_at is null and p.deleted_at is null) else 0 end`,
-		Waiting: sql<number>`case when ${Tables.Memberships.Status} = 'active' and ${Tables.Memberships.Role} <> 'member' then (select count(*)::int from memberships w where w.community_id = ${Tables.Communities.Id} and w.status = 'pending') else 0 end`,
+		Waiting: sql<number>`case when ${Tables.Memberships.Status} = 'active' and ${Tables.Memberships.Role} <> 'member' then (select count(*)::int from memberships w where w.community_id = ${Tables.Communities.Id} and w.status = 'pending' and not w.awaits_email) else 0 end`,
 	})
 		.from(Tables.Memberships)
 		.innerJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Memberships.CommunityId))
@@ -85,7 +88,7 @@ export async function FindCommunities(Actor: Viewer, Input: { Query?: string; Pl
 		.from(Tables.Communities)
 		.leftJoin(Tables.Places, eq(Tables.Places.Id, Tables.Communities.PlaceId))
 		.leftJoin(Tables.Memberships, and(eq(Tables.Memberships.CommunityId, Tables.Communities.Id), eq(Tables.Memberships.UserId, Actor.Id)))
-		.where(and(isNull(Tables.Communities.DeletedAt), ne(Tables.Communities.Privacy, "invite"), sql`${Tables.Memberships.Status} is distinct from 'banned'`, Kind ? eq(Tables.Communities.Kind, Kind) : undefined, Matches, !Query && Range ? sql`(${Tables.Memberships.Status} is null and ${Range} < 25)` : undefined))
+		.where(and(isNull(Tables.Communities.DeletedAt), ne(Tables.Communities.Privacy, "invite"), Actor.EmailVerified ? undefined : or(eq(Tables.Communities.Privacy, "public"), sql`${Tables.Memberships.Status} is not null`), sql`${Tables.Memberships.Status} is distinct from 'banned'`, Kind ? eq(Tables.Communities.Kind, Kind) : undefined, Matches, !Query && Range ? sql`(${Tables.Memberships.Status} is null and ${Range} < 25)` : undefined))
 		.orderBy(...(Query ? [desc(sql`(' ' || ${Folded} like ${`% ${Query}%`})::int`), desc(sql`word_similarity(${Query}, ${Folded})`)] : []), ...(Range ? [sql`round(coalesce(${Range}, 999)::numeric / 3)`] : []), desc(PublicFields.Members), Tables.Communities.Name)
 		.limit(21)
 		.offset(Page * 20);
@@ -109,14 +112,22 @@ export async function GetCommunityPage(Actor: Viewer, Slug: string) {
 	if (!Row) throw new AppError("Not found.", "not_found");
 	const { Community, Membership, ...Card } = Row;
 	const Status = Membership?.Status ?? null;
-	if (Community.Privacy === "invite" && Status !== "active") throw new AppError("Not found.", "not_found");
-	if (Status !== "active" || !Membership) return { Card, Status, Member: null };
+	if (Status !== "active" || !Membership) {
+		const [Past, Left] = Status ? [null, { Posts: 0, Comments: 0 }] : await Promise.all([FindFormer(Community.Id, Actor.Id), CountContributions(Actor.Id, Community.Id)]);
+		if (Community.Privacy === "invite" && Status !== "pending" && Past?.Kind !== "moved_out" && Left.Posts + Left.Comments === 0) throw new AppError("Not found.", "not_found");
+		return { Card, Status, Request: Membership?.Status === "pending" ? { AwaitsEmail: Membership.AwaitsEmail, Note: Membership.RequestNote, Flat: Membership.Flat, Entrance: Membership.Entrance, CreatedAt: Membership.CreatedAt } : null, Past, Left, Member: null };
+	}
 	const [Domain] = await Db.select().from(Tables.CommunityEmailDomains).where(and(eq(Tables.CommunityEmailDomains.CommunityId, Community.Id), eq(Tables.CommunityEmailDomains.Domain, Actor.Email.split("@")[1]!.toLowerCase())));
 	return {
 		Card,
 		Status,
+		Request: null,
+		Past: null,
+		Left: { Posts: 0, Comments: 0 },
 		Member: {
 			Role: Membership.Role,
+			Flat: Membership.Flat,
+			Entrance: Membership.Entrance,
 			IsMuted: Membership.Muted,
 			IsVerified: Membership.VerifiedAt !== null,
 			JoinedAt: Membership.CreatedAt,
@@ -135,22 +146,7 @@ export async function GetCommunityPage(Actor: Viewer, Slug: string) {
 	};
 }
 
-export async function Admit(Connection: Transaction, CommunityId: string, UserId: string, Values: { Status: "active" | "pending"; Note?: string; Method?: string | null; InvitedBy?: string | null }) {
-	const [Standing] = await Connection.select({ ExpiresAt: Tables.ModerationActions.ExpiresAt }).from(Tables.ModerationActions).where(and(eq(Tables.ModerationActions.CommunityId, CommunityId), eq(Tables.ModerationActions.TargetUserId, UserId), eq(Tables.ModerationActions.Kind, "restrict"), isNull(Tables.ModerationActions.ReversedAt), gt(Tables.ModerationActions.ExpiresAt, new Date()))).orderBy(desc(Tables.ModerationActions.ExpiresAt)).limit(1);
-	const Verified = Values.Method ? { VerifiedAt: new Date(), VerifiedMethod: Values.Method } : {};
-	const [Existing] = await Connection.select().from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId))).for("update");
-	if (Existing?.Status === "banned") throw new AppError("You cannot join this community. If you think this is a mistake, you can appeal in Settings.", "forbidden");
-	if (Existing) {
-		const Status = Existing.Status === "active" ? "active" : Values.Status;
-		await Connection.update(Tables.Memberships).set({ Status, ...(Existing.VerifiedAt ? {} : Verified), ...(Status === "active" ? { RequestNote: "" } : { RequestNote: Values.Note ?? Existing.RequestNote }), InvitedBy: Existing.InvitedBy ?? Values.InvitedBy ?? null }).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, UserId)));
-		return { Status, WasActive: Existing.Status === "active" };
-	}
-	await Connection.insert(Tables.Memberships).values({ CommunityId, UserId, Status: Values.Status, RequestNote: Values.Status === "pending" ? (Values.Note ?? "") : "", InvitedBy: Values.InvitedBy ?? null, RestrictedUntil: Standing?.ExpiresAt ?? null, ...Verified });
-	return { Status: Values.Status, WasActive: false };
-}
-
 export async function MatchesDomain(Actor: Viewer, CommunityId: string, Connection: Executor = Db) {
-	if (!Actor.EmailVerified) return false;
 	const [Row] = await Connection.select().from(Tables.CommunityEmailDomains).where(and(eq(Tables.CommunityEmailDomains.CommunityId, CommunityId), eq(Tables.CommunityEmailDomains.Domain, Actor.Email.split("@")[1]!.toLowerCase())));
 	return Boolean(Row);
 }
@@ -159,19 +155,36 @@ export async function NotifyRequest(Actor: Viewer, Community: Pick<Community, "I
 	await Notify(await ListMemberIds(Community.Id, "moderator"), { Kind: "membership", ActorId: Actor.Id, CommunityId: Community.Id, Template: "{actor} asked to join {community}.", Params: { actor: Actor.Name, community: Community.Name }, Href: `/c/${Community.Slug}/manage/members?view=requests`, GroupKey: `requests:${Community.Id}` });
 }
 
-export async function JoinCommunity(Actor: Viewer, CommunityId: string, Note = "") {
+const RequestNote = Line(300, "Keep the note under 300 characters.");
+
+export async function JoinCommunity(Actor: Viewer, CommunityId: string, Note = "", RawHome: HomeInput = {}) {
 	if (Actor.SuspendedUntil && Actor.SuspendedUntil > new Date()) RequireGoodStanding(Actor);
-	const Text = Line(300, "Keep the note under 300 characters.").parse(Note);
+	const Text = RequestNote.parse(Note);
+	const Home = HomeInput.parse(RawHome);
 	await RateLimit(`join:${Actor.Id}`, 30, 86_400);
 	const [Community] = await Db.select().from(Tables.Communities).where(and(eq(Tables.Communities.Id, z.uuid("Not found.").parse(CommunityId)), isNull(Tables.Communities.DeletedAt)));
 	const Seat = Community && (await FindMembership(Actor.Id, Community.Id));
 	if (!Community || (Community.Privacy === "invite" && !Seat)) throw new AppError("Not found.", "not_found");
-	if (Seat?.Membership.Status === "active") return { Status: "active" as const, Slug: Community.Slug };
+	if (Seat?.Membership.Status === "active") return { Status: "active" as const, AwaitsEmail: false, Slug: Community.Slug };
+	if (!Seat && (await FindFormer(Community.Id, Actor.Id))) await RateLimit(`rejoin:${Community.Id}:${Actor.Id}`, 3, 7 * 86_400);
 	const IsKnown = await MatchesDomain(Actor, Community.Id);
-	const Outcome = await Db.transaction((Connection) => Admit(Connection, Community.Id, Actor.Id, { Status: Community.Privacy === "public" || IsKnown ? "active" : "pending", Note: Text, Method: IsKnown ? "email_domain" : null }));
-	if (Outcome.Status === "pending" && Seat?.Membership.Status !== "pending") await NotifyRequest(Actor, Community);
-	if (Outcome.Status === "active") await Track("community_join", Actor, Community.Id);
-	return { Status: Outcome.Status, Slug: Community.Slug };
+	const Outcome = await Db.transaction((Connection) => Admit(Connection, Community, Actor, { IsDirect: Community.Privacy === "public" || IsKnown, Note: Text, Method: IsKnown && (Actor.EmailVerified || Community.Privacy !== "public") ? "email_domain" : null, ...Home }));
+	if (Outcome.Status === "pending" && !Outcome.AwaitsEmail && Seat?.Membership.Status !== "pending") await NotifyRequest(Actor, Community);
+	if (Outcome.Status === "active") {
+		await TellOfJoin(Actor, Community);
+		await Track("community_join", Actor, Community.Id);
+	}
+	return { Status: Outcome.Status, AwaitsEmail: Outcome.AwaitsEmail, Slug: Community.Slug };
+}
+
+export async function UpdateRequest(Actor: Viewer, CommunityId: string, Note: string, RawHome: HomeInput = {}) {
+	const Text = RequestNote.parse(Note);
+	const Home = HomeInput.parse(RawHome);
+	const Seat = await FindMembership(Actor.Id, z.uuid("Not found.").parse(CommunityId));
+	if (Seat?.Membership.Status !== "pending" || Seat.Membership.AwaitsEmail) throw new AppError("Your request was already answered. Refresh the page.", "conflict");
+	await RateLimit(`join-note:${Actor.Id}`, 10, 86_400);
+	await Db.update(Tables.Memberships).set({ RequestNote: Text, ...Home }).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Actor.Id), eq(Tables.Memberships.Status, "pending")));
+	await NotifyRequest(Actor, Seat.Community);
 }
 
 export async function VerifyByEmail(Actor: Viewer, CommunityId: string) {
@@ -181,7 +194,7 @@ export async function VerifyByEmail(Actor: Viewer, CommunityId: string) {
 	await Db.update(Tables.Memberships).set({ VerifiedAt: new Date(), VerifiedMethod: "email_domain" }).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Actor.Id), isNull(Tables.Memberships.VerifiedAt)));
 }
 
-export async function LeaveCommunity(Actor: Viewer, CommunityId: string) {
+export async function LeaveCommunity(Actor: Viewer, CommunityId: string, Options: { DeletePosts?: boolean } = {}) {
 	await Db.transaction(async (Connection) => {
 		await Connection.select({ Id: Tables.Communities.Id }).from(Tables.Communities).where(eq(Tables.Communities.Id, z.uuid("Not found.").parse(CommunityId))).for("update");
 		const [Seat] = await Connection.select().from(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Actor.Id)));
@@ -191,6 +204,8 @@ export async function LeaveCommunity(Actor: Viewer, CommunityId: string) {
 			if (Others!.Total === 0) throw new AppError("You are the only owner. Hand the community over to someone else first.", "conflict");
 		}
 		await Connection.delete(Tables.Memberships).where(and(eq(Tables.Memberships.CommunityId, CommunityId), eq(Tables.Memberships.UserId, Actor.Id)));
+		if (Seat.Status === "active") await EndActivity(Connection, CommunityId, Actor);
+		if (Options.DeletePosts) await DeleteContributions(Connection, CommunityId, Actor.Id);
 		if (Seat.Role !== "member") await Audit(Actor.Id, "member.left", { CommunityId, TargetType: "user", TargetId: Actor.Id, Data: { UserId: Actor.Id, Role: Seat.Role } }, Connection);
 	});
 }
@@ -249,6 +264,7 @@ export async function GetSettings(Actor: Viewer, CommunityId: string) {
 	const Domains = await Db.select({ Domain: Tables.CommunityEmailDomains.Domain }).from(Tables.CommunityEmailDomains).where(eq(Tables.CommunityEmailDomains.CommunityId, CommunityId)).orderBy(Tables.CommunityEmailDomains.Domain);
 	const Place = await GetPlace(Community.PlaceId);
 	const { Entitlements } = await GetCommunityPlan(CommunityId);
+	const [Organization] = Community.OrganizationId ? await Db.select({ Name: Tables.Organizations.Name }).from(Tables.Organizations).where(eq(Tables.Organizations.Id, Community.OrganizationId)) : [];
 	return {
 		Id: Community.Id,
 		Slug: Community.Slug,
@@ -268,6 +284,7 @@ export async function GetSettings(Actor: Viewer, CommunityId: string) {
 		Place: Place ? { Id: Place.Id, Name: Place.Name, Region: Place.Region, PostalCode: Place.PostalCode } : null,
 		Domains: Domains.map((Row) => Row.Domain),
 		IsOwner: Membership.Role === "owner",
+		Organization: Organization?.Name ?? null,
 		HasBranding: Entitlements.Branding,
 	};
 }
@@ -287,6 +304,7 @@ export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z
 		const NewMedia = [Changed.LogoId, Changed.CoverId].filter((Id): Id is string => Boolean(Id));
 		await AttachMedia(Actor, NewMedia, "public", null, Connection);
 		const Position = Changed.PlaceId === undefined ? {} : { Lat: Place ? Math.round(Place.Lat * 1000) / 1000 : null, Lng: Place ? Math.round(Place.Lng * 1000) / 1000 : null };
+		if (Changed.Privacy && Changed.Privacy !== "public" && Community.Privacy === "public") await Connection.execute(sql`update memberships m set status = 'pending', awaits_email = true from "user" u where u.id = m.user_id and m.community_id = ${CommunityId} and m.status = 'active' and m.role = 'member' and not u.email_verified`);
 		if (Object.keys(Changed).length > 0) await Connection.update(Tables.Communities).set({ ...Changed, ...Position }).where(eq(Tables.Communities.Id, CommunityId));
 		if (Domains) {
 			await Connection.delete(Tables.CommunityEmailDomains).where(eq(Tables.CommunityEmailDomains.CommunityId, CommunityId));
@@ -294,6 +312,17 @@ export async function UpdateCommunity(Actor: Viewer, CommunityId: string, Raw: z
 		}
 		const Fields = [...Object.keys(Changed), ...(Domains ? ["Domains"] : [])];
 		if (Fields.length > 0) await Audit(Actor.Id, "community.updated", { CommunityId, TargetType: "community", TargetId: CommunityId, Data: { Fields, ...(Changed.Privacy ? { From: Community.Privacy, To: Changed.Privacy } : {}) } }, Connection);
+	});
+	if (Changed.Privacy === "public") await AdmitConfirmed();
+}
+
+export async function LeaveOrganization(Actor: Viewer, CommunityId: string) {
+	const { Community } = await RequireWriter(Actor, CommunityId, "owner");
+	const [Organization] = Community.OrganizationId ? await Db.select().from(Tables.Organizations).where(eq(Tables.Organizations.Id, Community.OrganizationId)) : [];
+	if (!Organization) throw new AppError("This community is not linked to an organization.", "conflict");
+	await Db.transaction(async (Connection) => {
+		await Connection.update(Tables.Communities).set({ OrganizationId: null }).where(eq(Tables.Communities.Id, CommunityId));
+		await Audit(Actor.Id, "organization.community_unlinked", { CommunityId, TargetType: "organization", TargetId: Organization.Id, Data: { Name: Organization.Name } }, Connection);
 	});
 }
 
@@ -315,12 +344,12 @@ export async function ListNotices(Actor: Viewer, CommunityId: string, Options: {
 	await RequireMember(Actor, CommunityId);
 	const Query = FoldText((Options.Query ?? "").slice(0, 80));
 	const Page = Math.min(100, Math.max(0, Math.trunc(Options.Page ?? 0) || 0));
-	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, IsNew: sql<boolean>`${Tables.AnnouncementReads.ReadAt} is null and ${Tables.Posts.AuthorId} is distinct from ${Actor.Id}` })
+	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, AboutOn: Tables.Posts.AboutOn, EditedAt: Tables.Posts.EditedAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, IsNew: sql<boolean>`${Tables.AnnouncementReads.ReadAt} is null and ${Tables.Posts.AuthorId} is distinct from ${Actor.Id}` })
 		.from(Tables.Posts)
 		.leftJoin(Tables.user, eq(Tables.user.id, Tables.Posts.AuthorId))
 		.leftJoin(Tables.AnnouncementReads, and(eq(Tables.AnnouncementReads.PostId, Tables.Posts.Id), eq(Tables.AnnouncementReads.UserId, Actor.Id)))
 		.where(and(
-			eq(Tables.Posts.CommunityId, CommunityId), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.EventId), sql`${Tables.Posts.PublishAt} <= now()`,
+			eq(Tables.Posts.CommunityId, CommunityId), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.EventId), sql`${Tables.Posts.PublishAt} <= now()`, ReachesEntrance(Actor.Id),
 			Query ? sql`regexp_replace(lower(unaccent(${Tables.Posts.Title} || ' ' || ${Tables.Posts.Body})), '[^a-z0-9]+', ' ', 'g') like ${`%${Query}%`}` : Options.IsArchive ? sql`${Tables.Posts.ExpiresAt} <= now()` : or(isNull(Tables.Posts.ExpiresAt), gt(Tables.Posts.ExpiresAt, new Date())),
 		))
 		.orderBy(...(Query ? [] : [desc(sql`${Tables.Posts.PinnedAt} is not null`)]), desc(Tables.Posts.PublishAt))
@@ -341,19 +370,18 @@ export async function ListUpcoming(Actor: Viewer, CommunityId: string, Limit = 2
 export async function ListAnnouncements(Actor: Viewer, CommunityId: string, View: "live" | "scheduled" | "expired" = "live", Page = 0) {
 	await RequireMember(Actor, CommunityId, "moderator");
 	const When = View === "scheduled" ? sql`${Tables.Posts.PublishAt} > now()` : View === "expired" ? sql`${Tables.Posts.PublishAt} <= now() and ${Tables.Posts.ExpiresAt} <= now()` : sql`${Tables.Posts.PublishAt} <= now() and (${Tables.Posts.ExpiresAt} is null or ${Tables.Posts.ExpiresAt} > now())`;
-	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Category: Tables.Posts.Category, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, Reads: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id and m.community_id = ${CommunityId} and m.status = 'active' where r.post_id = ${Tables.Posts.Id})` })
+	const Rows = await Db.select({ Id: Tables.Posts.Id, Title: Tables.Posts.Title, Body: Tables.Posts.Body, Category: Tables.Posts.Category, Priority: Tables.Posts.Priority, PublishAt: Tables.Posts.PublishAt, ExpiresAt: Tables.Posts.ExpiresAt, IsPinned: sql<boolean>`${Tables.Posts.PinnedAt} is not null`, Author: Tables.user.name, AboutOn: Tables.Posts.AboutOn, Entrance: Tables.Posts.Entrance, RemindedAt: Tables.Posts.RemindedAt, Audience: sql<number>`(select count(*)::int from memberships m where ${InAudience(sql`m`, sql`posts`)})`, Reads: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and ${InAudience(sql`m`, sql`posts`)})`, Confirmed: sql<number>`(select count(*)::int from announcement_reads r join memberships m on m.user_id = r.user_id where r.post_id = ${Tables.Posts.Id} and r.acknowledged_at is not null and ${InAudience(sql`m`, sql`posts`)})` })
 		.from(Tables.Posts)
 		.leftJoin(Tables.user, eq(Tables.user.id, Tables.Posts.AuthorId))
 		.where(and(eq(Tables.Posts.CommunityId, CommunityId), eq(Tables.Posts.IsOfficial, true), isNull(Tables.Posts.EventId), isNull(Tables.Posts.RemovedAt), isNull(Tables.Posts.DeletedAt), When))
 		.orderBy(View === "scheduled" ? Tables.Posts.PublishAt : desc(Tables.Posts.PublishAt))
 		.limit(21)
 		.offset(Math.max(0, Page) * 20);
-	const Totals = await Db.execute<{ members: number; live: number; scheduled: number; expired: number }>(sql`
-		select (select count(*)::int from memberships where community_id = ${CommunityId} and status = 'active') as members,
-			(count(*) filter (where publish_at <= now() and (expires_at is null or expires_at > now())))::int as live, (count(*) filter (where publish_at > now()))::int as scheduled, (count(*) filter (where publish_at <= now() and expires_at <= now()))::int as expired
+	const Totals = await Db.execute<{ live: number; scheduled: number; expired: number }>(sql`
+		select (count(*) filter (where publish_at <= now() and (expires_at is null or expires_at > now())))::int as live, (count(*) filter (where publish_at > now()))::int as scheduled, (count(*) filter (where publish_at <= now() and expires_at <= now()))::int as expired
 		from posts where community_id = ${CommunityId} and is_official and event_id is null and removed_at is null and deleted_at is null`);
 	const Total = Totals.rows[0]!;
-	return { Rows: Rows.slice(0, 20).map((Row) => ({ ...Row, Body: Row.Body.slice(0, 200) })), HasMore: Rows.length > 20, Members: Total.members, Counts: { Live: Total.live, Scheduled: Total.scheduled, Expired: Total.expired } };
+	return { Rows: Rows.slice(0, 20).map((Row) => ({ ...Row, Body: Row.Body.slice(0, 200) })), HasMore: Rows.length > 20, Counts: { Live: Total.live, Scheduled: Total.scheduled, Expired: Total.expired } };
 }
 
 export async function ChangeAnnouncement(Actor: Viewer, PostId: string, Change: "end" | "delete" | "publish") {
@@ -376,6 +404,7 @@ const ManyInput = z.object({
 	Priority: z.enum(["normal", "important", "urgent"]).default("normal"),
 	PublishAt: z.coerce.date().nullable().default(null),
 	ExpiresAt: z.coerce.date().nullable().default(null),
+	AboutOn: z.iso.date("Enter a valid date.").nullable().default(null),
 });
 
 export async function ListPublishable(Actor: Viewer) {
@@ -395,7 +424,7 @@ export async function PublishToMany(Actor: Viewer, Raw: z.input<typeof ManyInput
 	}
 	await RateLimit(`announce-many:${Actor.Id}`, 20, 86_400);
 	const Created = await Db.transaction(async (Connection) => {
-		const Posts = await Connection.insert(Tables.Posts).values(Ids.map((CommunityId) => ({ CommunityId, AuthorId: Actor.Id, Category: "announcement" as const, IsOfficial: true, Language: Actor.Language, Title: Input.Title, Body: Input.Body, Priority: Input.Priority, PublishAt: Input.PublishAt ?? new Date(), ExpiresAt: Input.ExpiresAt }))).returning({ Id: Tables.Posts.Id, CommunityId: Tables.Posts.CommunityId });
+		const Posts = await Connection.insert(Tables.Posts).values(Ids.map((CommunityId) => ({ CommunityId, AuthorId: Actor.Id, Category: "announcement" as const, IsOfficial: true, Language: Actor.Language, Title: Input.Title, Body: Input.Body, Priority: Input.Priority, PublishAt: Input.PublishAt ?? new Date(), ExpiresAt: Input.ExpiresAt, AboutOn: Input.AboutOn }))).returning({ Id: Tables.Posts.Id, CommunityId: Tables.Posts.CommunityId });
 		for (const Post of Posts) await Audit(Actor.Id, "announcement.published", { CommunityId: Post.CommunityId, TargetType: "post", TargetId: Post.Id, Data: { Title: Input.Title, Communities: Ids.length } }, Connection);
 		return Posts;
 	});

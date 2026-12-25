@@ -11,7 +11,7 @@ import type { CommunityOption } from "./dialogs";
 import { PostCard } from "./post-card";
 import type { FeedMode, PostView } from "./types";
 
-export function FeedList(Props: { Initial: { Items: PostView[]; Next: string | null }; Query: { CommunityId: string | null; Mode: FeedMode; Category: PostView["Category"] | null }; SkipIds: string[]; Communities: CommunityOption[]; HasCommunity: boolean; Sponsored?: ReactNode; Ending?: ReactNode }) {
+export function FeedList(Props: { Initial: { Items: PostView[]; Next: string | null }; Query: { CommunityId: string | null; Mode: FeedMode; Category: PostView["Category"] | null }; SkipIds: string[]; Communities: CommunityOption[]; HasCommunity: boolean; Sponsored?: ReactNode; Around?: ReactNode; Ending?: ReactNode }) {
 	const T = useT();
 	const { Run, IsWorking } = useAction();
 	const [Items, SetItems] = useState(Props.Initial.Items);
@@ -34,6 +34,7 @@ export function FeedList(Props: { Initial: { Items: PostView[]; Next: string | n
 			<div className="divide-y divide-line">
 				{Shown.map((Item, Position) => (
 					<Fragment key={Item.Id}>
+						{Position === 2 && Props.Around}
 						{Position === 5 && Props.Sponsored && <div className="py-5 empty:hidden">{Props.Sponsored}</div>}
 						<PostCard
 							Post={Item}
@@ -49,6 +50,7 @@ export function FeedList(Props: { Initial: { Items: PostView[]; Next: string | n
 					</Fragment>
 				))}
 			</div>
+			{Shown.length <= 2 && Props.Around}
 			{Next ? (
 				<div className="border-t border-line py-5"><Button className="w-full" IsLoading={IsWorking} onClick={More}>{T("Show more")}</Button></div>
 			) : Shown.length > 0 ? <p className="border-t border-line py-6 text-center text-sm text-muted">{Props.Ending ?? T("You are up to date.")}</p> : null}

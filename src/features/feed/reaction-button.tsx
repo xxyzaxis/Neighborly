@@ -69,7 +69,7 @@ export function ReactionButton(Props: { Post: PostView; IsDisabled?: boolean }) 
 					{(Object.keys(ReactionKinds) as ReactionKind[]).map((Kind) => {
 						const Option = Icons[Kind];
 						return (
-							<button key={Kind} type="button" aria-pressed={Mine === Kind} onClick={() => { void Choose(Kind); SetIsOpen(false); }} className={Cx("flex w-16 flex-col items-center gap-1 rounded-md px-1 py-2 text-[11px] leading-tight font-medium hover:bg-hover", Mine === Kind ? "bg-hover" : "text-muted")}>
+							<button key={Kind} type="button" aria-pressed={Mine === Kind} onClick={() => { void Choose(Kind); SetIsOpen(false); }} className={Cx("flex w-[min(4rem,18vw)] flex-col items-center gap-1 rounded-md px-1 py-2 text-[11px] leading-tight font-medium hover:bg-hover", Mine === Kind ? "bg-hover" : "text-muted")}>
 								<Option className={Cx("size-5", Tones[Kind])} aria-hidden />
 								{T(ReactionKinds[Kind])}
 							</button>

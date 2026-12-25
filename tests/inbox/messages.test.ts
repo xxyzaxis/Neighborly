@@ -102,6 +102,49 @@ describe("who may write to whom", () => {
 	});
 });
 
+describe("one conversation per pair and subject", () => {
+	const Subjects = async (Person: Viewer) => (await ListConversations(Person)).Items.map((Item) => Item.Subject).sort();
+
+	it("keeps each listing and the general chat apart", async () => {
+		const [Mine, Theirs] = [await MakeListing(Ana), await MakeListing(Ben)];
+		await Db.update(Tables.Listings).set({ Title: "Clothes" }).where(eq(Tables.Listings.Id, Mine));
+		const Clothes = await Start(Ben, Ana, { Context: { ListingId: Mine } });
+		const Lamp = await Start(Ana, Ben, { Context: { ListingId: Theirs } });
+		const General = await Start(Ana, Ben);
+		expect(new Set([Clothes, Lamp, General].map((Item) => Item.ConversationId)).size).toBe(3);
+		expect((await Start(Ana, Ben, { Context: { ListingId: Theirs } })).ConversationId).toBe(Lamp.ConversationId);
+		expect((await ReadThread(Ana, Clothes.ConversationId)).Subject?.Title).toBe("Clothes");
+		expect((await ReadThread(Ana, Lamp.ConversationId)).Subject?.Title).toBe("Desk lamp");
+		expect((await ReadThread(Ana, General.ConversationId)).Subject).toBeNull();
+		expect(await Subjects(Ben)).toEqual(["Clothes", "Desk lamp", null]);
+	});
+
+	it("does not split a subject when both write first at once", async () => {
+		const Context = { ListingId: await MakeListing(Ben) };
+		const [First, Second] = await Promise.all([Start(Ana, Ben, { Context }), Start(Ben, Ana, { Context })]);
+		expect(First.ConversationId).toBe(Second.ConversationId);
+	});
+
+	it("does not let a new subject get around a refusal or the limit for requests", async () => {
+		await Allow(Ben, "requests");
+		await Start(Ana, Ben);
+		const First = await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } });
+		await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } });
+		await expect(Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } })).rejects.toThrow("accept your request");
+		await AnswerRequest(Ben, First.ConversationId, false);
+		await expect(Start(Ana, Ben)).rejects.toMatchObject({ Code: "forbidden" });
+		await expect(Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ana) } })).rejects.toMatchObject({ Code: "forbidden" });
+	});
+
+	it("lets someone who wrote back be reached about something else", async () => {
+		await Allow(Ben, "nobody");
+		const Lamp = await Start(Ana, Ben, { Context: { ListingId: await MakeListing(Ben) } });
+		await expect(Start(Ana, Ben)).rejects.toMatchObject({ Code: "forbidden" });
+		await Send(Ben, Lamp.ConversationId);
+		expect((await ReadThread(Ben, (await Start(Ana, Ben)).ConversationId)).State).toBe("accepted");
+	});
+});
+
 describe("inside a conversation", () => {
 	it("is invisible to outsiders", async () => {
 		const { ConversationId } = await Start(Ana, Ben);

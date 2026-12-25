@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { LoadProfile } from "@/features/business/load";
-import { DayNames } from "@/features/business/hours";
+import { DayNames, IntervalsOf } from "@/features/business/hours";
 import { CategoryLabel } from "@/features/business/parts";
 import { BusinessProfileView } from "@/features/business/profile";
+import { Today } from "@/lib/zoned";
 import { Env } from "@/server/env";
 import { GetT } from "@/server/i18n";
 import { GetBusiness } from "@/server/services/businesses";
@@ -34,7 +35,10 @@ export default async function PublicBusinessPage(Props: { params: Promise<{ Slug
 		address: Business.Address || undefined,
 		areaServed: Business.ServiceArea || undefined,
 		aggregateRating: Business.RatingCount > 0 ? { "@type": "AggregateRating", ratingValue: (Business.RatingSum / Business.RatingCount).toFixed(1), reviewCount: Business.RatingCount } : undefined,
-		openingHoursSpecification: Object.entries(DayNames).flatMap(([Day, Name]) => (Business.Hours[Day] ? [{ "@type": "OpeningHoursSpecification", dayOfWeek: Name, opens: Business.Hours[Day].Open, closes: Business.Hours[Day].Close }] : [])),
+		openingHoursSpecification: [
+			...Object.entries(DayNames).flatMap(([Day, Name]) => IntervalsOf(Business.Hours[Day]).map((Item) => ({ "@type": "OpeningHoursSpecification", dayOfWeek: Name, opens: Item.Open, closes: Item.Close === "24:00" ? "23:59" : Item.Close }))),
+			...Business.HourExceptions.filter((Item) => Item.To >= Today()).flatMap((Item) => (Item.Hours.length > 0 ? Item.Hours : [{ Open: "00:00", Close: "00:00" }]).map((Range) => ({ "@type": "OpeningHoursSpecification", validFrom: Item.From, validThrough: Item.To, opens: Range.Open, closes: Range.Close }))),
+		],
 	};
 	return (
 		<div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-6 lg:px-8">

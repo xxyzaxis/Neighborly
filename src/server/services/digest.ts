@@ -8,7 +8,7 @@ import { FormatDate, FormatPrice } from "@/ui/time";
 
 import { Db, Tables } from "../db";
 import { Env } from "../env";
-import { NotBlocked, NotMuted } from "../permissions";
+import { NotBlocked, NotMuted, ReachesEntrance } from "../permissions";
 import { UnsubscribeUrl } from "./delivery";
 
 export type Period = "daily" | "weekly";
@@ -28,22 +28,23 @@ export async function BuildDigest(Person: { Id: string; Interests: string[] }, P
 	const In = sql`${sql.param(Mine.map((Row) => Row.Id))}::uuid[]`;
 	const Size = Period === "daily" ? 3 : 5;
 	const Welcome = (Column: ReturnType<typeof sql>) => sql`${NotBlocked(Person.Id, Column)} and ${NotMuted(Person.Id, Column)}`;
-	const LivePost = sql`p.community_id = any(${In}) and p.removed_at is null and p.deleted_at is null and p.publish_at <= ${Now} and (p.expires_at is null or p.expires_at > ${Now}) and not exists (select 1 from hidden_posts h where h.post_id = p.id and h.user_id = ${Person.Id})`;
+	const LivePost = sql`p.community_id = any(${In}) and p.removed_at is null and p.deleted_at is null and p.publish_at <= ${Now} and (p.expires_at is null or p.expires_at > ${Now}) and not exists (select 1 from hidden_posts h where h.post_id = p.id and h.user_id = ${Person.Id}) and ${ReachesEntrance(Person.Id, sql`p`)}`;
 	const GoodComment = sql`c.post_id = p.id and c.author_id is not null and c.author_id <> ${Person.Id} and c.removed_at is null and c.deleted_at is null and ${Welcome(sql`c.author_id`)}`;
 	const WantsEverything = Person.Interests.includes("second_hand");
 	const Categories = [...new Set(Person.Interests.flatMap((Name) => ListingInterests[Name] ?? []))];
 	const EventCategories = [...new Set(Person.Interests.flatMap((Name) => EventInterests[Name] ?? []))];
 	const [Announcements, Events, Answers, Help, Listings, Issues, Polls, Lost, Cancelled, Newcomers] = await Promise.all([
-		Db.execute<{ id: string; title: string; body: string; priority: "normal" | "important" | "urgent"; category: string; is_official: boolean; community: string; at: string; is_read: boolean }>(sql`
-			select p.id, p.title, left(p.body, 400) as body, p.priority, p.category, p.is_official, k.name as community, p.publish_at as at, exists (select 1 from announcement_reads r where r.post_id = p.id and r.user_id = ${Person.Id}) as is_read
-			from posts p join communities k on k.id = p.community_id
+		Db.execute<{ id: string; title: string; body: string; priority: "normal" | "important" | "urgent"; category: string; is_official: boolean; community: string; at: string; is_read: boolean; is_confirmed: boolean; is_done: boolean }>(sql`
+			select p.id, p.title, left(p.body, 400) as body, p.priority, p.category, p.is_official, k.name as community, p.publish_at as at, r.post_id is not null as is_read, r.acknowledged_at is not null as is_confirmed,
+				r.acknowledged_at is not null or (r.post_id is not null and p.priority = 'normal') as is_done
+			from posts p join communities k on k.id = p.community_id left join announcement_reads r on r.post_id = p.id and r.user_id = ${Person.Id}
 			where ${LivePost} and p.publish_at > ${Since} and p.author_id is distinct from ${Person.Id} and p.event_id is null and p.listing_id is null and p.issue_id is null and p.lost_item_id is null and p.poll_id is null
 				and (p.is_official or p.category in ('announcement', 'safety')) and ${NotBlocked(Person.Id, sql`p.author_id`)}
-			order by p.priority desc, is_read, p.is_official desc, p.publish_at desc limit ${Size}`),
+			order by p.priority desc, is_done, p.is_official desc, p.publish_at desc limit ${Size}`),
 		Db.execute<{ id: string; title: string; venue: string; starts_at: string; community: string; status: string | null; going: string; is_official: boolean }>(sql`
 			select * from (
 				select distinct on (coalesce(e.series_id, e.id)) e.id, e.title, e.venue, e.starts_at, k.name as community, a.status, e.is_official,
-					(select count(*) from event_attendees g where g.event_id = e.id and g.status = 'going') as going,
+					(select count(*) from event_attendees g where g.event_id = e.id and g.status = 'going' and ${NotBlocked(Person.Id, sql`g.user_id`)}) as going,
 					case when a.status = 'going' then 6 when a.status in ('maybe', 'waitlist') then 5 else 0 end + case when e.is_official then 2 else 0 end + case when e.promoted_until > ${Now} then 1 else 0 end + case when e.category = any(${TextList(EventCategories)}) then 2 else 0 end as score
 				from events e join communities k on k.id = e.community_id left join event_attendees a on a.event_id = e.id and a.user_id = ${Person.Id}
 				where (e.community_id = any(${In}) or (e.visibility = 'public' and a.status in ('going', 'maybe'))) and e.starts_at between ${Now} and ${Until} and e.cancelled_at is null and e.removed_at is null
@@ -59,11 +60,11 @@ export async function BuildDigest(Person: { Id: string; Interests: string[] }, P
 					select left(c.body, 400) as body, u.name, c.helpful_count from comments c join "user" u on u.id = c.author_id where ${GoodComment} and c.created_at between ${Since} and ${Now}
 					order by c.helpful_count desc, c.depth, c.created_at limit 1) best on true
 				where ${LivePost} and p.last_activity_at > ${Since} and (p.author_id is null or ${Welcome(sql`p.author_id`)})
-					and (p.category in ('question', 'recommendation') or p.author_id = ${Person.Id})) found
+					and p.category in ('question', 'recommendation')) found
 			where relation <> 'community' or helpful > 0
 			order by array_position(array['mine', 'followed', 'community'], relation), helpful desc, replies desc limit ${Size - 1}`),
 		Db.execute<{ id: string; title: string; timing: string; area: string; community: string; at: string; responses: string }>(sql`
-			select h.id, h.title, h.timing, h.area, k.name as community, h.created_at as at, (select count(*) from help_responses r where r.help_request_id = h.id and r.withdrawn_at is null) as responses
+			select h.id, h.title, h.timing, h.area, k.name as community, h.created_at as at, (select count(*) from help_responses r where r.help_request_id = h.id and r.withdrawn_at is null and ${NotBlocked(Person.Id, sql`r.user_id`)}) as responses
 			from help_requests h join communities k on k.id = h.community_id
 			where h.community_id = any(${In}) and h.direction = 'request' and h.status in ('open', 'responses') and h.created_at between ${new Date(Now.getTime() - 14 * 86_400_000)} and ${Now} and h.removed_at is null and h.deleted_at is null and h.author_id <> ${Person.Id}
 				and ${Welcome(sql`h.author_id`)} and not exists (select 1 from help_responses r where r.help_request_id = h.id and r.user_id = ${Person.Id})
@@ -99,7 +100,7 @@ export async function BuildDigest(Person: { Id: string; Interests: string[] }, P
 		Period,
 		Since,
 		CommunityNames: Mine.map((Row) => Row.Name),
-		Announcements: Announcements.rows.map((Row) => ({ Id: Row.id, Title: Row.title || Clip(Row.body, 80), Excerpt: Row.title ? Clip(Row.body, 180) : "", Priority: Row.priority, IsOfficial: Row.is_official, IsSafety: Row.category === "safety", Community: Row.community, At: new Date(Row.at), IsRead: Row.is_read })),
+		Announcements: Announcements.rows.map((Row) => ({ Id: Row.id, Title: Row.title || Clip(Row.body, 80), Excerpt: Row.title ? Clip(Row.body, 180) : "", Priority: Row.priority, IsOfficial: Row.is_official, IsSafety: Row.category === "safety", Community: Row.community, At: new Date(Row.at), State: Row.is_confirmed ? ("confirmed" as const) : !Row.is_read ? ("new" as const) : Row.is_done ? ("opened" as const) : ("unconfirmed" as const) })),
 		Events: Events.rows.map((Row) => ({ Id: Row.id, Title: Row.title, Venue: Row.venue, StartsAt: new Date(Row.starts_at), Community: Row.community, Status: Row.status, Going: Number(Row.going) })).sort((First, Second) => First.StartsAt.getTime() - Second.StartsAt.getTime()),
 		Answers: Answers.rows.map((Row) => ({ Id: Row.id, Title: Row.title || Clip(Row.body, 100), Relation: Row.relation, Replies: Number(Row.replies), Answer: Clip(Row.answer, 200), AnswerBy: Row.answer_by })),
 		Help: Help.rows.map((Row) => ({ Id: Row.id, Title: Row.title, Timing: Row.timing, Area: Row.area, Community: Row.community, Responses: Number(Row.responses), At: new Date(Row.at) })),
@@ -136,7 +137,7 @@ export function ComposeDigestEmail(Digest: Digest, Person: { Id: string; Name: s
 		Text.push("", Heading.toUpperCase(), ...Items.flatMap((Item) => [`- ${Item.Title}`, ...[Item.Meta, Item.Note].filter(Boolean).map((Line) => `  ${Line}`), `  ${Url(Item.Href)}`]));
 		Sections.push(`<h2 style="font-size:16px;line-height:1.3;margin:32px 0 10px;color:#1f2421">${Escape(Heading)}</h2><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${Items.map((Item) => Row(`${Item.Lead ? `<td width="58" style="${Cell}">${Item.Lead}</td>` : ""}<td style="${Cell}">${Link(Item.Href, Item.Title)}${Small(Item.Meta ?? "")}${Item.Note ? `<div style="margin-top:4px;line-height:1.5">${Escape(Item.Note)}</div>` : ""}</td>`)).join("")}</table>`);
 	};
-	const Unread = Digest.Announcements.filter((Item) => !Item.IsRead);
+	const Unread = Digest.Announcements.filter((Item) => Item.State === "new" || Item.State === "unconfirmed");
 	Section(T("Announcements"), Unread.map((Item) => ({ Href: `/p/${Item.Id}`, Title: Item.Title, Meta: Meta([Item.Priority === "urgent" && T("Urgent"), Item.Priority === "important" && T("Important"), Item.Community]), Note: Item.Excerpt })));
 	Section(Digest.Period === "daily" ? T("Coming up") : T("Coming up this week"), Digest.Events.map((Item) => ({
 		Href: `/events/${Item.Id}`,

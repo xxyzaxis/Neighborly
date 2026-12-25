@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+@custom-variant short (@media (max-height: 28rem));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
@@ -27,6 +28,9 @@
 	--plum: #744369;
 	--plum-soft: #f3e9f1;
 	--shadow: 0 1px 2px rgb(31 36 33 / 0.05), 0 12px 32px -8px rgb(31 36 33 / 0.18);
+	--bar-height: min(3.5rem, 72px);
+	--bottom-bar: calc(var(--bar-height) + env(safe-area-inset-bottom));
+	--action-bar: 0px;
 	color-scheme: light;
 }
 
@@ -114,7 +118,8 @@
 
 @layer base {
 	* { border-color: var(--line); }
-	html { -webkit-text-size-adjust: 100%; }
+	html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--bar-height) + env(safe-area-inset-top) + 0.75rem); scroll-padding-bottom: calc(var(--bottom-bar) + var(--action-bar) + 1rem); }
+	[data-holds-focus]:focus { outline: none; }
 	@media (pointer: fine) and (min-width: 1024px) { html { scrollbar-gutter: stable; } }
 	body { background: var(--canvas); color: var(--ink); font-size: 0.9375rem; line-height: 1.5; font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 	h1, h2, h3 { font-weight: 600; letter-spacing: -0.015em; line-height: 1.25; text-wrap: balance; }
@@ -125,10 +130,24 @@
 	dialog { color: inherit; }
 	dialog::backdrop { background: rgb(15 18 16 / 0.45); animation: fade 0.15s ease-out; }
 	input[type="date"], input[type="time"], input[type="datetime-local"] { min-height: 2.5rem; }
-	@media (pointer: coarse) { input, textarea, select { font-size: 16px !important; } }
+	@media (pointer: coarse) { input, textarea, select { font-size: max(16px, 1rem) !important; } }
 	@media (prefers-reduced-motion: reduce) {
 		*, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 	}
 }
 
 [data-no-purchases] :is([data-purchase], a[href$="/billing"], a[href="/pricing"], a[href="/for-business"], a[href="/for-organizations"], a[href="/settings/subscriptions"], li:has(> a[href="/settings/subscriptions"])) { display: none; }
+
+html:has([data-action-bar]) { --action-bar: 4.5rem; }
+@media (min-width: 64rem) { :root { --bottom-bar: 0px; scroll-padding-top: 1rem; } }
+
+@media (pointer: coarse) {
+	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) { --bottom-bar: 0px; }
+	html:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])):focus) [data-bottom-bar] { display: none; }
+}
+
+@media (max-height: 28rem) { :root { --bottom-bar: 0px; --action-bar: 0px !important; scroll-padding-top: 1rem; } }
+
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-attrib { background: var(--surface); color: var(--muted); }
+.maplibregl-map .maplibregl-ctrl-attrib a { color: inherit; }
+[data-theme="dark"] .maplibregl-map .maplibregl-ctrl-attrib-button { filter: invert(1); }

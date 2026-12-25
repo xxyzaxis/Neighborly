@@ -29,7 +29,7 @@ export function AttendeeList(Props: { EventId: string; People: Person[]; Going: 
 	return (
 		<>
 			<button type="button" onClick={() => { SetIsOpen(true); void Load("going"); }} className="flex min-h-11 w-full items-center gap-3 rounded-md text-left hover:underline">
-				<span className="flex -space-x-2">{Props.People.slice(0, 5).map((Person) => <Avatar key={Person.Id} Name={Person.Name} Image={Person.Image} Size="sm" className="ring-2 ring-surface" />)}</span>
+				<span className="flex -space-x-1">{Props.People.slice(0, 5).map((Person) => <Avatar key={Person.Id} Name={Person.Name} Image={Person.Image} Size="sm" className="ring-2 ring-surface" />)}</span>
 				<span className="min-w-0 text-sm text-muted">{T("See who is coming")}</span>
 			</button>
 			<Dialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Who is coming")}>

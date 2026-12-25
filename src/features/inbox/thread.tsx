@@ -254,7 +254,7 @@ export function Thread(Props: { Initial: ThreadView }) {
 			<ConfirmDialog IsOpen={Asking === "clear"} OnClose={() => SetAsking(null)} Title={T("Clear this conversation?")} Description={T("The messages disappear for you. {name} keeps their copy.", { name: Name })} ConfirmLabel={T("Clear")} IsDangerous OnConfirm={() => After(Run(() => ClearThreadAction(View.Id), { Success: T("Conversation cleared.") }))} />
 			<ConfirmDialog IsOpen={Asking === "block"} OnClose={() => SetAsking(null)} Title={T("Block {name}?", { name: Name })} Description={T("You will not see each other's posts or messages. They are not told. You can undo this in Settings.")} ConfirmLabel={T("Block")} IsDangerous OnConfirm={() => After(Run(() => BlockAction(Person!.Id, true), { Success: T("Blocked.") }))} />
 			<ConfirmDialog IsOpen={typeof Asking === "object" && Asking !== null} OnClose={() => SetAsking(null)} Title={T("Delete this message?")} Description={T("It disappears for both of you. This cannot be undone.")} ConfirmLabel={T("Delete")} IsDangerous OnConfirm={() => (typeof Asking === "object" && Asking ? After(Run(() => DeleteMessageAction(Asking.DeleteId))) : undefined)} />
-			{Target && <ReportDialog Target={Target} IsOpen OnClose={() => SetTarget(null)} />}
+			{Target && <ReportDialog Target={Target} Messages={"UserId" in Target ? Messages.filter((Item) => !Item.IsMine && !Item.IsDeleted).slice(-60).reverse().map((Item) => ({ Id: Item.Id, Text: Item.Body || T("Photo"), When: FormatDate(Item.CreatedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })) : undefined} IsOpen OnClose={() => SetTarget(null)} />}
 		</div>
 	);
 }

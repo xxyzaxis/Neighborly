@@ -4,14 +4,17 @@ import { notFound, redirect } from "next/navigation";
 import { cache, Suspense } from "react";
 
 import { Discussion } from "@/features/feed/discussion";
-import { AcknowledgeButton, ReadMarker } from "@/features/feed/highlights";
+import { AcknowledgeButton } from "@/features/feed/highlights";
 import { PostCard } from "@/features/feed/post-card";
+import { RemindButton } from "@/features/feed/remind-button";
+import { Revisions } from "@/features/feed/revisions";
 import { AppError } from "@/server/errors";
 import { GetT } from "@/server/i18n";
 import { ListMyCommunities } from "@/server/permissions";
-import { CountAnnouncementReads, GetPost } from "@/server/services/posts";
+import { CountAnnouncementReads, GetPost, ListRevisions } from "@/server/services/posts";
 import { RequirePageViewer } from "@/server/session";
-import { BackLink, Badge, SkeletonRows } from "@/ui/display";
+import { BackLink, Badge, Notice, SkeletonRows } from "@/ui/display";
+import { InCommunity } from "@/ui/shell/place";
 import { FormatDate } from "@/ui/time";
 
 const Load = cache(async (Id: string) => {
@@ -34,10 +37,12 @@ export default async function PostPage(Props: { params: Promise<{ Id: string }>;
 	const { comment: Focus } = await Props.searchParams;
 	if (Found.LinkedHref) redirect(Focus && /^[0-9a-f-]{36}$/.test(Focus) ? `${Found.LinkedHref}?comment=${Focus}` : Found.LinkedHref);
 	const Post = Found.View;
-	const [T, Mine, Reads] = await Promise.all([GetT(), ListMyCommunities(Viewer.Id), CountAnnouncementReads(Viewer, Post.Id)]);
+	const [T, Mine, Reads, Changes] = await Promise.all([GetT(), ListMyCommunities(Viewer.Id), CountAnnouncementReads(Viewer, Post.Id), ListRevisions(Viewer, Post.Id)]);
 	return (
-		<div className="mx-auto max-w-[680px]">
-			<BackLink Href="/home" Label={T("Home")} />
+		<div className="max-w-2xl">
+			<InCommunity Id={Post.Community.Id} />
+			{Post.HasLeft ? <BackLink Href="/p/left" Label={T("Left behind")} /> : <BackLink Href="/home" Label={T("Home")} />}
+			{Post.HasLeft && <Notice className="mb-4">{T("You left {name}. Its members still see this post. You can edit or delete it from the menu.", { name: Post.Community.Name })}</Notice>}
 			{Post.Priority !== "normal" && <div className="mb-3"><Badge Tone={Post.Priority === "urgent" ? "danger" : "amber"}>{Post.Priority === "urgent" ? T("Urgent") : T("Important")}</Badge></div>}
 			<PostCard
 				Post={Post}
@@ -46,14 +51,15 @@ export default async function PostPage(Props: { params: Promise<{ Id: string }>;
 				IsFull
 				Footer={Post.IsOfficial && !Post.IsScheduled ? (
 					<div className="space-y-3">
-						<ReadMarker PostId={Post.Id} />
+						<Revisions Items={Changes} />
 						{Post.ExpiresAt && !Post.IsExpired && <p className="text-sm text-muted">{T("Relevant until {date}", { date: FormatDate(Post.ExpiresAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
 						{!Post.IsMine && Post.Priority !== "normal" && <AcknowledgeButton Post={Post} />}
 						{Reads && (
 							<dl className="flex flex-wrap gap-x-8 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3">
-								<div><dt className="text-sm text-muted">{T("Seen by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Read, total: Reads.Members })}</dd></div>
-								{Post.Priority !== "normal" && <div><dt className="text-sm text-muted">{T("Confirmed reading")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Acknowledged, total: Reads.Members })}</dd></div>}
-								<p className="basis-full text-xs text-muted">{T("Only people who run the community see these numbers.")}</p>
+								<div><dt className="text-sm text-muted">{T("Read by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Read, total: Reads.Members })}</dd></div>
+								{Post.Priority !== "normal" && <div><dt className="text-sm text-muted">{T("Confirmed by")}</dt><dd className="font-semibold tabular-nums">{T("{n} of {total}", { n: Reads.Acknowledged, total: Reads.Members })}</dd></div>}
+								<p className="basis-full text-xs text-muted">{T("Read means that the whole text was on screen. Confirmed means that the person pressed the button. You see numbers, never names.")}</p>
+								{Reads.CanRemind ? <div className="basis-full"><RemindButton PostId={Post.Id} Unread={Reads.Members - Reads.Read} /></div> : Reads.RemindedAt && <p className="basis-full text-xs text-muted">{T("Reminder sent {date}", { date: FormatDate(Reads.RemindedAt, T.Language, { dateStyle: "medium", timeStyle: "short" }) })}</p>}
 							</dl>
 						)}
 					</div>

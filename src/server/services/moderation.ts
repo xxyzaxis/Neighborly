@@ -9,12 +9,14 @@ import { Audit } from "../audit";
 import { Db, Tables, type Executor, type Transaction } from "../db";
 import { AppError } from "../errors";
 import { Notify, type Notice } from "../notify";
-import { FindMembership, HasRole, RequireMember, RequirePlatform, RequireWriter, type Role } from "../permissions";
+import { FindMembership, HasRole, ReachesEntrance, RequireMember, RequirePlatform, RequireWriter, type Role } from "../permissions";
 import { RequireEntitlement } from "../plans";
 import { RateLimit } from "../ratelimit";
 import type { Viewer } from "../session";
 
+import { EndSeat, Reinstate, RevokeInvitationsOf } from "./admission";
 import { RecountComments } from "./comments";
+import { EndActivity } from "./departure";
 
 type Report = typeof Tables.Reports.$inferSelect;
 type Action = typeof Tables.ModerationActions.$inferSelect;
@@ -29,13 +31,14 @@ const ReportInput = z.object({
 	CommunityId: Uuid.optional(),
 	Reason: z.enum(Object.keys(ReportReasons) as [keyof typeof ReportReasons], "Choose what is wrong."),
 	Details: z.string().trim().max(1000, "Keep the details under 1000 characters.").default(""),
+	MessageIds: z.array(Uuid).max(20, "Choose up to 20 messages.").default([]),
 });
 const DecisionInput = z.object({
 	Action: z.enum(["dismiss", "remove", "restore", "warn", "restrict", "ban", "escalate", "suspend", "return"]),
-	Reason: ReasonText,
+	Reason: z.string().trim().max(1000, "Keep the reason under 1000 characters."),
 	Days: Days.optional(),
 	AlsoRemove: z.boolean().default(false),
-});
+}).refine((Value) => Value.Reason.length >= 10, { path: ["Reason"], error: (Problem) => (["dismiss", "escalate", "return"].includes((Problem.input as { Action: string }).Action) ? "Write at least 10 characters. Other administrators will read it in the activity log." : "Write a reason of at least 10 characters. The person will read it.") });
 
 const Severity = { illegal: 60, hate: 50, harassment: 45, scam: 45, misinformation: 45, privacy: 40, other: 15, spam: 15 };
 const TargetKey = sql`coalesce(${Tables.Reports.PostId}::text, ${Tables.Reports.CommentId}::text, ${Tables.Reports.MessageId}::text, ${Tables.Reports.ReviewId}::text, ${Tables.Reports.BusinessId}::text, 'user:' || ${Tables.Reports.TargetUserId})`;
@@ -48,12 +51,12 @@ function SameTarget(Item: Pick<Report, "PostId" | "CommentId" | "MessageId" | "R
 	return and(eq(Tables.Reports.TargetUserId, Item.TargetUserId!), sql`num_nonnulls(${Tables.Reports.PostId}, ${Tables.Reports.CommentId}, ${Tables.Reports.MessageId}, ${Tables.Reports.ReviewId}, ${Tables.Reports.BusinessId}) = 0`, Item.CommunityId ? eq(Tables.Reports.CommunityId, Item.CommunityId) : isNull(Tables.Reports.CommunityId))!;
 }
 
-async function ResolveTarget(Actor: Viewer, Target: z.infer<typeof TargetInput>, Suggested?: string) {
+async function ResolveTarget(Actor: Viewer, Target: z.infer<typeof TargetInput>, Suggested?: string, MessageIds: string[] = []) {
 	const Missing = () => new AppError("Not found.", "not_found");
 	if ("PostId" in Target || "CommentId" in Target) {
 		const [Comment] = "CommentId" in Target ? await Db.select().from(Tables.Comments).where(and(eq(Tables.Comments.Id, Target.CommentId), isNull(Tables.Comments.DeletedAt), isNull(Tables.Comments.RemovedAt))) : [];
 		if ("CommentId" in Target && !Comment) throw Missing();
-		const [Row] = await Db.select({ Post: Tables.Posts, Visibility: Tables.Events.Visibility }).from(Tables.Posts).leftJoin(Tables.Events, eq(Tables.Events.Id, Tables.Posts.EventId)).where(and(eq(Tables.Posts.Id, Comment?.PostId ?? ("PostId" in Target ? Target.PostId : "")), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.RemovedAt), sql`${Tables.Posts.PublishAt} <= now()`));
+		const [Row] = await Db.select({ Post: Tables.Posts, Visibility: Tables.Events.Visibility }).from(Tables.Posts).leftJoin(Tables.Events, eq(Tables.Events.Id, Tables.Posts.EventId)).where(and(eq(Tables.Posts.Id, Comment?.PostId ?? ("PostId" in Target ? Target.PostId : "")), isNull(Tables.Posts.DeletedAt), isNull(Tables.Posts.RemovedAt), sql`${Tables.Posts.PublishAt} <= now()`, ReachesEntrance(Actor.Id)));
 		if (!Row) throw Missing();
 		const Membership = await FindMembership(Actor.Id, Row.Post.CommunityId);
 		if (Membership?.Membership.Status !== "active" && Row.Visibility !== "public") throw Missing();
@@ -80,6 +83,16 @@ async function ResolveTarget(Actor: Viewer, Target: z.infer<typeof TargetInput>,
 	const Shared = await Db.execute<{ id: string }>(sql`select a.community_id as id from memberships a join memberships b on b.community_id = a.community_id where a.user_id = ${Actor.Id} and b.user_id = ${Target.UserId} and a.status = 'active' and b.status = 'active'`);
 	const Talked = Shared.rows.length > 0 ? null : await Db.execute(sql`select 1 from conversation_members a join conversation_members b on b.conversation_id = a.conversation_id where a.user_id = ${Actor.Id} and b.user_id = ${Target.UserId} limit 1`);
 	if (!Person || (Shared.rows.length === 0 && Talked!.rows.length === 0)) throw Missing();
+	if (MessageIds.length > 0) {
+		const Said = await Db.select({ Message: Tables.Messages })
+			.from(Tables.Messages)
+			.innerJoin(Tables.ConversationMembers, and(eq(Tables.ConversationMembers.ConversationId, Tables.Messages.ConversationId), eq(Tables.ConversationMembers.UserId, Actor.Id)))
+			.where(and(inArray(Tables.Messages.Id, MessageIds), eq(Tables.Messages.SenderId, Target.UserId), isNull(Tables.Messages.DeletedAt)))
+			.orderBy(Tables.Messages.CreatedAt);
+		if (Said.length === 0) throw Missing();
+		const Lines = Said.map(({ Message }) => `${Message.CreatedAt.toISOString().slice(0, 16).replace("T", " ")} UTC: ${Message.Body || "[photo]"}`);
+		return { CommunityId: null, TargetUserId: Person.Id, Snapshot: { Title: Person.Name, Body: Lines.join("\n"), MediaIds: Said.flatMap(({ Message }) => Message.MediaId ?? []) } };
+	}
 	return { CommunityId: Shared.rows.find((Row) => Row.id === Suggested)?.id ?? null, TargetUserId: Person.Id, Snapshot: { Title: Person.Name, Body: Person.Bio } };
 }
 
@@ -99,7 +112,7 @@ async function NotifyPlatform(Reported: string | null) {
 export async function CreateReport(Actor: Viewer, Input: z.input<typeof ReportInput>) {
 	const Data = ReportInput.parse(Input);
 	await RateLimit(`report:${Actor.Id}`, 20, 86_400);
-	const Target = await ResolveTarget(Actor, Data.Target, Data.CommunityId);
+	const Target = await ResolveTarget(Actor, Data.Target, Data.CommunityId, Data.MessageIds);
 	if (Target.TargetUserId === Actor.Id) throw new AppError("You cannot report yourself.", "invalid");
 	const Fields = { PostId: null, CommentId: null, MessageId: null, ReviewId: null, BusinessId: null, ...Target };
 	const Reviewers = Target.CommunityId ? await ListReviewers(Target.CommunityId, Target.TargetUserId, [Actor.Id]) : [];
@@ -111,7 +124,7 @@ export async function CreateReport(Actor: Viewer, Input: z.input<typeof ReportIn
 		const [Existing] = await Connection.select().from(Tables.Reports).where(and(SameTarget(Fields), eq(Tables.Reports.ReporterId, Actor.Id), inArray(Tables.Reports.Status, ["open", "escalated"])));
 		if (Existing) {
 			const Details = Data.Details && !Existing.Details.includes(Data.Details) ? [Existing.Details, Data.Details].filter(Boolean).join("\n\n").slice(0, 3000) : Existing.Details;
-			await Connection.update(Tables.Reports).set({ Reason: Data.Reason, Details, Triage: Math.max(Triage, Existing.Triage) }).where(eq(Tables.Reports.Id, Existing.Id));
+			await Connection.update(Tables.Reports).set({ Reason: Data.Reason, Details, Triage: Math.max(Triage, Existing.Triage), ...(Data.MessageIds.length > 0 ? { Snapshot: Target.Snapshot } : {}) }).where(eq(Tables.Reports.Id, Existing.Id));
 			return { Id: Existing.Id, IsNew: false };
 		}
 		const [Created] = await Connection.insert(Tables.Reports).values({ ...Fields, ReporterId: Actor.Id, Reason: Data.Reason, Details: Data.Details, Triage, Status: Target.CommunityId && Reviewers.length === 0 ? "escalated" : "open" }).returning({ Id: Tables.Reports.Id });
@@ -139,13 +152,13 @@ async function LoadCases(Where: SQL, Options: { Filter: Filter; Page: number; Vi
 	const Visible = Groups.rows.slice(0, Size);
 	const Ids = Visible.flatMap((Row) => Row.ids.slice(0, 50));
 	if (Ids.length === 0) return { Cases: [], HasMore: false };
-	const Rows = await Db.select({ Report: Tables.Reports, Community: { Id: Tables.Communities.Id, Name: Tables.Communities.Name, Slug: Tables.Communities.Slug }, Post: { Title: Tables.Posts.Title, Body: Tables.Posts.Body, RemovedAt: Tables.Posts.RemovedAt, DeletedAt: Tables.Posts.DeletedAt }, Comment: { PostId: Tables.Comments.PostId, Body: Tables.Comments.Body, RemovedAt: Tables.Comments.RemovedAt, DeletedAt: Tables.Comments.DeletedAt }, Business: { Slug: Tables.Businesses.Slug, RemovedAt: Tables.Businesses.RemovedAt }, Review: { RemovedAt: Tables.BusinessReviews.RemovedAt } })
+	const Rows = await Db.select({ Report: Tables.Reports, Community: { Id: Tables.Communities.Id, Name: Tables.Communities.Name, Slug: Tables.Communities.Slug }, Post: { Title: Tables.Posts.Title, Body: Tables.Posts.Body, RemovedAt: Tables.Posts.RemovedAt, DeletedAt: Tables.Posts.DeletedAt }, Comment: { PostId: Tables.Comments.PostId, Body: Tables.Comments.Body, RemovedAt: Tables.Comments.RemovedAt, DeletedAt: Tables.Comments.DeletedAt }, Business: { Slug: Tables.Businesses.Slug, Name: Tables.Businesses.Name, OwnerId: Tables.Businesses.OwnerId, RemovedAt: Tables.Businesses.RemovedAt }, Review: { RemovedAt: Tables.BusinessReviews.RemovedAt } })
 		.from(Tables.Reports)
 		.leftJoin(Tables.Communities, eq(Tables.Communities.Id, Tables.Reports.CommunityId))
 		.leftJoin(Tables.Posts, eq(Tables.Posts.Id, Tables.Reports.PostId))
 		.leftJoin(Tables.Comments, eq(Tables.Comments.Id, Tables.Reports.CommentId))
-		.leftJoin(Tables.Businesses, eq(Tables.Businesses.Id, Tables.Reports.BusinessId))
 		.leftJoin(Tables.BusinessReviews, eq(Tables.BusinessReviews.Id, Tables.Reports.ReviewId))
+		.leftJoin(Tables.Businesses, sql`${Tables.Businesses.Id} = coalesce(${Tables.Reports.BusinessId}, ${Tables.BusinessReviews.BusinessId})`)
 		.where(inArray(Tables.Reports.Id, Ids));
 	const TargetIds = [...new Set(Rows.flatMap((Row) => Row.Report.TargetUserId ?? []))];
 	const ReporterIds = [...new Set(Rows.flatMap((Row) => Row.Report.ReporterId ?? []))];
@@ -172,15 +185,16 @@ async function LoadCases(Where: SQL, Options: { Filter: Filter; Page: number; Vi
 			Level: Group.score >= 60 ? ("high" as const) : Group.score >= 35 ? ("medium" as const) : ("low" as const),
 			OpenedAt: First.CreatedAt,
 			Community: Lead.Community,
-			Snapshot: { Title: First.Snapshot.Title ?? "", Body: First.Snapshot.Body ?? "", MediaIds: First.Snapshot.MediaIds ?? [] },
+			Snapshot: { Title: First.Snapshot.Title ?? "", Body: Kind === "person" ? [...new Set(Reports.map((Row) => Row.Report.Snapshot.Body).filter(Boolean))].join("\n\n") : (First.Snapshot.Body ?? ""), MediaIds: Kind === "person" ? [...new Set(Reports.flatMap((Row) => Row.Report.Snapshot.MediaIds ?? []))] : (First.Snapshot.MediaIds ?? []) },
+			Business: Kind === "review" && Lead.Business ? { Name: Lead.Business.Name, Href: `/directory/${Lead.Business.Slug}` } : null,
 			IsChanged: Boolean(Live && First.Snapshot.Body !== undefined && Live.Body !== First.Snapshot.Body),
-			IsRemoved: Boolean(Live?.RemovedAt ?? Lead.Business?.RemovedAt ?? Lead.Review?.RemovedAt),
+			IsRemoved: Boolean(Live?.RemovedAt ?? (Kind === "review" ? Lead.Review?.RemovedAt : Lead.Business?.RemovedAt)),
 			IsDeleted: Boolean(Live?.DeletedAt),
-			Href: Item.PostId ? `/p/${Item.PostId}` : Lead.Comment ? `/p/${Lead.Comment.PostId}#comment-${Item.CommentId}` : Lead.Business ? `/directory/${Lead.Business.Slug}` : Kind === "person" ? `/u/${Item.TargetUserId}` : null,
+			Href: Item.PostId ? `/p/${Item.PostId}` : Lead.Comment ? `/p/${Lead.Comment.PostId}#comment-${Item.CommentId}` : Lead.Business ? `/directory/${Lead.Business.Slug}${Kind === "review" ? "#reviews" : ""}` : Kind === "person" ? `/u/${Item.TargetUserId}` : null,
 			Person: Person ? { Id: Person.Id, Name: Person.Name, Image: Person.Image, Role: Seat?.Role ?? null, MemberSince: Seat?.CreatedAt ?? null, Status: Seat?.Status ?? null } : null,
 			Reports: Reports.map(({ Report }) => {
 				const Mine = Histories.filter((Row) => Row.Id === Report.ReporterId && (Options.IsPlatform || Row.CommunityId === Item.CommunityId));
-				return { Id: Report.Id, Reason: Report.Reason, Details: Report.Details, CreatedAt: Report.CreatedAt, ReporterName: Options.IsPlatform ? (People.find((Row) => Row.Id === Report.ReporterId)?.Name ?? null) : null, Earlier: Report.ReporterId ? Mine.reduce((Sum, Row) => Sum + Row.Total, 0) - 1 : 0, Upheld: Mine.reduce((Sum, Row) => Sum + Row.Upheld, 0), Dismissed: Mine.reduce((Sum, Row) => Sum + Row.Dismissed, 0) };
+				return { Id: Report.Id, IsOwner: Report.ReporterId !== null && Lead.Business?.OwnerId === Report.ReporterId, Reason: Report.Reason, Details: Report.Details, CreatedAt: Report.CreatedAt, ReporterName: Options.IsPlatform ? (People.find((Row) => Row.Id === Report.ReporterId)?.Name ?? null) : null, Earlier: Report.ReporterId ? Mine.reduce((Sum, Row) => Sum + Row.Total, 0) - 1 : 0, Upheld: Mine.reduce((Sum, Row) => Sum + Row.Upheld, 0), Dismissed: Mine.reduce((Sum, Row) => Sum + Row.Dismissed, 0) };
 			}),
 			Prior: Prior.filter((Row) => Row.TargetUserId === Item.TargetUserId && (Options.IsPlatform || Row.CommunityId === Item.CommunityId)).slice(0, 8).map((Row) => ({ Id: Row.Id, Kind: Row.Kind, Reason: Row.Reason, CreatedAt: Row.CreatedAt, ExpiresAt: Row.ExpiresAt, IsReversed: Row.ReversedAt !== null })),
 			Note: Item.ResolutionNote,
@@ -312,9 +326,11 @@ async function Sanction(Connection: Transaction, Actor: Viewer, Scope: Scope, Ki
 		}
 		if (Kind === "remove_member") {
 			if (Seat?.Status !== "active") throw new AppError("This person is not a member anymore.", "conflict");
-			await Connection.delete(Tables.Memberships).where(Where);
+			const [Person] = await Connection.select({ Id: Tables.user.id, Name: Tables.user.name }).from(Tables.user).where(eq(Tables.user.id, UserId));
+			await EndActivity(Connection, Scope.CommunityId, Person!);
+			await EndSeat(Connection, Scope.CommunityId, UserId, "removed");
 		}
-		if (Kind === "ban" || Kind === "remove_member") await Connection.update(Tables.Invitations).set({ RevokedAt: new Date() }).where(and(eq(Tables.Invitations.CommunityId, Scope.CommunityId), eq(Tables.Invitations.CreatedBy, UserId), isNull(Tables.Invitations.RevokedAt)));
+		if (Kind === "ban" || Kind === "remove_member") await RevokeInvitationsOf(Connection, Scope.CommunityId, UserId);
 	}
 	await Record(Connection, Actor, Scope, Kind, Reason, ExpiresAt, Data);
 	await Tell(Connection, Scope, Kind, Reason);
@@ -339,8 +355,7 @@ export async function ReverseAction(Connection: Transaction, Row: Action) {
 	if ((Row.Kind === "ban" || Row.Kind === "remove_member") && Row.CommunityId && Row.TargetUserId) {
 		const [Entry] = await Connection.select({ Data: Tables.AuditLogs.Data }).from(Tables.AuditLogs).where(and(eq(Tables.AuditLogs.TargetType, "action"), eq(Tables.AuditLogs.TargetId, Row.Id))).limit(1);
 		if (Row.Kind === "ban" && Entry?.Data.Was !== "active") await Connection.delete(Tables.Memberships).where(and(Where, eq(Tables.Memberships.Status, "banned")));
-		else if (Row.Kind === "ban") await Connection.update(Tables.Memberships).set({ Status: "active" }).where(and(Where, eq(Tables.Memberships.Status, "banned")));
-		else await Connection.insert(Tables.Memberships).values({ CommunityId: Row.CommunityId, UserId: Row.TargetUserId }).onConflictDoNothing();
+		else await Reinstate(Connection, Row.CommunityId, Row.TargetUserId, Row.Kind === "ban" ? "banned" : "pending");
 	}
 }
 

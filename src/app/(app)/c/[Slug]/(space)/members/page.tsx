@@ -27,7 +27,7 @@ export default async function CommunityMembersPage(Props: PageProps) {
 		<div>
 			<QueryField Label={T("Search by name")} className="mb-4 max-w-sm" />
 			{Rows.length > 0 ? (
-				<ul className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+				<ul className="grid grid-cols-[minmax(0,1fr)] gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
 					{Rows.map((Row) => (
 						<li key={Row.Id} className="border-b border-line">
 							<Link href={`/u/${Row.Id}`} className="-mx-2 flex min-h-16 items-center gap-3 rounded-md px-2 py-2 hover:bg-hover">

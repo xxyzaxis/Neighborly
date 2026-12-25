@@ -7,11 +7,12 @@ import { useRef, useState } from "react";
 import { useT } from "@/i18n/client";
 import { Button, IconButton } from "@/ui/button";
 import { ConfirmDialog } from "@/ui/dialog";
+import { MediaUrl } from "@/ui/display";
 import { Field, Input, Select, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
-import { AddUpdate, DeleteUpdate, SavePhotos, SaveServices, SubmitClaim, SubmitSponsorship, WithdrawSponsorship } from "./actions";
+import { AddClaimDocument, AddUpdate, DeleteUpdate, SavePhotos, SaveServices, StopSponsorship, SubmitClaim, SubmitSponsorship, WithdrawClaim, WithdrawSponsorship } from "./actions";
 
 export function PhotosForm(Props: { BusinessId: string; LogoId: string | null; CoverId: string | null; GalleryIds: string[]; Limit: number }) {
 	const T = useT();
@@ -49,7 +50,7 @@ export function ServicesForm(Props: { BusinessId: string; Initial: Service[]; Li
 					<li key={Row.Key} className="flex gap-3 py-4">
 						<div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-[1fr_9rem]">
 							<Field Label={T("Service")} Error={ErrorFor(`${Position}.Name`)}><Input value={Row.Name} maxLength={80} onChange={(Event) => Change(Position, { Name: Event.target.value })} /></Field>
-							<Field Label={T("Price")} IsOptional={T("optional")}><Input value={Row.PriceLabel} maxLength={40} placeholder={T("from €20")} onChange={(Event) => Change(Position, { PriceLabel: Event.target.value })} /></Field>
+							<Field Label={T("Price in euros")} IsOptional={T("optional")}><Input value={Row.PriceLabel} maxLength={40} placeholder={T("from €20")} onChange={(Event) => Change(Position, { PriceLabel: Event.target.value })} /></Field>
 							<Field Label={T("Description")} IsOptional={T("optional")} className="sm:col-span-2"><Input value={Row.Description} maxLength={300} onChange={(Event) => Change(Position, { Description: Event.target.value })} /></Field>
 						</div>
 						<div className="flex flex-col pt-6">
@@ -81,7 +82,7 @@ export function UpdateForm(Props: { BusinessId: string }) {
 			const Outcome = await Run(() => AddUpdate(Props.BusinessId, Body), { Success: T("Update published"), IsInline: true });
 			if (Outcome.Ok) SetBody("");
 		}}>
-			<Field Label={T("What is new?")} Hint={T("Changed hours, a new product, a free table on Friday. It appears on your page.")} Error={Failure?.Error}><Textarea value={Body} maxLength={600} rows={3} onChange={(Event) => SetBody(Event.target.value)} /></Field>
+			<Field Label={T("What is new?")} Hint={T("Changed hours, a new product, a free table on Friday. It appears on your page and for two weeks to people within about 15 km, in Discover and the directory. It is labeled, shown a few times a day at most, and people can hide it.")} Error={Failure?.Error}><Textarea value={Body} maxLength={600} rows={3} onChange={(Event) => SetBody(Event.target.value)} /></Field>
 			<Button type="submit" Kind="primary" className="mt-3" IsLoading={IsWorking}>{T("Publish update")}</Button>
 		</form>
 	);
@@ -119,7 +120,7 @@ export function ClaimForm(Props: { BusinessId: string; Slug: string }) {
 	);
 }
 
-export function SponsorshipForm(Props: { BusinessId: string; Name: string; Communities: { Id: string; Name: string; Members: number }[]; Today: string }) {
+export function SponsorshipForm(Props: { BusinessId: string; Name: string; MediaId: string | null; Communities: { Id: string; Name: string; Members: number }[]; Today: string }) {
 	const T = useT();
 	const [Values, SetValues] = useState({ CommunityId: Props.Communities[0]?.Id ?? "", Title: "", Body: "", StartsOn: Props.Today, Weeks: 2 });
 	const { Run, IsWorking, Failure, ErrorFor } = useAction();
@@ -139,12 +140,16 @@ export function SponsorshipForm(Props: { BusinessId: string; Name: string; Commu
 				<Field Label={T("Starts")} Error={ErrorFor("StartsOn")}><Input type="date" min={Props.Today} value={Values.StartsOn} onChange={(Event) => Set({ StartsOn: Event.target.value })} /></Field>
 				<Field Label={T("Length")}><Select value={Values.Weeks} onChange={(Event) => Set({ Weeks: Number(Event.target.value) })}>{[1, 2, 4, 8, 12].map((Weeks) => <option key={Weeks} value={Weeks}>{T.Count(Weeks, "{n} week", "{n} weeks")}</option>)}</Select></Field>
 			</div>
-			{Values.Title && (
-				<div>
-					<p className="mb-1.5 text-sm font-medium">{T("Preview")}</p>
-					<div className="rounded-lg border border-line bg-surface p-4"><p className="mb-2 text-xs font-semibold text-muted">{T("Sponsored")}</p><p className="font-medium">{Values.Title}</p>{Values.Body && <p className="mt-0.5 text-sm">{Values.Body}</p>}<p className="mt-0.5 text-sm text-muted">{Props.Name}</p></div>
+			<div>
+				<p className="mb-1.5 text-sm font-medium">{T("Preview")}</p>
+				<div className="rounded-lg border border-line bg-surface p-4">
+					<p className="mb-2 text-xs font-semibold text-muted">{T("Sponsored")}</p>
+					<div className="flex gap-3">
+						{Props.MediaId && <img src={MediaUrl(Props.MediaId, 160)} alt="" className="size-14 shrink-0 rounded-md bg-sunken object-cover" />}
+						<div className="min-w-0"><p className={Values.Title ? "font-medium" : "font-medium text-muted"}>{Values.Title || T("Your headline")}</p>{Values.Body && <p className="mt-0.5 text-sm">{Values.Body}</p>}<p className="mt-0.5 text-sm text-muted">{Props.Name}</p></div>
+					</div>
 				</div>
-			)}
+			</div>
 			{Failure && !Failure.Field && <p role="alert" className="text-sm text-danger">{Failure.Error}</p>}
 			<Button type="submit" Kind="primary" IsLoading={IsWorking}>{T("Send for approval")}</Button>
 		</form>
@@ -160,5 +165,34 @@ export function WithdrawButton(Props: { Id: string; Title: string }) {
 			<Button Size="sm" Kind="ghost" onClick={() => SetIsOpen(true)}>{T("Withdraw")}</Button>
 			<ConfirmDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Withdraw this sponsorship?")} Description={Props.Title} ConfirmLabel={T("Withdraw")} IsDangerous OnConfirm={() => Run(() => WithdrawSponsorship(Props.Id), { Success: T("Withdrawn") })} />
 		</>
+	);
+}
+
+export function StopButton(Props: { Id: string; Title: string }) {
+	const T = useT();
+	const [IsOpen, SetIsOpen] = useState(false);
+	const { Run } = useAction();
+	return (
+		<>
+			<Button Size="sm" onClick={() => SetIsOpen(true)}>{T("Stop now")}</Button>
+			<ConfirmDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Stop {title}?", { title: Props.Title })} Description={T("Nobody sees it from this moment, and it cannot be started again. If you already paid, write to support about the unused time.")} ConfirmLabel={T("Stop now")} CancelLabel={T("Keep it running")} IsDangerous OnConfirm={() => Run(() => StopSponsorship(Props.Id), { Success: T("Stopped") })} />
+		</>
+	);
+}
+
+export function WaitingClaim(Props: { BusinessId: string; HasDocument: boolean }) {
+	const T = useT();
+	const [Documents, SetDocuments] = useState<string[]>([]);
+	const [IsOpen, SetIsOpen] = useState(false);
+	const { Run, IsWorking } = useAction();
+	return (
+		<div className="space-y-5">
+			<ImagePicker Label={Props.HasDocument ? T("Replace the document") : T("Add a document")} Limit={1} Value={Documents} OnChange={SetDocuments} Hint={T("For example a trade license. Cover personal numbers. Only our verification team can open it, and we delete it after the decision.")} />
+			<div className="flex flex-wrap gap-2">
+				{Documents.length > 0 && <Button Kind="primary" IsLoading={IsWorking} onClick={async () => { if ((await Run(() => AddClaimDocument(Props.BusinessId, Documents[0]!), { Success: T("Document added") })).Ok) SetDocuments([]); }}>{T("Send the document")}</Button>}
+				<Button onClick={() => SetIsOpen(true)}>{T("Withdraw request")}</Button>
+			</div>
+			<ConfirmDialog IsOpen={IsOpen} OnClose={() => SetIsOpen(false)} Title={T("Withdraw your request?")} Description={T("We delete the request and the document. You can ask again later.")} ConfirmLabel={T("Withdraw request")} CancelLabel={T("Keep it")} IsDangerous OnConfirm={() => Run(() => WithdrawClaim(Props.BusinessId), { Success: T("Withdrawn") })} />
+		</div>
 	);
 }

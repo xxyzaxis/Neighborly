@@ -15,17 +15,19 @@ import { SendReport } from "./actions";
 export type ReportTarget = { PostId: string } | { CommentId: string } | { MessageId: string } | { ReviewId: string } | { BusinessId: string } | { UserId: string };
 type Reason = keyof typeof ReportReasons;
 
-export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string; IsOpen: boolean; OnClose: () => void }) {
+export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string; Messages?: { Id: string; Text: string; When: string }[]; IsOpen: boolean; OnClose: () => void }) {
 	const T = useT();
 	const Group = useId();
 	const { Run, IsWorking, Failure } = useAction();
 	const [Reason, SetReason] = useState<Reason | null>(null);
 	const [Details, SetDetails] = useState("");
+	const [Attached, SetAttached] = useState<string[]>([]);
 	const [IsSent, SetIsSent] = useState(false);
 	const Close = () => {
 		Props.OnClose();
 		SetReason(null);
 		SetDetails("");
+		SetAttached([]);
 		SetIsSent(false);
 	};
 	if (IsSent) {
@@ -48,7 +50,7 @@ export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string
 				<>
 					<Button onClick={Close}>{T("Cancel")}</Button>
 					<Button Kind="primary" disabled={!Reason} IsLoading={IsWorking} onClick={async () => {
-						const Outcome = await Run(() => SendReport({ Target: Props.Target, CommunityId: Props.CommunityId, Reason: Reason!, Details }), { IsInline: true });
+						const Outcome = await Run(() => SendReport({ Target: Props.Target, CommunityId: Props.CommunityId, Reason: Reason!, Details, MessageIds: Attached }), { IsInline: true });
 						if (Outcome.Ok) SetIsSent(true);
 					}}>{T("Send report")}</Button>
 				</>
@@ -65,6 +67,20 @@ export function ReportDialog(Props: { Target: ReportTarget; CommunityId?: string
 					))}
 				</div>
 			</fieldset>
+			{Props.Messages && Props.Messages.length > 0 && (
+				<fieldset className="mt-4">
+					<legend className="text-sm font-medium">{T("Which messages should we see?")}</legend>
+					<p className="mb-1 text-sm text-muted">{T("We see only the ones you tick, not the rest of the conversation.")}</p>
+					<div className="max-h-52 divide-y divide-line overflow-y-auto rounded-md border border-line px-3">
+						{Props.Messages.map((Item) => (
+							<label key={Item.Id} className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2.5">
+								<input type="checkbox" checked={Attached.includes(Item.Id)} disabled={Attached.length >= 20 && !Attached.includes(Item.Id)} onChange={(Event) => SetAttached(Event.target.checked ? [...Attached, Item.Id] : Attached.filter((Id) => Id !== Item.Id))} className="mt-0.5 size-[18px] shrink-0 accent-brand" />
+								<span className="min-w-0"><span className="line-clamp-3 text-sm wrap-anywhere">{Item.Text}</span><span className="block text-xs text-muted">{Item.When}</span></span>
+							</label>
+						))}
+					</div>
+				</fieldset>
+			)}
 			<Field Label={T("Anything that helps us understand")} IsOptional={T("optional")} className="mt-4">
 				<Textarea value={Details} maxLength={1000} onChange={(Event) => SetDetails(Event.target.value)} />
 			</Field>

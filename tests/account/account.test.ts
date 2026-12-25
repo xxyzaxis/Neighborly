@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { SafeNext } from "@/features/account/next";
@@ -125,6 +127,22 @@ describe("export", () => {
 		expect(Data.messagesSent).toMatchObject([{ body: "from me" }]);
 		const Text = JSON.stringify(Data);
 		for (const Secret of ["Not mine", "from them", Other.Email, "\"password\"", "\"token\""]) expect(Text).not.toContain(Secret);
+	});
+
+	it("has a place for every table that knows the person", async () => {
+		const Source = readFileSync("src/server/services/export.ts", "utf8");
+		const Known = await Db.execute<{ name: string }>(sql`select distinct tc.table_name as name from information_schema.table_constraints tc join information_schema.constraint_column_usage u using (constraint_name, constraint_schema) where tc.constraint_type = 'FOREIGN KEY' and u.table_name = 'user' and tc.table_schema = 'public'`);
+		expect(Known.rows.map((Row) => Row.name).filter((Name) => !new RegExp(`(from|join) ${Name}\\b`).test(Source))).toEqual([]);
+	});
+
+	it("includes event answers, bookings, and the flat", async () => {
+		const Community = await MakeCommunity();
+		const Person = await MakeMember(Community.Id, "member", { Flat: "14" });
+		const [Event] = await Db.insert(Tables.Events).values({ CommunityId: Community.Id, Title: "Picnic", StartsAt: new Date(), EndsAt: new Date(Date.now() + 3_600_000) }).returning();
+		await Db.insert(Tables.EventAttendees).values({ EventId: Event!.Id, UserId: Person.Id, Status: "going" });
+		const [Room] = await Db.insert(Tables.Facilities).values({ CommunityId: Community.Id, Name: "Laundry" }).returning();
+		await Db.insert(Tables.FacilityBookings).values({ FacilityId: Room!.Id, UserId: Person.Id, StartsAt: new Date(), EndsAt: new Date(Date.now() + 3_600_000) });
+		expect(await ReadExport(Person)).toMatchObject({ memberships: [{ flat: "14" }], eventResponses: [{ title: "Picnic", status: "going" }], facilityBookings: [{ facility: "Laundry" }] });
 	});
 
 	it("streams more than one page and is rate limited", async () => {

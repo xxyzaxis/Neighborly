@@ -15,6 +15,7 @@ import { Checkbox, Choices, Field, Input, Select, Switch, Textarea } from "@/ui/
 import { Locale } from "@/ui/time";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
+import { InCommunity } from "@/ui/shell/place";
 
 function Section(Props: { Title: string; Text?: string; children: ReactNode }) {
 	return (
@@ -50,6 +51,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 		Router.refresh();
 	};
 	const IsNextDay = !Values.EndDate && Values.EndTime !== "" && Values.StartTime !== "" && Values.EndTime < Values.StartTime;
+	const Hours = IsNextDay ? Math.round(24 - (Number(Values.StartTime.slice(0, 2)) * 60 + Number(Values.StartTime.slice(3)) - Number(Values.EndTime.slice(0, 2)) * 60 - Number(Values.EndTime.slice(3))) / 60) : 0;
 	const Last = Values.Date && Values.Recurrence !== "none" && Values.Occurrences >= 2 && Values.Occurrences <= 26 ? (Values.Recurrence === "monthly" ? AddMonths(Values.Date, Values.Occurrences - 1) : AddDays(Values.Date, (Values.Occurrences - 1) * (Values.Recurrence === "biweekly" ? 14 : 7))) : null;
 	return (
 		<form
@@ -61,6 +63,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 				else void Submit("one");
 			}}
 		>
+			<InCommunity Id={Values.CommunityId} OnChoose={Props.EventId ? undefined : (CommunityId) => { if (Props.Hosts.some((Item) => Item.Id === CommunityId)) Change({ CommunityId }); }} />
 			<Section Title={T("What is it?")}>
 				{Props.Hosts.length > 1 && !Props.EventId && (
 					<Field Label={T("Community")} Error={ErrorFor("CommunityId")}>
@@ -80,6 +83,7 @@ export function EventForm(Props: { Hosts: EventHost[]; Initial: EventFields; Eve
 					<Field Label={T("Starts")} Error={ErrorFor("StartTime")}><Input type="time" value={Values.StartTime} onChange={(Event) => Change({ StartTime: Event.target.value })} /></Field>
 					<Field Label={T("Ends")} Error={ErrorFor("EndTime")} Hint={IsNextDay ? T("The next day") : undefined}><Input type="time" value={Values.EndTime} onChange={(Event) => Change({ EndTime: Event.target.value })} /></Field>
 				</div>
+				{Hours > 12 && <p role="status" className="text-sm font-medium text-amber">{T("The event would end the next day and last about {n} hours. Check the end time.", { n: Hours })}</p>}
 				<div className="flex flex-wrap gap-x-6 gap-y-1">
 					<Checkbox Label={T("Ends on another day")} checked={Values.EndDate !== null} onChange={(Event) => Change({ EndDate: Event.target.checked && Values.Date ? AddDays(Values.Date, 1) : null })} disabled={!Values.Date} />
 					{!HasZone && <Button Kind="ghost" Size="sm" className="-ml-3 sm:ml-0" onClick={() => SetHasZone(true)}>{T("Use another time zone")}</Button>}

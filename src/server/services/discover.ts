@@ -5,10 +5,10 @@ import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notInArray
 import type { MapPoint } from "@/features/discover/map-view";
 
 import { Db, Tables } from "../db";
-import { NotBlocked, type MyCommunity } from "../permissions";
+import { NotBlocked, ReachesEntrance, type MyCommunity } from "../permissions";
 import type { Viewer } from "../session";
 
-import { Distance } from "./businesses";
+import { BasedNear, BaseLat, BaseLng, Distance } from "./businesses";
 
 type Origin = { Lat: number; Lng: number } | null;
 export type Scope = { Ids: string[]; Communities: MyCommunity[]; From: Origin };
@@ -49,21 +49,21 @@ export async function GetDiscover(Actor: Viewer, Scope: Scope) {
 	};
 	const [ToJoin, Upcoming, Market, Help, Places, News, ListingCount, HelpCount, IssueCount, LostCount] = await Promise.all([
 		Joinable(),
-		Db.select({ Id: Events.Id, Title: Events.Title, StartsAt: Events.StartsAt, Venue: Events.Venue, CoverId: Events.CoverId, IsOfficial: Events.IsOfficial, CommunityName: Communities.Name, Going: sql<number>`(select count(*)::int from event_attendees a where a.event_id = "events"."id" and a.status = 'going')` })
+		Db.select({ Id: Events.Id, Title: Events.Title, StartsAt: Events.StartsAt, Venue: Events.Venue, CoverId: Events.CoverId, IsOfficial: Events.IsOfficial, CommunityName: Communities.Name, Going: sql<number>`(select count(*)::int from event_attendees a where a.event_id = "events"."id" and a.status = 'going' and ${NotBlocked(Actor.Id, sql`a.user_id`)})` })
 			.from(Events).innerJoin(Communities, eq(Communities.Id, Events.CommunityId))
 			.where(and(VisibleEvents(Actor, Scope), sql`(${Events.SeriesId} is null or ${Events.StartsAt} = (select min(s.starts_at) from events s where s.series_id = ${Events.SeriesId} and s.ends_at > now() and s.cancelled_at is null and s.removed_at is null))`))
 			.orderBy(asc(Events.StartsAt)).limit(5),
-		HasAny ? Db.select({ Id: Listings.Id, Title: Listings.Title, Type: Listings.Type, PriceCents: Listings.PriceCents, Currency: Listings.Currency, MediaId: CoverOf("listing", Listings.Id) })
+		HasAny ? Db.select({ Id: Listings.Id, Title: Listings.Title, Type: Listings.Type, PriceNote: Listings.PriceNote, PriceCents: Listings.PriceCents, Currency: Listings.Currency, MediaId: CoverOf("listing", Listings.Id) })
 			.from(Listings).where(OpenListings(Actor, Ids)).orderBy(desc(Listings.CreatedAt)).limit(6) : [],
 		HasAny ? Db.select({ Id: HelpRequests.Id, Title: HelpRequests.Title, Direction: HelpRequests.Direction, Timing: HelpRequests.Timing, CommunityName: Communities.Name })
 			.from(HelpRequests).innerJoin(Communities, eq(Communities.Id, HelpRequests.CommunityId))
 			.where(and(inArray(HelpRequests.CommunityId, Ids), inArray(HelpRequests.Status, ["open", "responses"]), isNull(HelpRequests.RemovedAt), isNull(HelpRequests.DeletedAt), NotBlocked(Actor.Id, HelpRequests.AuthorId))).orderBy(desc(HelpRequests.CreatedAt)).limit(3) : [],
-		Db.select({ Id: Businesses.Id, Slug: Businesses.Slug, Name: Businesses.Name, Category: Businesses.Category, LogoId: Businesses.LogoId, CoverId: Businesses.CoverId, Hours: Businesses.Hours, RatingSum: Businesses.RatingSum, RatingCount: Businesses.RatingCount })
-			.from(Businesses).where(and(isNull(Businesses.RemovedAt), From ? or(isNull(Businesses.Lat), Within(Businesses.Lat, Businesses.Lng, From)) : undefined))
-			.orderBy(sql`(${Businesses.RatingSum} + 3.8 * 4) / (${Businesses.RatingCount} + 4.0) desc`, asc(Businesses.Name)).limit(5),
+		Db.select({ Id: Businesses.Id, Slug: Businesses.Slug, Name: Businesses.Name, Category: Businesses.Category, LogoId: Businesses.LogoId, CoverId: Businesses.CoverId, Hours: Businesses.Hours, HourExceptions: Businesses.HourExceptions, Km: From ? sql<number | null>`${Distance(BaseLat, BaseLng, From)}` : sql<number | null>`null`, RatingSum: Businesses.RatingSum, RatingCount: Businesses.RatingCount })
+			.from(Businesses).where(and(isNull(Businesses.RemovedAt), From ? and(BasedNear(From), sql`${BaseLat} is not null`) : undefined))
+			.orderBy(...(From ? [sql`floor(${Distance(BaseLat, BaseLng, From)} / 2)`] : []), sql`(${Businesses.RatingSum} + 3.8 * 4) / (${Businesses.RatingCount} + 4.0) desc`, asc(Businesses.Name)).limit(5),
 		HasAny ? Db.select({ Id: Posts.Id, Title: Posts.Title, Body: sql<string>`left(${Posts.Body}, 140)`, PublishAt: Posts.PublishAt, CommunityName: Communities.Name })
 			.from(Posts).innerJoin(Communities, eq(Communities.Id, Posts.CommunityId))
-			.where(and(inArray(Posts.CommunityId, Ids), eq(Posts.IsOfficial, true), inArray(Posts.Category, ["announcement", "safety", "news"]), isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), sql`${Posts.PublishAt} <= now()`, or(isNull(Posts.ExpiresAt), gt(Posts.ExpiresAt, sql`now()`)))).orderBy(desc(Posts.PublishAt)).limit(3) : [],
+			.where(and(inArray(Posts.CommunityId, Ids), eq(Posts.IsOfficial, true), inArray(Posts.Category, ["announcement", "safety", "news"]), isNull(Posts.RemovedAt), isNull(Posts.DeletedAt), sql`${Posts.PublishAt} <= now()`, ReachesEntrance(Actor.Id), or(isNull(Posts.ExpiresAt), gt(Posts.ExpiresAt, sql`now()`)))).orderBy(desc(Posts.PublishAt)).limit(3) : [],
 		Total(Listings, HasAny ? OpenListings(Actor, Ids) : undefined),
 		Total(HelpRequests, HasAny ? and(inArray(HelpRequests.CommunityId, Ids), inArray(HelpRequests.Status, ["open", "responses"]), isNull(HelpRequests.RemovedAt), isNull(HelpRequests.DeletedAt), NotBlocked(Actor.Id, HelpRequests.AuthorId)) : undefined),
 		Total(Issues, HasAny ? and(inArray(Issues.CommunityId, Ids), inArray(Issues.Status, ["submitted", "reviewed", "forwarded"]), isNull(Issues.RemovedAt)) : undefined),

@@ -8,7 +8,8 @@ import { Env } from "@/server/env";
 import { Notify } from "@/server/notify";
 import { ApplyUnsubscribe, DeliverNotifications, ReadUnsubscribe, SendEmails, UnsubscribeUrl } from "@/server/services/delivery";
 import { BuildDigest, ComposeDigestEmail, SendDigests } from "@/server/services/digest";
-import { ListNotifications, MarkAllRead, ReadPreferences, RemovePushSubscription, SavePreference, SavePushSubscription, SetNotificationRead } from "@/server/services/notifications";
+import { ListNotifications, MarkAllRead, MarkOpened, ReadPreferences, RemovePushSubscription, SavePreference, SavePushSubscription, SetNotificationRead } from "@/server/services/notifications";
+import { MarkAnnouncement } from "@/server/services/posts";
 import type { Viewer } from "@/server/session";
 import { CountUnread } from "@/server/shell";
 
@@ -80,6 +81,30 @@ describe("notifications", () => {
 		expect((await ListNotifications(Person, "unread")).Items[0]!.Id).toBe(First.Items[1]!.Id);
 		await MarkAllRead(Person);
 		expect((await CountUnread(Person.Id)).Notifications).toBe(0);
+	});
+
+	it("clears what a person has opened themselves, by its address or its subject", async () => {
+		const Author = await MakeMember(Home);
+		const [Listing] = await Db.insert(Tables.Listings).values({ CommunityId: Home, SellerId: Author.Id, Type: "sale", Title: "Lamp", Category: "home", ExpiresAt: new Date(Date.now() + 86_400_000) }).returning();
+		const Post = await MakePost(Author, Home, { ListingId: Listing!.Id });
+		const Notice = await MakePost(Author, Home, { IsOfficial: true });
+		const Other = await MakeMember(Home);
+		const Unread = async (Who = Person) => (await ListNotifications(Who, "unread")).Items.map((Item) => Item.Template).sort();
+		const Send = (Template: string, Href: string) => Notify([Person.Id, Other.Id], { Kind: "reply", Template, Href });
+		await Send("Comment", `/market/${Listing!.Id}?comment=${crypto.randomUUID()}#comment-1`);
+		await Send("Mention", `/p/${Post.Id}`);
+		await Send("Official", `/p/${Notice.Id}`);
+		await Send("Reports", "/c/lipova/manage/moderation");
+		await Send("Appeals", "/c/lipova/manage/moderation?view=appeals");
+		await MarkOpened(Person, `/market/${Listing!.Id}`);
+		expect(await Unread()).toEqual(["Appeals", "Official", "Reports"]);
+		await MarkAnnouncement(Person, Notice.Id, true);
+		expect(await Unread()).toEqual(["Appeals", "Reports"]);
+		await MarkOpened(Person, "/c/lipova/manage/moderation");
+		expect(await Unread()).toEqual(["Appeals"]);
+		await MarkOpened(Person, "/c/lipova/manage/moderation?view=appeals");
+		expect(await Unread()).toEqual([]);
+		expect(await Unread(Other)).toHaveLength(5);
 	});
 
 	it("never links outside the app and hides blocked people", async () => {
@@ -218,13 +243,15 @@ describe("digest", () => {
 		const Elsewhere = await MakeCommunity();
 		const Official = { Category: "announcement" as const, IsOfficial: true, PublishAt: Hours(-30), LastActivityAt: Hours(-1) };
 		await MakePost(Neighbor, Home, { ...Official, Title: "Normal news" });
-		await MakePost(Neighbor, Home, { ...Official, Title: "Water off", Priority: "urgent", PublishAt: Hours(-60) });
+		const Urgent = await MakePost(Neighbor, Home, { ...Official, Title: "Water off", Priority: "urgent", PublishAt: Hours(-60) });
 		await MakePost(Neighbor, Home, { ...Official, Title: "Scheduled", PublishAt: Hours(5) });
 		await MakePost(Neighbor, Home, { ...Official, Title: "Removed", RemovedAt: Hours(-1) });
 		await MakePost(Neighbor, Home, { ...Official, Title: "Last month", PublishAt: Hours(-500) });
 		await MakePost(await MakeUser(), Elsewhere.Id, { ...Official, Title: "Not my community" });
 		const Question = await MakePost(Person, Home, { Title: "Who fixes boilers?", Category: "question", PublishAt: Hours(-20), LastActivityAt: Hours(-2) });
 		await Db.insert(Tables.Comments).values([{ PostId: Question.Id, AuthorId: Neighbor.Id, Body: "Ask Milan", CreatedAt: Hours(-2), HelpfulCount: 2 }, { PostId: Question.Id, AuthorId: Blocked.Id, Body: "Spam", CreatedAt: Hours(-2), HelpfulCount: 9 }]);
+		const Trees = await MakePost(Person, Home, { Title: "Free trees", Category: "marketplace", PublishAt: Hours(-20), LastActivityAt: Hours(-2) });
+		await Db.insert(Tables.Comments).values({ PostId: Trees.Id, AuthorId: Neighbor.Id, Body: "I will take them", CreatedAt: Hours(-2) });
 		const Event = { CommunityId: Home, OrganizerId: Neighbor.Id, StartsAt: Hours(40), EndsAt: Hours(42) };
 		await Db.insert(Tables.Events).values([{ ...Event, Title: "Barbecue" }, { ...Event, Title: "Called off", CancelledAt: Hours(-1) }, { ...Event, Title: "Far away", StartsAt: Hours(900), EndsAt: Hours(901) }]);
 		await Db.insert(Tables.HelpRequests).values([{ CommunityId: Home, AuthorId: Neighbor.Id, Title: "Carry a sofa", Category: "carrying", CreatedAt: Hours(-5) }, { CommunityId: Home, AuthorId: Neighbor.Id, Title: "Done already", Category: "carrying", Status: "completed", CreatedAt: Hours(-5) }]);
@@ -232,6 +259,11 @@ describe("digest", () => {
 		await Db.insert(Tables.Listings).values([{ ...Listing, Title: "Dog bed", Category: "pets" }, { ...Listing, Title: "Drill", Category: "tools" }]);
 		const Digest = await BuildDigest({ Id: Person.Id, Interests: ["pets"] }, "weekly", Friday);
 		expect(Digest.Announcements.map((Item) => Item.Title)).toEqual(["Water off", "Normal news"]);
+		await MarkAnnouncement(Person, Urgent.Id, false);
+		expect((await BuildDigest({ Id: Person.Id, Interests: [] }, "weekly", Friday)).Announcements.map((Item) => Item.State)).toEqual(["unconfirmed", "new"]);
+		await MarkAnnouncement(Person, Urgent.Id, true);
+		expect((await BuildDigest({ Id: Person.Id, Interests: [] }, "weekly", Friday)).Announcements.map((Item) => Item.State)).toEqual(["confirmed", "new"]);
+		await Db.delete(Tables.AnnouncementReads);
 		expect(Digest.Events.map((Item) => Item.Title)).toEqual(["Barbecue"]);
 		expect(Digest.Answers).toMatchObject([{ Relation: "mine", Replies: 1, Answer: "Ask Milan" }]);
 		expect(Digest.Help.map((Item) => Item.Title)).toEqual(["Carry a sofa"]);

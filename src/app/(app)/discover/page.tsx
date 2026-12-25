@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { BusinessImage, CategoryLabel, OpenText, RatingText } from "@/features/business/parts";
-import { SponsoredSlot } from "@/features/business/sponsored-slot";
-import { CommunityKinds, ListingTypes } from "@/lib/catalog";
+import { BusinessImage, CategoryLabel, FormatDistance, OpenText, RatingText } from "@/features/business/parts";
+import { NewsSlot, SponsoredSlot } from "@/features/business/sponsored-slot";
+import { PriceText } from "@/features/market/labels";
+import { CommunityKinds } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
 import { GetScope } from "@/server/permissions";
 import { GetOrigin } from "@/server/services/businesses";
@@ -13,7 +14,7 @@ import { GetDiscover } from "@/server/services/discover";
 import { RequirePageViewer } from "@/server/session";
 import { LinkButton } from "@/ui/button";
 import { Avatar, PageHeader, Picture, VerifiedMark } from "@/ui/display";
-import { Ago, FormatDate, FormatPrice } from "@/ui/time";
+import { Ago, FormatDate } from "@/ui/time";
 
 export async function generateMetadata(): Promise<Metadata> {
 	return { title: (await GetT())("Discover") };
@@ -22,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function Section(Props: { Title: string; Href?: string; Label?: string; children: ReactNode }) {
 	return (
 		<section>
-			<div className="mb-2 flex items-baseline justify-between gap-3">
+			<div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
 				<h2 className="text-lg">{Props.Title}</h2>
 				{Props.Href && <Link href={Props.Href} className="-my-2 inline-flex min-h-9 shrink-0 items-center text-sm font-medium text-brand-ink hover:underline hover:underline-offset-2 pointer-coarse:min-h-11">{Props.Label}</Link>}
 			</div>
@@ -62,7 +63,7 @@ export default async function DiscoverPage() {
 					))}
 				</ul>
 			</nav>
-			<div className="mt-8 grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+			<div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
 				<div className="min-w-0 space-y-10">
 					<Section Title={T("Things to do")} Href="/events" Label={T("All events")}>
 						{Found.Upcoming.length === 0 ? (
@@ -87,20 +88,22 @@ export default async function DiscoverPage() {
 					</Section>
 					{Found.Market.length > 0 && (
 						<Section Title={T("From the marketplace")} Href="/market" Label={T("All listings")}>
-							<ul className="grid grid-cols-3 gap-x-3 gap-y-4 sm:gap-x-4">
+							<ul className="grid grid-cols-2 gap-x-3 min-[400px]:grid-cols-3 gap-y-4 sm:gap-x-4">
 								{Found.Market.map((Item) => (
 									<li key={Item.Id} className="min-w-0">
 										<Link href={`/market/${Item.Id}`} className="group block">
 											{Item.MediaId ? <Picture MediaId={Item.MediaId} Alt="" Width={480} className="aspect-[4/3] w-full rounded-md bg-sunken object-cover" /> : <span aria-hidden className="flex aspect-[4/3] items-center justify-center rounded-md bg-sunken text-muted"><Tag className="size-6" strokeWidth={1.5} /></span>}
 											<span className="mt-1.5 block truncate text-sm font-medium group-hover:underline">{Item.Title}</span>
-											<span className="block truncate text-sm text-muted">{Item.PriceCents ? FormatPrice(Item.PriceCents, T.Language, Item.Currency) : T(ListingTypes[Item.Type])}</span>
+											<span className="block truncate text-sm text-muted">{PriceText(T, Item)}</span>
 										</Link>
 									</li>
 								))}
 							</ul>
 						</Section>
 					)}
-					<Section Title={T("Services near you")} Href="/directory" Label={T("Open the directory")}>
+					<Section Title={From ? T("Services near you") : T("Shops and services")} Href="/directory" Label={T("Open the directory")}>
+						{!From && <p className="mb-2 text-sm text-muted">{T("Choose your place to see only what is close to you.")} <Link href="/settings/profile" className="font-medium text-brand-ink underline underline-offset-2">{T("Choose your place")}</Link></p>}
+						<NewsSlot From={From} className="mb-3" />
 						{Found.Places.length === 0 ? (
 							<p className="border-t border-line py-4 text-muted">{T("No businesses here yet. Add the bakery you like or the plumber who came on time.")} <Link href="/directory/new" className="font-medium text-brand-ink underline underline-offset-2">{T("Suggest a business")}</Link></p>
 						) : (
@@ -111,7 +114,7 @@ export default async function DiscoverPage() {
 											<BusinessImage MediaId={Item.CoverId ?? Item.LogoId} Category={Item.Category} Width={160} className="size-14 rounded-md" />
 											<span className="min-w-0 flex-1">
 												<span className="block truncate font-medium group-hover:underline group-hover:underline-offset-2">{Item.Name}</span>
-												<span className="flex flex-wrap items-center gap-x-2 text-sm"><span className="text-muted">{T(CategoryLabel(Item.Category))}</span><OpenText Hours={Item.Hours} T={T} /></span>
+												<span className="flex flex-wrap items-center gap-x-2 text-sm"><span className="text-muted">{T(CategoryLabel(Item.Category))}</span><OpenText Hours={Item.Hours} Exceptions={Item.HourExceptions} T={T} />{Item.Km !== null && <span className="text-muted">{FormatDistance(Item.Km, T)}</span>}</span>
 											</span>
 											<RatingText Sum={Item.RatingSum} Count={Item.RatingCount} T={T} className="text-sm" />
 										</Link>

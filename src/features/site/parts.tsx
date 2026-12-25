@@ -2,7 +2,10 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { GetLanguage } from "@/server/i18n";
 import { Cx } from "@/ui/cx";
+
+import Shots from "./shots.json";
 
 export function Wide(Props: { children: ReactNode; className?: string }) {
 	return <div className={Cx("mx-auto w-full max-w-[1200px] px-5 sm:px-8", Props.className)}>{Props.children}</div>;
@@ -35,12 +38,16 @@ export function Onward(Props: { Href: string; children: ReactNode; className?: s
 	return <Link href={Props.Href} className={Cx("group inline-flex min-h-9 items-center gap-1.5 font-medium text-brand-ink underline-offset-4 hover:underline pointer-coarse:min-h-11", Props.className)}>{Props.children}<ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></Link>;
 }
 
-export function Shot(Props: { Name: string; Alt: string; Width: number; Height: number; className?: string; IsEager?: boolean }) {
-	const Shared = { width: Props.Width, height: Props.Height, loading: "lazy" as const, decoding: "async" as const, ...(Props.IsEager ? { fetchPriority: "high" as const } : {}) };
-	return (
-		<>
-			<img {...Shared} src={`/preview/${Props.Name}-light.webp`} alt={Props.Alt} className={Cx(Props.className, "dark:hidden")} />
-			<img {...Shared} src={`/preview/${Props.Name}-dark.webp`} alt={Props.Alt} className={Cx(Props.className, "hidden dark:block")} />
-		</>
-	);
+export async function Shot(Props: { Name: string; Alt: string; className?: string; IsEager?: boolean }) {
+	const Language = await GetLanguage();
+	const Sizes = Shots as unknown as Record<string, [number, number] | undefined>;
+	const [Wide, Narrow] = [Sizes[`${Props.Name}-wide-${Language}`], Sizes[`${Props.Name}-narrow-${Language}`]];
+	const [Width, Height] = Wide ?? Narrow!;
+	const Shared = { width: Width, height: Height, alt: Props.Alt, loading: "lazy" as const, decoding: "async" as const, className: "h-auto w-full", ...(Props.IsEager ? { fetchPriority: "high" as const } : {}) };
+	return ["light", "dark"].map((Theme) => (
+		<picture key={Theme} className={Cx(Props.className, Theme === "light" ? "dark:hidden" : "hidden dark:block")}>
+			{Wide && Narrow && <source media="(max-width: 639px)" srcSet={`/preview/${Props.Name}-narrow-${Language}-${Theme}.webp`} width={Narrow[0]} height={Narrow[1]} />}
+			<img {...Shared} src={`/preview/${Props.Name}-${Wide ? "wide" : "narrow"}-${Language}-${Theme}.webp`} />
+		</picture>
+	));
 }

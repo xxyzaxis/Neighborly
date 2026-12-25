@@ -14,7 +14,8 @@ import { Skeleton } from "@/ui/display";
 import { Checkbox, Field, Input, Select, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 
-import { AddInvitation, Create, FindSimilar } from "./actions";
+import { AddInvitation, Create, FindSimilar, SetCodeAccess } from "./actions";
+import { AccessChoice } from "./invitation-list";
 import { EmailInvitations, ShareLink } from "./invite-tools";
 import type { Privacy } from "./labels";
 import { SuggestRules, SuggestStarters, SuggestWelcome, type Starter } from "./templates";
@@ -55,6 +56,7 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 	const [Similar, SetSimilar] = useState<{ Slug: string; Name: string; Members: number; PlaceName: string | null }[]>([]);
 	const [Created, SetCreated] = useState<{ Id: string; Slug: string } | null>(null);
 	const [Invited, SetInvited] = useState<{ Id: string; Code: string; Url: string } | null>(null);
+	const [IsDirect, SetIsDirect] = useState(false);
 	const [Problem, SetProblem] = useState<{ Field: string; Text: string } | null>(null);
 	const CurrentRules = Rules ?? SuggestRules(T, Kind);
 	const CurrentWelcome = Welcome ?? SuggestWelcome(T, Kind, Name.trim());
@@ -181,6 +183,16 @@ export function CreateWizard(Props: { Place: PlaceOption | null }) {
 				<div className="space-y-7">
 					<p className="flex items-start gap-2.5"><Check className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden /><span>{T("{name} is ready. Communities come alive with about ten people, so start with those you already know.", { name: Name.trim() })}</span></p>
 					{Invited ? <ShareLink Url={Invited.Url} Code={Invited.Code} Name={Name.trim()} /> : Failure ? <p role="alert" className="text-danger">{Failure.Error}</p> : <Skeleton className="h-44" />}
+					{Invited && Privacy === "private" && (
+						<div>
+							<AccessChoice Value={IsDirect ? "direct" : "approval"} NeedsApproval HasVerified={false} OnChange={async (Next) => {
+								SetIsDirect(Next === "direct");
+								const Outcome = await Run(() => SetCodeAccess(Invited.Id, Next === "direct"));
+								if (!Outcome.Ok) SetIsDirect(Next !== "direct");
+							}} />
+							<p className="mt-1 text-sm text-muted">{T("This applies to the code above and to its poster.")}</p>
+						</div>
+					)}
 					{Invited && <p><LinkButton href={`/c/${Created.Slug}/manage/invitations/${Invited.Id}`} Icon={<Printer />}>{T("Print a poster for the entrance")}</LinkButton></p>}
 					<details className="border-t border-line pt-4">
 						<summary className="min-h-9 font-medium">{T("Invite by email")}</summary>

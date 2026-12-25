@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Ban, Clock, History, MoreHorizontal, ShieldCheck, TriangleAlert, UserMinus } from "lucide-react";
+import { BadgeCheck, Ban, Clock, DoorOpen, History, House, MoreHorizontal, ShieldCheck, TriangleAlert, UserMinus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -16,8 +16,10 @@ import { Menu, type MenuItem } from "@/ui/menu";
 import { FormatDate } from "@/ui/time";
 import { useAction } from "@/ui/toast";
 
-import { ChangeRole, ReadHistory, Verify } from "./actions";
-import { DescribeEntry, VerifiedLabel } from "./labels";
+import { ChangeRole, MovedOut, ReadHistory, SaveHome, Verify } from "./actions";
+import { DescribeEntry } from "./audit";
+import { HomeFields } from "./home-fields";
+import { HomeLabel, VerifiedLabel } from "./labels";
 
 type Role = "member" | "moderator" | "admin" | "owner";
 const Rank = { member: 0, moderator: 1, admin: 2, owner: 3 };
@@ -30,8 +32,9 @@ function MemberRow(Props: Parameters<typeof MemberRows>[0] & { Row: ManagedMembe
 	const T = useT();
 	const { Row, CommunityId } = Props;
 	const { Run, IsWorking } = useAction();
-	const [Open, SetOpen] = useState<"warn" | "restrict" | "ban" | "remove_member" | "history" | null>(null);
+	const [Open, SetOpen] = useState<"warn" | "restrict" | "ban" | "remove_member" | "history" | "home" | "moved" | null>(null);
 	const [NewRole, SetNewRole] = useState<Role | null>(null);
+	const Penalty = Open === "history" || Open === "home" || Open === "moved" ? null : Open;
 	const IsMe = Row.Id === Props.MyId;
 	const CanAct = !IsMe && (Row.Role === "member" || Rank[Row.Role] < Rank[Props.MyRole]);
 	const IsAdmin = Rank[Props.MyRole] >= 2;
@@ -44,6 +47,7 @@ function MemberRow(Props: Parameters<typeof MemberRows>[0] & { Row: ManagedMembe
 	};
 	const Items: MenuItem[] = [
 		{ Label: T("History"), Icon: <History />, OnSelect: () => SetOpen("history") },
+		...(Row.Status !== "banned" && (CanAct || IsMe) ? [{ Label: T("Flat and entrance"), Icon: <House />, OnSelect: () => SetOpen("home") }] : []),
 		...(Row.Status === "active" && CanAct ? [{ Label: Row.VerifiedAt ? T("Remove verification") : T("Mark as verified"), Icon: <BadgeCheck />, OnSelect: () => void Run(() => Verify(CommunityId, Row.Id, !Row.VerifiedAt), { Success: Row.VerifiedAt ? T("Verification removed.") : T("{name} is verified.", { name: Row.Name }) }) }] : []),
 		...(Row.Status === "active" && CanAct && IsAdmin ? (["divider", ...Choices.map((Item): MenuItem => ({ Label: T("Make {role}", { role: T(Roles[Item]).toLowerCase() }), Icon: <ShieldCheck />, OnSelect: () => SetNewRole(Item) }))] as MenuItem[]) : []),
 		...(Row.Status === "active" && CanAct
@@ -51,7 +55,7 @@ function MemberRow(Props: Parameters<typeof MemberRows>[0] & { Row: ManagedMembe
 					"divider",
 					{ Label: T("Warn"), Icon: <TriangleAlert />, OnSelect: () => SetOpen("warn") },
 					Row.RestrictedUntil ? { Label: T("Allow posting again"), Icon: <Clock />, OnSelect: () => void Run(() => LiftPersonSanction(CommunityId, Row.Id, "restrict"), { Success: T("{name} can post again.", { name: Row.Name }) }) } : { Label: T("Stop from posting"), Icon: <Clock />, OnSelect: () => SetOpen("restrict") },
-					...(IsAdmin ? [{ Label: T("Remove from the community"), Icon: <UserMinus />, IsDangerous: true, OnSelect: () => SetOpen("remove_member") }] : []),
+					...(IsAdmin ? [{ Label: T("Moved out"), Icon: <DoorOpen />, OnSelect: () => SetOpen("moved") }, { Label: T("Remove from the community"), Icon: <UserMinus />, IsDangerous: true, OnSelect: () => SetOpen("remove_member") }] : []),
 					{ Label: T("Ban"), Icon: <Ban />, IsDangerous: true, OnSelect: () => SetOpen("ban") },
 				] as MenuItem[])
 			: []),
@@ -62,20 +66,38 @@ function MemberRow(Props: Parameters<typeof MemberRows>[0] & { Row: ManagedMembe
 				<Avatar Name={Row.Name} Image={Row.Image} Size="sm" />
 				<div className="min-w-0">
 					<p className="flex flex-wrap items-center gap-x-2 gap-y-1"><Link href={`/u/${Row.Id}`} className="font-medium wrap-anywhere hover:underline">{Row.Name}</Link>{IsMe && <span className="text-sm text-muted">{T("you")}</span>}{Row.Role !== "member" && <Badge Tone={Row.Role === "owner" ? "brand" : "neutral"}>{T(Roles[Row.Role])}</Badge>}{Row.RestrictedUntil && <Badge Tone="amber">{T("Cannot post until {date}", { date: FormatDate(Row.RestrictedUntil, T.Language, { day: "numeric", month: "short" }) })}</Badge>}{Row.IsSuspended && <Badge Tone="danger">{T("Account suspended")}</Badge>}</p>
+					{(Row.Flat || Row.Entrance) && <p className="text-sm">{HomeLabel(T, Row)}</p>}
 					<p className="text-sm text-muted sm:hidden">{T("Joined {date}", { date: FormatDate(Row.JoinedAt, T.Language) })}</p>
 				</div>
 			</div>
 			<p className="hidden min-w-0 text-sm text-muted sm:block">
-				<span className="block">{T("Joined {date}", { date: FormatDate(Row.JoinedAt, T.Language) })}{Row.InvitedBy && `, ${T("invited by {name}", { name: Row.InvitedBy })}`}</span>
+				<span className="block">{T("Joined {date}", { date: FormatDate(Row.JoinedAt, T.Language) })}{Row.CameWith ? `, ${T("with the code {name}", { name: Row.CameWith })}` : Row.InvitedBy && `, ${T("invited by {name}", { name: Row.InvitedBy })}`}</span>
 				<span className="block">{Row.VerifiedAt ? VerifiedLabel(T, Row.VerifiedMethod) : T("Not verified")}</span>
 			</p>
 			{Row.Status === "banned" ? (
 				<div className="flex items-center gap-1"><Button Size="sm" Kind="ghost" onClick={() => SetOpen("history")}>{T("History")}</Button>{IsAdmin && <Button Size="sm" IsLoading={IsWorking} onClick={() => Run(() => LiftPersonSanction(CommunityId, Row.Id, "ban"), { Success: T("Ban lifted. {name} can join again.", { name: Row.Name }) })}>{T("Lift ban")}</Button>}</div>
 			) : <Menu Label={T("Actions for {name}", { name: Row.Name })} Trigger={<MoreHorizontal />} Items={Items} Width="w-64" />}
 			{Open === "history" && <HistoryDialog CommunityId={CommunityId} UserId={Row.Id} Name={Row.Name} OnClose={() => SetOpen(null)} />}
-			<DecisionDialog IsOpen={Open !== null && Open !== "history"} OnClose={() => SetOpen(null)} Title={Row.Name} Kinds={[Open === null || Open === "history" ? "warn" : Open]} Rules={Props.Rules} OnDecide={({ Kind, Reason, Days }) => SanctionPerson(CommunityId, Row.Id, { Kind, Reason, Days })} />
+			{Open === "home" && <HomeDialog CommunityId={CommunityId} Person={Row} OnClose={() => SetOpen(null)} />}
+			<ConfirmDialog IsOpen={Open === "moved"} OnClose={() => SetOpen(null)} Title={T("{name} moved out?", { name: Row.Name })} Description={T("The membership ends without a penalty, and {name} gets a friendly message. Listings, requests, and bookings end. Old codes no longer let them in, but they can ask to come back.", { name: Row.Name })} ConfirmLabel={T("End membership")} OnConfirm={() => Run(() => MovedOut(CommunityId, Row.Id), { Success: T("The membership of {name} has ended.", { name: Row.Name }) })} />
+			<DecisionDialog IsOpen={Penalty !== null} OnClose={() => SetOpen(null)} Title={Row.Name} Kinds={[Penalty ?? "warn"]} Rules={Props.Rules} OnDecide={({ Kind, Reason, Days }) => SanctionPerson(CommunityId, Row.Id, { Kind, Reason, Days })} />
 			<ConfirmDialog IsOpen={NewRole !== null} OnClose={() => SetNewRole(null)} Title={NewRole ? T("Make {name} {role}?", { name: Row.Name, role: T(Roles[NewRole]).toLowerCase() }) : ""} Description={NewRole ? Explain[NewRole] : ""} ConfirmLabel={T("Change role")} OnConfirm={() => Run(() => ChangeRole(CommunityId, Row.Id, NewRole!), { Success: T("Role changed.") })} />
 		</li>
+	);
+}
+
+function HomeDialog(Props: { CommunityId: string; Person: ManagedMember; OnClose: () => void }) {
+	const T = useT();
+	const { Run, IsWorking, Failure } = useAction();
+	const [Home, SetHome] = useState({ Flat: Props.Person.Flat, Entrance: Props.Person.Entrance });
+	return (
+		<Dialog Size="sm" IsOpen OnClose={Props.OnClose} Title={T("Flat and entrance")} Description={Props.Person.Name} Footer={<><Button onClick={Props.OnClose}>{T("Cancel")}</Button><Button Kind="primary" IsLoading={IsWorking} onClick={async () => {
+			const Outcome = await Run(() => SaveHome(Props.CommunityId, Props.Person.Id, Home), { IsInline: true, Success: T("Saved.") });
+			if (Outcome.Ok) Props.OnClose();
+		}}>{T("Save")}</Button></>}>
+			<HomeFields Value={Home} OnChange={SetHome} />
+			{Failure && <p role="alert" className="mt-3 text-sm text-danger">{Failure.Error}</p>}
+		</Dialog>
 	);
 }
 

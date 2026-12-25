@@ -25,7 +25,7 @@ export function Pricing(Props: { StartHref: string }) {
 		[T("Scheduled announcements"), "ScheduledAnnouncements"],
 		[T("Detailed analytics"), "Analytics"],
 		[T("Exports"), "Exports"],
-		[T("Own logo, cover, and color"), "Branding"],
+		[T("Cover, color, and shortcuts"), "Branding"],
 		[T("Invite a list of members"), "MemberImport"],
 		[T("Advanced moderation"), "AdvancedModeration"],
 		[T("Booking shared rooms and equipment"), "Facilities"],

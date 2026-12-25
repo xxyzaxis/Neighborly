@@ -62,7 +62,7 @@ describe("opening hours", () => {
 		await expect(SaveHours(Owner, Shop.Id, { "1": { Open: "25:00", Close: "26:00" } })).rejects.toThrow();
 		await expect(SaveHours(Owner, Shop.Id, { "1": { Open: "08:00", Close: "08:00" } })).rejects.toThrow();
 		await SaveHours(Owner, Shop.Id, { "1": { Open: "08:00", Close: "02:00" }, "2": null });
-		expect((await Load(Shop.Id)).Hours["1"]).toEqual({ Open: "08:00", Close: "02:00" });
+		expect((await Load(Shop.Id)).Hours["1"]).toEqual([{ Open: "08:00", Close: "02:00" }]);
 	});
 });
 

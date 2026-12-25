@@ -6,7 +6,7 @@ import { Ago } from "@/ui/time";
 
 export default async function UpdatesPage(Props: { params: Promise<{ Slug: string }> }) {
 	const { T, Business } = await LoadOwned(Props.params);
-	if (!BusinessPlans[Business.Plan].Entitlements.Updates) return <div className="max-w-2xl"><UpgradeNotice Slug={Business.Slug} T={T} Title={T("Tell neighbors what is new")} Text={T("With Business Pro you can publish short updates on your page: new hours, new products, a free appointment.")} /></div>;
+	if (!BusinessPlans[Business.Plan].Entitlements.Updates) return <div className="max-w-2xl"><UpgradeNotice Slug={Business.Slug} T={T} Title={T("Tell neighbors what is new")} Text={T("With Business Pro you can publish short updates: new hours, new products, a free appointment. They appear on your page and to people nearby.")} /></div>;
 	return (
 		<div className="max-w-2xl">
 			<UpdateForm BusinessId={Business.Id} />

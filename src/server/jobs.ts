@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 
 import { Db, Tables } from "./db";
 import { LogError } from "./observability";
+import { AdmitConfirmed } from "./services/admission";
 import { CleanInbox, DeliverNotifications, SendEmails } from "./services/delivery";
 import { SendDigests } from "./services/digest";
 import { ExpireListings } from "./services/listings";
@@ -14,6 +15,7 @@ import { RunRetention } from "./services/retention";
 
 export const Jobs: Record<string, () => Promise<number>> = {
 	"due-posts": PublishDuePosts,
+	"confirmed-members": () => AdmitConfirmed(),
 	"event-reminders": RemindAttendees,
 	"listing-expiry": ExpireListings,
 	"loan-reminders": RemindLoans,

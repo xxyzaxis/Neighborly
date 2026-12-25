@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 
 import { MapView } from "@/features/discover/map-view";
 import { Discussion } from "@/features/feed/discussion";
+import { DetectLanguage } from "@/features/feed/text";
 import { Gallery } from "@/features/market/gallery";
 import { ConfirmFixed, StaffUpdate } from "@/features/market/issue-steps";
 import { ItemMenu } from "@/features/market/item-menu";
@@ -24,6 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function IssuePage(Props: { params: Promise<{ Id: string }> }) {
 	const [{ Id }, Viewer, T] = await Promise.all([Props.params, RequirePageViewer(), GetT()]);
 	const Issue = await OrNotFound(GetIssue(Viewer, Id));
+	const Spoken = DetectLanguage(`${Issue.Title} ${Issue.Description}`, T.Language);
 	const IsClosed = ["resolved", "declined"].includes(Issue.Status);
 	const Icons = { submitted: Send, reviewed: UserRoundCheck, forwarded: Forward, resolved: Check, declined: X };
 	const LastForward = Issue.Updates.findLast((Update) => Update.Status === "forwarded")?.Id;
@@ -33,7 +35,7 @@ export default async function IssuePage(Props: { params: Promise<{ Id: string }>
 			<header className="flex items-start gap-3 border-b border-line pb-5">
 				<div className="min-w-0 flex-1">
 					<p className="text-sm text-muted">{T(IssueCategories[Issue.Category as keyof typeof IssueCategories] ?? "Other")} · {Issue.CommunityName}</p>
-					<h1 className="mt-1 text-2xl break-words">{Issue.Title}</h1>
+					<h1 lang={Spoken} className="mt-1 text-2xl break-words">{Issue.Title}</h1>
 					<p className="mt-1.5 flex items-start gap-1.5"><MapPin className="mt-1 size-4 shrink-0 text-muted" aria-hidden /><span className="min-w-0 break-words">{Issue.Location}</span></p>
 				</div>
 				<ItemMenu PostId={Issue.PostId} CommunityId={Issue.CommunityId} IsMine={Issue.IsMine} BackHref="/issues" Delete={Issue.Status === "submitted" ? { Work: WithdrawIssueAction.bind(null, Id), Label: T("Withdraw report"), Title: T("Withdraw this report?"), Text: T("You can do this until an administrator reviews it."), Done: T("Report withdrawn.") } : undefined} />
@@ -63,7 +65,7 @@ export default async function IssuePage(Props: { params: Promise<{ Id: string }>
 						</ol>
 						{Issue.IsMine && !Issue.CanManage && !IsClosed && <div className="mt-6"><ConfirmFixed Id={Id} /></div>}
 					</section>
-					{Issue.Description && <section><h2 className="mb-1 text-lg">{T("Details")}</h2><p className="max-w-prose break-words whitespace-pre-line">{Issue.Description}</p></section>}
+					{Issue.Description && <section><h2 className="mb-1 text-lg">{T("Details")}</h2><p lang={Spoken} className="max-w-prose break-words whitespace-pre-line">{Issue.Description}</p></section>}
 					<Discussion PostId={Issue.PostId} />
 				</div>
 				<aside className="space-y-6">

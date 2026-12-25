@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { PrivacyLabel } from "@/features/community/labels";
+import { HomeLabel, PrivacyLabel } from "@/features/community/labels";
 import { LoadCommunity } from "@/features/community/load";
 import { Interests, Roles } from "@/lib/catalog";
 import { GetT } from "@/server/i18n";
@@ -36,6 +36,7 @@ export default async function AboutPage(Props: PageProps) {
 					<h2 className="text-sm font-semibold">{T("Who looks after it")}</h2>
 					<ul className="mt-1.5">{Team.map((Row) => <li key={Row.Id}><Link href={`/u/${Row.Id}`} className="-mx-2 flex min-h-12 items-center gap-2.5 rounded-md px-2 hover:bg-hover"><Avatar Name={Row.Name} Image={Row.Image} Size="sm" /><span className="min-w-0"><span className="block truncate text-sm font-medium">{Row.Name}</span><span className="block text-xs text-muted">{T(Roles[Row.Role])}</span></span></Link></li>)}</ul>
 				</section>
+				{(Member.Flat || Member.Entrance) && <section className="text-sm"><h2 className="font-semibold">{T("Your home")}</h2><p className="mt-1.5">{HomeLabel(T, Member)}</p><p className="mt-0.5 text-muted">{T("Only you and the people who run the community see this. Ask them if it is wrong.")}</p></section>}
 				<dl className="space-y-3 text-sm">
 					<div><dt className="text-muted">{T("Who can join")}</dt><dd>{PrivacyLabel(T, Card.Privacy)}</dd></div>
 					{Card.PlaceName && <div><dt className="text-muted">{T("Place")}</dt><dd>{Card.PlaceName}</dd></div>}

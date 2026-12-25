@@ -3,11 +3,13 @@ import Link from "next/link";
 
 import type { Translate } from "@/i18n";
 import { BusinessCategories } from "@/lib/catalog";
+import { AddDays, DayAsDate } from "@/lib/zoned";
 import type { BusinessRow } from "@/server/services/businesses";
 import { Cx } from "@/ui/cx";
 import { Badge, Picture, VerifiedMark } from "@/ui/display";
+import { FormatDate, FormatPrice } from "@/ui/time";
 
-import { DayNames, OpenStatus, type Hours } from "./hours";
+import { DayNames, OpenStatus, type HourException, type Hours } from "./hours";
 
 export type CategoryKey = keyof typeof BusinessCategories;
 export const CategoryIcons = { food: UtensilsCrossed, grocery: ShoppingBasket, repair: Wrench, plumbing: Droplets, electrical: Plug, hair: Scissors, fitness: Dumbbell, pets: PawPrint, health: Stethoscope, education: GraduationCap, childcare: Baby, other: Store } as const;
@@ -44,12 +46,12 @@ export function RatingText(Props: { Sum: number; Count: number; T: Translate; cl
 	);
 }
 
-export function OpenText(Props: { Hours: Hours; T: Translate; className?: string }) {
+export function OpenText(Props: { Hours: Hours; Exceptions: HourException[]; T: Translate; className?: string }) {
 	const { T } = Props;
-	const Status = OpenStatus(Props.Hours);
+	const Status = OpenStatus(Props.Hours, new Date(), undefined, Props.Exceptions);
 	if (!Status.IsKnown) return null;
-	if (Status.IsOpen) return <span className={Cx("font-medium text-brand-ink", Props.className)}>{Status.Until === "24:00" ? T("Open until midnight") : T("Open until {time}", { time: Status.Until! })}</span>;
-	const Next = !Status.NextTime ? "" : Status.NextDay === Status.Today ? T("opens at {time}", { time: Status.NextTime }) : Status.NextDay === (Status.Today % 7) + 1 ? T("opens tomorrow at {time}", { time: Status.NextTime }) : T(`opens ${DayNames[Status.NextDay!]} at {time}`, { time: Status.NextTime });
+	if (Status.IsOpen) return <span className={Cx("font-medium text-brand-ink", Props.className)}>{Status.Until === "24:00" || Status.Until === "00:00" ? T("Open until midnight") : T("Open until {time}", { time: Status.Until! })}</span>;
+	const Next = !Status.NextTime ? "" : Status.NextDate === Status.Date ? T("opens at {time}", { time: Status.NextTime }) : Status.NextDate === AddDays(Status.Date, 1) ?  T("opens tomorrow at {time}", { time: Status.NextTime }) : Status.NextDate! > AddDays(Status.Date, 6) ? T("opens on {date}", { date: FormatDate(DayAsDate(Status.NextDate!), T.Language, { day: "numeric", month: "long" }) }) : T(`opens ${DayNames[Status.NextDay!]} at {time}`, { time: Status.NextTime });
 	return <span className={Cx("text-muted", Props.className)}>{Next ? `${T("Closed")}, ${Next}` : T("Closed")}</span>;
 }
 
@@ -58,19 +60,24 @@ export function FormatDistance(Km: number, T: Translate) {
 	return T("{n} km away", { n: Km.toLocaleString(T.Language === "sk" ? "sk-SK" : "en-US", { maximumFractionDigits: Km < 10 ? 1 : 0 }) });
 }
 
+export function PriceLabelText(Label: string, T: Translate) {
+	const Amount = /^(?:€\s*)?(\d{1,6})(?:[.,](\d{1,2}))?(?:\s*(?:€|eur|euro?s?))?$/i.exec(Label.trim());
+	return Amount ? FormatPrice(Number(Amount[1]) * 100 + Number((Amount[2] ?? "").padEnd(2, "0")), T.Language) : Label;
+}
+
 export function BusinessItem(Props: { Item: BusinessRow; T: Translate; IsFeatured?: boolean }) {
 	const { Item, T } = Props;
 	const Place = Item.Address || Item.ServiceArea;
 	return (
 		<article className="group relative flex gap-4 py-4">
-			<BusinessImage MediaId={Item.CoverId ?? Item.LogoId} Category={Item.Category} className="h-20 w-24 rounded-md sm:h-24 sm:w-36" />
+			<BusinessImage MediaId={Item.CoverId ?? Item.LogoId} Category={Item.Category} className="h-[min(5rem,22vw)] w-[min(6rem,26vw)] rounded-md sm:h-24 sm:w-36" />
 			<div className="min-w-0 flex-1">
 				<div className="flex items-start gap-2">
-					<h3 className="min-w-0 flex-1 text-base sm:text-lg"><Link href={`/directory/${Item.Slug}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Name}</Link>{Item.IsVerified && <> <VerifiedMark Label={T("Verified business")} /></>}</h3>
+					<h2 className="min-w-0 flex-1 text-base wrap-anywhere sm:text-lg"><Link href={`/directory/${Item.Slug}`} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-2">{Item.Name}</Link>{Item.IsVerified && <> <VerifiedMark Label={T("Verified business")} /></>}</h2>
 					{Props.IsFeatured && <Badge Tone="amber">{T("Featured")}</Badge>}
 				</div>
-				<p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm"><RatingText Sum={Item.RatingSum} Count={Item.RatingCount} T={T} /><span className="text-muted">{T(CategoryLabel(Item.Category))}</span></p>
-				<p className="mt-0.5 flex flex-wrap gap-x-2 text-sm"><OpenText Hours={Item.Hours} T={T} /><span className="min-w-0 truncate text-muted">{[Place, Item.Address && Item.Km !== null ? FormatDistance(Item.Km, T) : null].filter(Boolean).join(", ")}</span></p>
+				<p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm"><RatingText Sum={Item.RatingSum} Count={Item.RatingCount} T={T} /><span className="min-w-0 wrap-anywhere text-muted">{T(CategoryLabel(Item.Category))}</span></p>
+				<p className="mt-0.5 flex flex-wrap gap-x-2 text-sm"><OpenText Hours={Item.Hours} Exceptions={Item.HourExceptions} T={T} /><span className="min-w-0 truncate text-muted">{[Place, Item.Km !== null ? FormatDistance(Item.Km, T) : null].filter(Boolean).join(", ")}</span></p>
 				{Item.Description && <p className="mt-1.5 line-clamp-1 text-sm text-muted max-sm:hidden">{Item.Description}</p>}
 			</div>
 		</article>

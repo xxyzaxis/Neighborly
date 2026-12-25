@@ -28,8 +28,8 @@ const Rank = { user: 0, support: 1, moderator: 2, admin: 3 };
 export async function CountQueues(Actor: Viewer) {
 	RequirePlatform(Actor, "support");
 	const Rows = await Db.execute<Record<"claims" | "sponsorships" | "escalations" | "appeals" | "tickets" | "ambassadors" | "failing" | "webhooks", number>>(sql`
-		select (select count(*)::int from business_claims where status = 'pending') as claims,
-			(select count(*)::int from sponsorships where status = 'pending') as sponsorships,
+		select (select count(*)::int from business_claims where status = 'pending') + (select count(*)::int from business_changes c join businesses b on b.id = c.business_id where c.status = 'pending' and b.removed_at is null) as claims,
+			(select count(*)::int from sponsorships where status = 'pending' or (status = 'approved' and paused_at is not null and stopped_at is null)) as sponsorships,
 			(select count(*)::int from reports where status = 'escalated') as escalations,
 			(select count(*)::int from appeals where status = 'open') as appeals,
 			(select count(*)::int from support_tickets where status = 'open') as tickets,

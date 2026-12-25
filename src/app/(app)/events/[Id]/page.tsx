@@ -11,7 +11,7 @@ import { CalendarMenu, EventMenu, LocalTime, ShareButton } from "@/features/even
 import { GoogleCalendarUrl } from "@/features/events/google";
 import { InviteButton } from "@/features/events/invite";
 import { RichText } from "@/features/feed/rich-text";
-import { RsvpButtons } from "@/features/events/rsvp";
+import { RsvpPanel } from "@/features/events/rsvp";
 import { DayOf, FormatDay, FormatHours } from "@/features/events/when";
 import { Discussion } from "@/features/feed/discussion";
 import { SaveButton } from "@/features/feed/save-button";
@@ -23,6 +23,7 @@ import { GetT } from "@/server/i18n";
 import { GetEvent, GetPublicEvent } from "@/server/services/events";
 import { RequirePageViewer } from "@/server/session";
 import { Avatar, BackLink, Badge, Notice, Picture } from "@/ui/display";
+import { InCommunity } from "@/ui/shell/place";
 
 const Load = cache(async (Id: string) => {
 	const Viewer = await RequirePageViewer();
@@ -45,21 +46,22 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 	const Day = DayOf(Event);
 	const IsOver = Event.EndsAt <= new Date();
 	const IsOpen = !IsOver && !Event.CancelledAt;
-	const IsFull = Event.Capacity !== null && Event.Counts.Going >= Event.Capacity;
-	const Left = Event.Capacity === null ? null : Math.max(0, Event.Capacity - Event.Counts.Going);
+	const { Left } = Event;
+	const IsFull = Left === 0;
 	const IsMine = Event.Organizer?.Id === Viewer.Id;
 	const Path = Event.Visibility === "public" ? `/e/${Id}` : `/events/${Id}`;
-	const Standing = Event.MyStatus === "going" ? T("You are going") : Event.MyStatus === "maybe" ? T("You might go") : Event.MyStatus === "waitlist" ? T("You are number {n} on the waitlist", { n: Event.MyPosition ?? 1 }) : Event.MyStatus === "declined" ? T("You are not going") : IsFull ? T("This event is full") : T("Are you coming?");
 	return (
 		<article>
+			<InCommunity Id={Event.CommunityId} />
 			<div className="flex items-start justify-between gap-3">
 				<BackLink Href="/events" Label={T("Events")} />
-				<EventMenu EventId={Id} CommunityId={Event.CommunityId} PostId={Event.PostId} CanManage={Event.CanManage} IsStaff={Event.IsStaff} IsMine={IsMine} IsHighlighted={Event.IsPromoted} IsSeries={Event.Dates.length > 0} IsOpen={IsOpen} />
+				<EventMenu EventId={Id} CommunityId={Event.CommunityId} PostId={Event.PostId} CanManage={Event.CanManage} CanCancel={Event.CanCancel} IsStaff={Event.IsStaff} IsMine={IsMine} IsHighlighted={Event.IsPromoted} IsSeries={Event.Dates.length > 0} IsOpen={IsOpen} />
 			</div>
+			{!Event.IsMember && <Notice Tone="amber" className="mb-5" Title={T("You are no longer a member of {community}", { community: Event.Community.Name })}>{Event.CanCancel ? T("You still see this event because you organized it. You can cancel it. Everyone who answered is told.") : T("You still see this event because you answered it. You can take your answer back.")}</Notice>}
 			{Event.CoverId && <Picture MediaId={Event.CoverId} Alt="" IsEager Sizes="(max-width: 1120px) 100vw, 1056px" className="mb-6 aspect-[16/9] max-h-[380px] w-full rounded-lg bg-sunken object-cover sm:aspect-[21/9]" />}
 			<div className="gap-x-12 lg:grid lg:grid-cols-[minmax(0,1fr)_320px]">
-				<header className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:gap-8 lg:col-start-1">
-					<div className="shrink-0 max-sm:[&_time]:flex max-sm:[&_time]:flex-wrap max-sm:[&_time]:items-baseline max-sm:[&_time]:gap-x-2 max-sm:[&_time>span]:p-0 max-sm:[&_time>span:nth-child(2)]:order-first max-sm:[&_time>span:nth-child(2)]:text-[56px]"><DateLeaf Day={Day} Language={T.Language} Size="lg" IsQuiet={!IsOpen} /></div>
+				<header className="flex flex-col gap-4 border-b border-line pb-6 sm:max-lg:flex-row sm:max-lg:gap-8 lg:col-start-1 xl:flex-row xl:gap-8">
+					<div className="shrink-0 max-sm:[&_time]:flex lg:max-xl:[&_time]:flex max-sm:[&_time]:flex-wrap lg:max-xl:[&_time]:flex-wrap max-sm:[&_time]:items-baseline lg:max-xl:[&_time]:items-baseline max-sm:[&_time]:gap-x-2 lg:max-xl:[&_time]:gap-x-2 max-sm:[&_time>span]:p-0 lg:max-xl:[&_time>span]:p-0 max-sm:[&_time>span:nth-child(2)]:order-first lg:max-xl:[&_time>span:nth-child(2)]:order-first max-sm:[&_time>span:nth-child(2)]:text-[56px] lg:max-xl:[&_time>span:nth-child(2)]:text-[56px]"><DateLeaf Day={Day} Language={T.Language} Size="lg" IsQuiet={!IsOpen} /></div>
 					<div className="min-w-0 flex-1">
 						<p className="flex flex-wrap items-center gap-1.5">
 							{Event.CancelledAt && <Badge Tone="danger">{T("Cancelled")}</Badge>}
@@ -86,24 +88,23 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 							<Notice Icon={<History aria-hidden />} Title={T("This event is over")}>{T.Count(Event.Counts.Going, "{n} neighbor was going.", "{n} neighbors were going.")}</Notice>
 						) : (
 							<section aria-label={T("Your answer")} className="rounded-lg border border-line bg-surface p-4">
-								<h2 className="mb-3 text-lg">{Standing}</h2>
-								<RsvpButtons EventId={Id} Status={Event.MyStatus} AllowMaybe={Event.AllowMaybe} IsFull={IsFull} />
+								<RsvpPanel EventId={Id} Status={Event.MyStatus} Position={Event.MyPosition} AllowMaybe={Event.AllowMaybe} IsFull={IsFull} IsMember={Event.IsMember} />
 								{Event.MyStatus === "waitlist" && <p className="mt-2.5 text-sm text-muted">{T("If a place opens up, you get it automatically and we let you know.")}</p>}
 								<div className="mt-4 border-t border-line pt-3">
 									<p className="flex items-center gap-2 text-sm"><Users className="size-4 text-muted" aria-hidden /><span className="font-medium">{T.Count(Event.Counts.Going, "{n} going", "{n} are going")}</span>{Event.Counts.Maybe > 0 && <span className="text-muted">{T("{n} maybe", { n: Event.Counts.Maybe })}</span>}</p>
 									{Event.Capacity !== null && (
 										<>
-											<div aria-hidden className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (Event.Counts.Going / Event.Capacity) * 100)}%` }} /></div>
+											<div aria-hidden className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-sunken"><div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, ((Event.Capacity - Left!) / Event.Capacity) * 100)}%` }} /></div>
 											<p className="mt-1.5 text-sm text-muted">{Left! > 0 ? T.Count(Left!, "{n} place left of {total}", "{n} places left of {total}", { total: Event.Capacity }) : Event.Counts.Waitlist > 0 ? T.Count(Event.Counts.Waitlist, "No places left, {n} person waiting", "No places left, {n} people waiting") : T("No places left")}</p>
 										</>
 									)}
-									{Event.CanSeeNames ? <div className="mt-1"><AttendeeList EventId={Id} People={Event.People} Going={Event.Counts.Going} Maybe={Event.Counts.Maybe} /></div> : <p className="mt-2 text-sm text-muted">{T("Only the organizer sees who is coming.")}</p>}
+									{Event.CanSeeNames ? <div className="mt-1"><AttendeeList EventId={Id} People={Event.People} Going={Event.Counts.Going} Maybe={Event.Counts.Maybe} /></div> : <p className="mt-2 text-sm text-muted">{Event.IsMember ? T("Only the organizer sees who is coming.") : T("Only members see who is coming.")}</p>}
 								</div>
 							</section>
 						)}
 						{IsOpen && <CalendarMenu EventId={Id} GoogleUrl={GoogleCalendarUrl(Event, `${Env.APP_URL}${Path}`)} />}
 						<div className="flex flex-wrap gap-2 [&>*]:flex-1">
-							{IsOpen && <InviteButton EventId={Id} CommunityName={Event.Community.Name} />}
+							{IsOpen && Event.IsMember && <InviteButton EventId={Id} CommunityName={Event.Community.Name} />}
 							<ShareButton Title={Event.Title} Path={Path} IsPublic={Event.Visibility === "public"} CommunityName={Event.Community.Name} />
 							<SaveButton Target={{ EventId: Id }} IsSaved={Event.IsSaved} />
 						</div>

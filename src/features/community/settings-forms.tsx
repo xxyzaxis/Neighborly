@@ -16,7 +16,7 @@ import { Field, Input, Select, Switch, Textarea } from "@/ui/form";
 import { useAction } from "@/ui/toast";
 import { ImagePicker } from "@/ui/upload";
 
-import { Close, HandOverTo, SaveSettings, SearchMembers } from "./actions";
+import { Close, EndOrganizationLink, HandOverTo, SaveSettings, SearchMembers } from "./actions";
 import type { Privacy } from "./labels";
 
 type Settings = Awaited<ReturnType<typeof GetSettings>>;
@@ -102,7 +102,7 @@ export function CommunitySettings(Props: { Settings: Settings }) {
 	);
 }
 
-export function OwnerTools(Props: { CommunityId: string; Name: string }) {
+export function OwnerTools(Props: { CommunityId: string; Name: string; Organization: string | null }) {
 	const T = useT();
 	const Router = useRouter();
 	const { Run, IsWorking, Failure } = useAction();
@@ -110,6 +110,7 @@ export function OwnerTools(Props: { CommunityId: string; Name: string }) {
 	const [Found, SetFound] = useState<{ Id: string; Name: string; Image: string | null; Role: keyof typeof Roles }[]>([]);
 	const [Chosen, SetChosen] = useState<{ Id: string; Name: string } | null>(null);
 	const [IsClosing, SetIsClosing] = useState(false);
+	const [IsUnlinking, SetIsUnlinking] = useState(false);
 	const [Typed, SetTyped] = useState("");
 	useEffect(() => {
 		if (Query.trim().length < 2) {
@@ -128,6 +129,13 @@ export function OwnerTools(Props: { CommunityId: string; Name: string }) {
 	}, [Query, Props.CommunityId]);
 	return (
 		<>
+			{Props.Organization && (
+				<Section Id="organization" Title={T("Organization")} Text={T("The organization sees how many members, requests, reports, and issues there are, and its plan covers this community.")}>
+					<p>{T("Linked to {name}", { name: Props.Organization })}</p>
+					<Button onClick={() => SetIsUnlinking(true)}>{T("End the link")}</Button>
+					<ConfirmDialog IsOpen={IsUnlinking} OnClose={() => SetIsUnlinking(false)} Title={T("End the link to {name}?", { name: Props.Organization })} Description={T("The organization no longer sees anything here. If its plan covered this community, the paid tools stop.")} ConfirmLabel={T("End the link")} OnConfirm={() => Run(() => EndOrganizationLink(Props.CommunityId), { Success: T("The link has ended.") })} />
+				</Section>
+			)}
 			<Section Id="handover" Title={T("Hand over")} Text={T("The new owner gets every right, and you become an administrator.")}>
 				<Field Label={T("Who takes over")}><Input type="search" value={Query} placeholder={T("Search by name")} onChange={(Event) => SetQuery(Event.target.value)} /></Field>
 				{Found.length > 0 && <ul className="divide-y divide-line border-y border-line">{Found.map((Item) => <li key={Item.Id} className="flex items-center gap-3 py-2"><Avatar Name={Item.Name} Image={Item.Image} Size="sm" /><span className="min-w-0 flex-1 truncate">{Item.Name} {Item.Role !== "member" && <span className="text-sm text-muted">{T(Roles[Item.Role])}</span>}</span>{Item.Role !== "owner" && <Button Size="sm" aria-label={T("Hand over to {name}", { name: Item.Name })} onClick={() => SetChosen(Item)}>{T("Hand over")}</Button>}</li>)}</ul>}
@@ -135,7 +143,7 @@ export function OwnerTools(Props: { CommunityId: string; Name: string }) {
 			<Section Id="close" Title={T("Close the community")} Text={T("Everyone loses access to its posts, events, and listings. Members are told.")}>
 				<Button className="text-danger" onClick={() => SetIsClosing(true)}>{T("Close {name}", { name: Props.Name })}</Button>
 			</Section>
-			<ConfirmDialog IsOpen={Chosen !== null} OnClose={() => SetChosen(null)} Title={T("Hand {community} over to {name}?", { community: Props.Name, name: Chosen?.Name ?? "" })} Description={T("Only the new owner can give ownership back to you.")} ConfirmLabel={T("Hand over")} OnConfirm={async () => {
+			<ConfirmDialog IsOpen={Chosen !== null} OnClose={() => SetChosen(null)} Title={T("Hand {community} over to {name}?", { community: Props.Name, name: Chosen?.Name ?? "" })} Description={[T("Only the new owner can give ownership back to you."), Props.Organization && T("The community stays linked to {name}. End the link first if the new owner should not have it. They can also end it later here in the settings.", { name: Props.Organization })].filter(Boolean).join(" ")} ConfirmLabel={T("Hand over")} OnConfirm={async () => {
 				const Outcome = await Run(() => HandOverTo(Props.CommunityId, Chosen!.Id), { Success: T("{name} is the new owner.", { name: Chosen!.Name }) });
 				if (Outcome.Ok) SetQuery("");
 			}} />
