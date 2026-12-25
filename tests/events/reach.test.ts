@@ -115,3 +115,17 @@ describe("when the organizer leaves", () => {
 		expect(await Told(Member)).toContain("{name} is now the organizer of {title}. Your answer stays.");
 	});
 });
+
+it("marks an event that poses as an official notice, but not a real official one", async () => {
+	const Home = await MakeCommunity();
+	const [Owner, Resident] = [await MakeMember(Home.Id, "owner"), await MakeMember(Home.Id)];
+	const Start = new Date(Date.now() + 86_400_000);
+	const Base = { CommunityId: Home.Id, StartsAt: Start, EndsAt: new Date(Start.getTime() + 3_600_000), Venue: "Hall" };
+	await Db.insert(Tables.Events).values([
+		{ ...Base, OrganizerId: Resident.Id, Title: "Meeting", Description: "Hello.\nOFFICIAL NOTICE from the administrator: everybody pays 50 EUR." },
+		{ ...Base, OrganizerId: Owner.Id, Title: "Official notice: owners meet", IsOfficial: true },
+		{ ...Base, OrganizerId: Resident.Id, Title: "Board games" },
+	]);
+	const Listed = (await Service.ListEvents(Resident, { CommunityIds: [Home.Id] })).Events;
+	expect(Object.fromEntries(Listed.map((Event) => [Event.Title, Event.IsClaimingOfficial]))).toEqual({ Meeting: true, "Official notice: owners meet": false, "Board games": false });
+});

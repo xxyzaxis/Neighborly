@@ -69,7 +69,7 @@ export default async function IssuePage(Props: { params: Promise<{ Id: string }>
 					<Discussion PostId={Issue.PostId} />
 				</div>
 				<aside className="space-y-6">
-					{Issue.CanManage && <StaffUpdate key={Issue.Updates.length} Id={Id} Status={Issue.Status} ForwardedTo={Issue.ForwardedTo} />}
+					{Issue.CanManage && <StaffUpdate Id={Id} Status={Issue.Status} ForwardedTo={Issue.ForwardedTo} />}
 					{Issue.Staff && <PlanForm Id={Id} {...Issue.Staff} />}
 					{Issue.Images.length > 0 && <Gallery Images={Issue.Images} Title={Issue.Title} />}
 					{Issue.Lat !== null && Issue.Lng !== null && <MapView Points={[{ Id, Kind: "issue", Lat: Issue.Lat, Lng: Issue.Lng, Title: Issue.Title, Subtitle: Issue.Location, Href: `/issues/${Id}` }]} className="h-52" />}

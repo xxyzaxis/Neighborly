@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 
+import { OfficialNote } from "@/features/business/parts";
 import { MapView } from "@/features/discover/map-view";
 import { AttendeeList } from "@/features/events/attendees";
 import { DateLeaf } from "@/features/events/date-leaf";
@@ -73,6 +74,7 @@ export default async function EventPage(Props: { params: Promise<{ Id: string }>
 							{Event.NeedsVolunteers && IsOpen && <Badge Tone="clay"><HandHelping aria-hidden />{T("Volunteers needed")}</Badge>}
 							{Event.Visibility === "public" && <Badge><Globe aria-hidden />{T("Public")}</Badge>}
 						</p>
+						{!Event.IsOfficial && <OfficialNote Texts={[Event.Title, ...Event.Description.split("\n")]} T={T} className="mt-2" />}
 						<h1 lang={LangOf(Event.Title, T.Language)} className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
 						<p className="mt-1 text-muted"><Link href={`/c/${Event.Community.Slug}`} className="hover:text-ink hover:underline">{Event.Community.Name}</Link></p>
 						<dl className="mt-4 space-y-3">

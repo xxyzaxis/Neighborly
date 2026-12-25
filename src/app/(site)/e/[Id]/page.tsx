@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 
+import { OfficialNote } from "@/features/business/parts";
 import { JoinButton } from "@/features/community/join-button";
 import { DateLeaf } from "@/features/events/date-leaf";
 import { CalendarMenu, LocalTime, ShareButton } from "@/features/events/event-menus";
@@ -49,7 +50,8 @@ export default async function PublicEventPage(Props: { params: Promise<{ Id: str
 						<Badge>{T(EventCategories[Event.Category as keyof typeof EventCategories] ?? "Event")}</Badge>
 						{Event.NeedsVolunteers && !IsOver && <Badge Tone="clay"><HandHelping aria-hidden />{T("Volunteers needed")}</Badge>}
 					</p>
-					<h1 lang={LangOf(Event.Title, T.Language)} className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
+					{!Event.IsOfficial && <OfficialNote Texts={[Event.Title, ...Event.Description.split("\n")]} T={T} className="mt-2" />}
+						<h1 lang={LangOf(Event.Title, T.Language)} className="mt-2 text-2xl wrap-anywhere sm:text-3xl">{Event.Title}</h1>
 					<p className="mt-1 text-muted">{T("Hosted by {community}", { community: Event.CommunityName })}</p>
 					<dl className="mt-5 space-y-3">
 						<div className="flex gap-3"><dt><CalendarClock className="mt-0.5 size-[18px] text-muted" aria-label={T("When")} /></dt><dd className="font-medium">{FormatHours(Event, T.Language)}<LocalTime StartsAt={Event.StartsAt.toISOString()} TimeZone={Event.TimeZone} /></dd></div>

@@ -1,4 +1,4 @@
-import { HandHelping, Landmark, MapPin, Repeat, Sparkles, Users } from "lucide-react";
+import { HandHelping, Info, Landmark, MapPin, Repeat, Sparkles, Users } from "lucide-react";
 import Link from "next/link";
 
 import { LangOf } from "@/features/feed/text";
@@ -12,7 +12,7 @@ import { Badge, Picture } from "@/ui/display";
 import { DateLeaf } from "./date-leaf";
 import { DayOf, FormatDay, FormatHours } from "./when";
 
-export async function EventBadges(Props: { Event: Pick<ListedEvent, "IsCancelled" | "IsOfficial" | "NeedsVolunteers" | "MyStatus"> }) {
+export async function EventBadges(Props: { Event: Pick<ListedEvent, "IsCancelled" | "IsClaimingOfficial" | "IsOfficial" | "NeedsVolunteers" | "MyStatus"> }) {
 	const T = await GetT();
 	const { Event } = Props;
 	if (Event.IsCancelled) return <Badge Tone="danger">{T("Cancelled")}</Badge>;
@@ -21,6 +21,7 @@ export async function EventBadges(Props: { Event: Pick<ListedEvent, "IsCancelled
 			{Event.MyStatus === "going" && <span data-accent="green" className="contents"><Badge Tone="brand">{T("You are going")}</Badge></span>}
 			{Event.MyStatus === "maybe" && <Badge>{T("You might go")}</Badge>}
 			{Event.MyStatus === "waitlist" && <Badge Tone="amber">{T("On the waitlist")}</Badge>}
+			{Event.IsClaimingOfficial && <Badge><Info aria-hidden />{T("Not an official notice")}</Badge>}
 			{Event.IsOfficial && <Badge Tone="sky"><Landmark aria-hidden />{T("Official")}</Badge>}
 			{Event.NeedsVolunteers && <Badge Tone="clay"><HandHelping aria-hidden />{T("Volunteers needed")}</Badge>}
 		</>
@@ -34,7 +35,7 @@ export function RepeatText(T: Translate, Recurrence: string) {
 export async function EventRow(Props: { Event: ListedEvent; HasCommunity: boolean; IsCollapsed?: boolean }) {
 	const T = await GetT();
 	const { Event } = Props;
-	const HasBadges = Event.IsCancelled || Event.IsOfficial || Event.NeedsVolunteers || (Event.MyStatus !== null && Event.MyStatus !== "declined");
+	const HasBadges = Event.IsCancelled || Event.IsOfficial || Event.IsClaimingOfficial || Event.NeedsVolunteers || (Event.MyStatus !== null && Event.MyStatus !== "declined");
 	return (
 		<article className="group relative -mx-2 flex gap-4 rounded-md px-2 py-3.5 hover:bg-hover">
 			<div className="min-w-0 flex-1">

@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { BuildCalendar } from "@/features/events/ics";
 import { EventCategories } from "@/lib/catalog";
+import { ClaimsOfficial } from "@/lib/official";
 import { AddDays, AddMonths, DaysBetween, FromWall, IsZone, ToWall } from "@/lib/zoned";
 
 import { Audit, Track } from "../audit";
@@ -313,6 +314,7 @@ const RowFields = (Actor: Viewer) => ({
 	CoverId: Tables.Events.CoverId,
 	IsOfficial: Tables.Events.IsOfficial,
 	NeedsVolunteers: Tables.Events.NeedsVolunteers,
+	IsClaimingOfficial: sql`case when ${Tables.Events.IsOfficial} then '' else ${Tables.Events.Title} || chr(10) || ${Tables.Events.Description} end`.mapWith((Text: string) => ClaimsOfficial(...Text.split("\n"))),
 	IsCancelled: sql<boolean>`${Tables.Events.CancelledAt} is not null`,
 	IsPromoted: sql<boolean>`coalesce(${Tables.Events.PromotedUntil} > now(), false)`,
 	CommunityId: Tables.Events.CommunityId,
